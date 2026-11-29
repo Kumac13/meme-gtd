@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { ProjectsService } from '../api';
+import CreateTaskModal from '../components/CreateTaskModal';
 import EmptyState from '../components/EmptyState';
 import ErrorState from '../components/ErrorState';
 import { FilterDropdown, FilterOption, ToggleFilterButton } from '../components/FilterControls';
@@ -22,6 +23,10 @@ const LinksGraphCanvas = lazy(() => import('../components/LinksGraphCanvas'));
 const controlClass = 'rounded-md bg-gray-100 px-3 py-1 text-sm font-medium text-gray-700 hover:bg-gray-200';
 
 const linkTypeNames = { parent: 'parent / child', derived_from: 'derived_from', relates: 'relates' };
+
+type LinksPanel =
+  | { scope: string; kind: 'create' }
+  | { scope: string; kind: 'detail'; item: Pick<LinksGraphData['nodes'][number], 'id' | 'type'> };
 
 function DepthControl({ depth, onChange }: { depth?: number; onChange: (value?: number) => void }) {
   const [draft, setDraft] = useState(depth?.toString() ?? '');
@@ -76,8 +81,9 @@ export default function LinksPage() {
   const [availableProjects, setAvailableProjects] = useState<Awaited<ReturnType<typeof ProjectsService.listProjects>>>([]);
   const [pickerOpen, setPickerOpen] = useState(false);
   const scope = `${rootId}/${depth}`;
-  const [selection, setSelection] = useState<{ scope: string; node: LinksGraphData['nodes'][number] }>();
-  const selected = selection?.scope === scope ? selection.node : undefined;
+  const [panel, setPanel] = useState<LinksPanel>();
+  const activePanel = panel?.scope === scope ? panel : undefined;
+  const selected = activePanel?.kind === 'detail' ? activePanel.item : undefined;
   useDocumentTitle('Links');
 
   useEffect(() => {
@@ -115,8 +121,19 @@ export default function LinksPage() {
 
   function chooseRoot(id?: number) {
     setPickerOpen(false);
-    setSelection(undefined);
+    setPanel(undefined);
     setParams(setLinksRoot(params, id));
+  }
+
+  function closePanel() {
+    setPanel(current => current === activePanel ? undefined : current);
+  }
+
+  function handleTaskCreated(taskId: number) {
+    reload();
+    setPanel(current => current === activePanel
+      ? { scope, kind: 'detail', item: { id: taskId, type: 'task' } }
+      : current);
   }
 
   function resetInvalid() {
@@ -136,6 +153,8 @@ export default function LinksPage() {
       {/* ヘッダー(4rem)と main の上下余白(2rem)を除いた画面の残りの高さを使い、グラフ枠を画面下端まで伸ばす */}
       <ListPageLayout className="flex h-[calc(100dvh-6rem)] flex-col"
         search={<SearchInput value={filters.searchQuery} onChange={actions.setSearchQuery} placeholder="Search issues" />}
+        createLabel="New Task"
+        onCreate={() => setPanel({ scope, kind: 'create' })}
         filters={<>
           <LabelFilterDropdown selectedLabels={labels} countKey="issueCount" onClear={() => setParam('label')}
             onToggle={name => {
@@ -204,13 +223,15 @@ export default function LinksPage() {
           </div>
         ) : graph ? (
           <Suspense fallback={<LoadingState message="Loading graph..." />}>
-            <LinksGraphCanvas graph={graph} selectedId={selected?.id} onSelect={node => setSelection({ scope, node })} />
+            <LinksGraphCanvas graph={graph} selectedId={selected?.id}
+              onSelect={item => setPanel({ scope, kind: 'detail', item })} />
           </Suspense>
         ) : loading && <LoadingState message="Loading graph..." />}
       </ListPageLayout>
+      <CreateTaskModal isOpen={activePanel?.kind === 'create'} onClose={closePanel}
+        onCancel={closePanel} onTaskCreated={handleTaskCreated} />
       <ItemDetailPanel itemId={selected?.id ?? null} itemType={selected?.type ?? null}
-        onClose={() => setSelection(current => current === selection ? undefined : current)}
-        onItemUpdated={reload} />
+        onClose={closePanel} onItemUpdated={reload} />
     </>
   );
 }

@@ -1,9 +1,7 @@
 /**
  * CreateTaskModal Component
  *
- * Modal for creating a new task from the task detail page.
- * Displays TaskForm in a right-half overlay panel (same pattern as TaskDetailPanel).
- * Pre-configures a 'relates' link to the source task.
+ * Task creation in a right-side panel, with an optional 'relates' link to a source task.
  */
 
 import TaskForm from './TaskForm';
@@ -17,12 +15,14 @@ interface CreateTaskModalProps {
   /** Callback when the modal is closed */
   onClose: () => void;
   /** Source task information for creating default link */
-  sourceTask: {
+  sourceTask?: {
     id: number;
     title: string;
   };
   /** Callback when a new task is created */
   onTaskCreated?: (taskId: number) => void;
+  /** Callback for callers that cancel in place */
+  onCancel?: () => void;
 }
 
 export default function CreateTaskModal({
@@ -30,11 +30,11 @@ export default function CreateTaskModal({
   onClose,
   sourceTask,
   onTaskCreated,
+  onCancel,
 }: CreateTaskModalProps) {
   if (!isOpen) return null;
 
-  // Pre-configure a 'relates' link to the source task
-  const initialLinks: PendingLink[] = [
+  const initialLinks: PendingLink[] | undefined = sourceTask ? [
     {
       linkKind: 'issue',
       targetIssueId: sourceTask.id,
@@ -45,7 +45,7 @@ export default function CreateTaskModal({
         title: sourceTask.title,
       },
     },
-  ];
+  ] : undefined;
 
   const handleTaskCreated = (taskId: number) => {
     onTaskCreated?.(taskId);
@@ -58,12 +58,14 @@ export default function CreateTaskModal({
       contentClassName="p-6"
       header={
         <div className="flex items-center gap-2">
-            <h2 className="text-lg font-semibold text-gray-900">
-              Create New Task
-            </h2>
+          <h2 className="text-lg font-semibold text-gray-900">
+            Create New Task
+          </h2>
+          {sourceTask && (
             <span className="text-sm text-gray-500">
               from #{sourceTask.id}
             </span>
+          )}
         </div>
       }
     >
@@ -76,6 +78,7 @@ export default function CreateTaskModal({
             initialProjectIds={initialValues.projectIds}
             initialLinks={initialLinks}
             onTaskCreated={handleTaskCreated}
+            onCancel={onCancel}
           />
         )}
       </TemplateCreationFlow>
