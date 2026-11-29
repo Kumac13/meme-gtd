@@ -130,6 +130,10 @@ struct MemoListView: View {
                 // connection was re-establishing (e.g. Tailscale after app
                 // relaunch). They now load concurrently after the list kicks
                 // off.
+                // 一覧を表示していない間に立った needsReload は onChange に届かず、
+                // true のまま残ると以後の同期でも再読込されなくなる。ここで受け取る。
+                let hadPendingReload = memoStore.needsReload
+                memoStore.needsReload = false
                 if memoStore.memos.isEmpty {
                     await viewModel.loadMemos()
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
@@ -138,6 +142,7 @@ struct MemoListView: View {
                         }
                     }
                 } else {
+                    if hadPendingReload { await viewModel.reloadMemos() }
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
                         proxy.scrollTo("bottom", anchor: .bottom)
                     }

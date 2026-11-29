@@ -64,7 +64,7 @@ struct MemoDetailView: View {
                             }
 
                             if let activity = item.activity {
-                                ActivityItemView(activity: activity, issueId: memoId, isLast: index == allItems.count - 1)
+                                ActivityItemView(activity: activity, issueId: viewModel.relationIssueId, isLast: index == allItems.count - 1)
                             } else {
                                 ThreadItem(
                                     bodyMd: item.bodyMd,
@@ -238,16 +238,16 @@ struct MemoDetailView: View {
                         let memoTitleSnippet: String = {
                             let body = viewModel.memo?.bodyMd ?? resolvedBody
                             let snippet = TargetIssue.memoPreview(body)
-                            return snippet.isEmpty ? "Memo #\(memoId)" : snippet
+                            return snippet.isEmpty ? "Memo #\(viewModel.relationIssueId)" : snippet
                         }()
                         let derivedFromLink = PendingLink(
-                            targetIssueId: memoId,
+                            targetIssueId: viewModel.relationIssueId,
                             linkType: .derivedFrom,
                             title: memoTitleSnippet,
                             isPromotion: true
                         )
                         createTaskMode = CreateTaskMode(kind: .promoteFromMemo(
-                            memoId: memoId,
+                            memoId: viewModel.relationIssueId,
                             memoBody: resolvedBody,
                             initialLabelNames: initialLabelNames,
                             initialProjectIds: initialProjectIds,

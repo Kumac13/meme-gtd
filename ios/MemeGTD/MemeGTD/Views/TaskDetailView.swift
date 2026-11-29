@@ -111,7 +111,7 @@ struct TaskDetailView: View {
                         }
                         IssueTimeline(
                             entries: viewModel.timelineEntries,
-                            issueId: taskId,
+                            issueId: viewModel.relationIssueId,
                             pendingComments: delivery.pendingComments,
                             deletionDisabled: isOfflineReadOnly,
                             onEditComment: { comment in
