@@ -7,6 +7,7 @@ import {
 import type { LinksGraphData } from '../hooks/useLinksGraph';
 import { getLinkIcon, getLinkLabel } from '../utils/linkIcons';
 import { LabelBadge } from './LabelBadge';
+import ShowLinks from './ShowLinks';
 
 type IssueNode = LinksGraphData['nodes'][number];
 type Box = { x1: number; x2: number; y1: number; y2: number };
@@ -298,7 +299,7 @@ export function nearestTouchNode(cy: Core, point: Position) {
 }
 
 type Neighbor = { name: string; icon?: ReactElement; relation?: string; label?: boolean };
-const emptyInspection = { name: '', neighbors: [] as Neighbor[], count: 0 };
+const emptyInspection = { name: '', neighbors: [] as Neighbor[], count: 0, issueId: undefined as number | undefined };
 
 export default function LinksGraphCanvas({ graph, selectedId, onSelect }: {
   graph: LinksGraphData;
@@ -307,8 +308,8 @@ export default function LinksGraphCanvas({ graph, selectedId, onSelect }: {
 }) {
   const container = useRef<HTMLDivElement>(null);
   const cyRef = useRef<Core>(null);
-  const handlers = useRef({ onSelect });
-  handlers.current = { onSelect };
+  const handlers = useRef({ onSelect, selectedId });
+  handlers.current = { onSelect, selectedId };
   const previous = useRef<{ viewportScope: string; elementIds: string[] }>(null);
   const inspectionId = useRef<string | null>(null);
   const viewMoved = useRef(false);
@@ -371,11 +372,19 @@ export default function LinksGraphCanvas({ graph, selectedId, onSelect }: {
   const keyboardIndex = useRef(0);
   const [inspection, setInspection] = useState(emptyInspection);
 
+  /**
+   * ノードのつながりを強調し、左上に一覧を出す。
+   * ホバーなどで注目しているノードがなければ、選択中（詳細を開いている）のノードを示し続ける。
+   */
   function inspect(node?: NodeSingular) {
     const cy = cyRef.current;
     if (!cy) return;
     const old = cy.elements('.inspected, .dimmed, .named');
     inspectionId.current = node?.id() ?? null;
+    if (!node && handlers.current.selectedId !== undefined) {
+      const chosen = cy.getElementById(issueId(handlers.current.selectedId));
+      if (chosen.isNode()) node = chosen as NodeSingular;
+    }
     if (!node) {
       old.removeClass('inspected dimmed named');
       setInspection(emptyInspection);
@@ -398,7 +407,8 @@ export default function LinksGraphCanvas({ graph, selectedId, onSelect }: {
       const direction = edge.data('saved') === node.id() ? 'outgoing' : 'incoming';
       return { name, icon: getLinkIcon(type, direction), relation: getLinkLabel(type, direction) };
     });
-    setInspection({ name: String(node.data('name')), neighbors, count: connected.length });
+    setInspection({ name: String(node.data('name')), neighbors, count: connected.length,
+      issueId: (node.data('issue') as IssueNode | undefined)?.id });
   }
 
   useEffect(() => {
@@ -506,8 +516,6 @@ export default function LinksGraphCanvas({ graph, selectedId, onSelect }: {
     // 要素を入れ替えるとクラスが初期化されるため、現在の縮尺に合わせて大きさと名前の濃さを付け直す。
     restyle(true);
     hideOverlappingTitles(cy);
-    const inspected = inspectionId.current ? cy.getElementById(inspectionId.current) : null;
-    inspect(inspected?.isNode() ? inspected as NodeSingular : undefined);
     previous.current = { viewportScope, elementIds: ids };
     view.dataset.layoutMs = (performance.now() - layoutStart).toFixed(1);
     delete view.dataset.firstRenderMs;
@@ -519,6 +527,9 @@ export default function LinksGraphCanvas({ graph, selectedId, onSelect }: {
     const cy = cyRef.current;
     cy?.nodes('.chosen').removeClass('chosen');
     if (selectedId !== undefined) cy?.getElementById(issueId(selectedId)).addClass('chosen');
+    // 要素の入れ替えや選択の変更の後に、注目中（なければ選択中）のノードの強調と一覧を付け直す。
+    const inspected = inspectionId.current ? cy?.getElementById(inspectionId.current) : null;
+    inspect(inspected?.isNode() ? inspected as NodeSingular : undefined);
   }, [selectedId, graph]);
 
   function inspectKeyboardNode() {
@@ -572,6 +583,9 @@ export default function LinksGraphCanvas({ graph, selectedId, onSelect }: {
     if (event.key !== 'Enter') inspectKeyboardNode();
   }
 
+  // 選択中の Issue の一覧には、その Issue を起点にする操作を出す。すでに起点のときは出さない。
+  const showsLinks = inspection.issueId !== undefined && inspection.issueId === selectedId && selectedId !== graph.rootId;
+
   return (
     // 親の縦 flex の残りを埋める。高さが変わっても ResizeObserver が cy.resize() と全体表示を合わせ直す。
     <div className="flex flex-1 flex-col overflow-hidden rounded-lg border border-gray-200 bg-white">
@@ -582,10 +596,12 @@ export default function LinksGraphCanvas({ graph, selectedId, onSelect }: {
           onFocus={inspectKeyboardNode} onBlur={() => inspect()} onKeyDown={handleKey}
           className="pointer-events-none absolute inset-0 rounded-t-lg focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-github-green-600" />
         <p id="links-keyboard-help" className="sr-only">Use the arrow keys to move between issues, then Enter to open details. Use plus and minus to zoom.</p>
+        {/* 起点にする操作を出している間は、詳細パネルの透明な背景（z-40）より手前に置いて押せるようにする */}
         <div role="status" aria-live="polite" className={inspection.name
-          ? 'pointer-events-none absolute inset-x-3 top-3 z-1 max-h-[45%] overflow-hidden rounded-md border border-gray-200 bg-white/95 px-3 py-2 text-sm shadow-sm sm:right-auto sm:max-w-[65%]'
+          ? `pointer-events-none absolute inset-x-3 top-3 ${showsLinks ? 'z-[45]' : 'z-1'} max-h-[45%] overflow-hidden rounded-md border border-gray-200 bg-white/95 px-3 py-2 text-sm shadow-sm sm:right-auto sm:max-w-[65%]`
           : 'sr-only'}>
           <p className="font-medium [overflow-wrap:anywhere]">{inspection.name}</p>
+          {showsLinks && <div className="pointer-events-auto mt-1 w-fit"><ShowLinks id={inspection.issueId!} /></div>}
           {inspection.neighbors.length > 0 && (
             <ul className="mt-1 space-y-0.5 text-xs text-gray-600 [overflow-wrap:anywhere]">
               {inspection.neighbors.map((neighbor, index) => (
