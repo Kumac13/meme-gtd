@@ -6,6 +6,7 @@ interface ListPageLayoutProps {
   search: ReactNode;
   createTo?: string;
   createLabel?: string;
+  onCreate?: () => void;
   filters?: ReactNode;
   secondaryFilters?: ReactNode;
   summary?: ReactNode;
@@ -15,12 +16,16 @@ interface ListPageLayoutProps {
   className?: string;
 }
 
+const createClass = 'inline-flex items-center px-4 py-2 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-github-green-600 hover:bg-github-green-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-github-green-500 whitespace-nowrap';
+
 /** Shared search/filter/result/pagination chrome for resource list pages. */
-export function ListPageLayout({ search, createTo, createLabel, filters, secondaryFilters, summary, empty, emptyState, children, className = '' }: ListPageLayoutProps) {
+export function ListPageLayout({ search, createTo, createLabel, onCreate, filters, secondaryFilters, summary, empty, emptyState, children, className = '' }: ListPageLayoutProps) {
   return <div className={`${WIDE_PAGE_WIDTH} mx-auto py-2 ${className}`.trim()}>
     <div className="flex items-center gap-2 mb-4">
       {search}
-      {createTo && createLabel && <Link to={createTo} className="inline-flex items-center px-4 py-2 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-github-green-600 hover:bg-github-green-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-github-green-500 whitespace-nowrap">{createLabel}</Link>}
+      {createLabel && (createTo
+        ? <Link to={createTo} className={createClass}>{createLabel}</Link>
+        : onCreate && <button type="button" onClick={onCreate} className={createClass}>{createLabel}</button>)}
     </div>
     {filters && <div className="mb-4 flex flex-wrap gap-2 items-center">{filters}</div>}
     {secondaryFilters}
