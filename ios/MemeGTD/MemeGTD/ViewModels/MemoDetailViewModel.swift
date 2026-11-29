@@ -89,6 +89,11 @@ class MemoDetailViewModel: ObservableObject, IssueMetadataManaging, IssueRelatio
               synced.id != current.id || synced.bodyMd != current.bodyMd else { return }
         memo = synced
         await loadIssueLinks()
+        // 同期でIDが確定した直後は、端末内IDでは取得できなかった関係も取り直す。
+        if synced.id != current.id {
+            await loadUrlLinks()
+            await relationDidChange()
+        }
     }
 
     func relationDidChange() async {

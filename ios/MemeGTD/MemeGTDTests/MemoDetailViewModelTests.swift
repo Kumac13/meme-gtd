@@ -27,6 +27,8 @@ final class MemoDetailViewModelTests: XCTestCase {
         XCTAssertEqual(viewModel.memo?.id, 2155)
         XCTAssertEqual(viewModel.relationIssueId, 2155)
         XCTAssertEqual(viewModel.metadataIssueId, 2155)
+        // 開いたままIDが確定した時点で、activity を確定したIDで取り直す。
+        XCTAssertEqual(relations.activityIDs, [2155])
 
         await viewModel.createIssueLink(targetIssueId: 12, linkType: .relates)
 
