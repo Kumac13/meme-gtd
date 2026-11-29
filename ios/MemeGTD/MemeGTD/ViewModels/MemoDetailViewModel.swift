@@ -26,8 +26,10 @@ class MemoDetailViewModel: ObservableObject, IssueMetadataManaging, IssueRelatio
     @Published var urlLinks: [UrlLink] = []
 
     let memoId: Int
-    var metadataIssueId: Int { memoId }
-    var relationIssueId: Int { memoId }
+    // 同期前に開いたメモは memoId が端末内の負数IDのままになる。
+    // サーバーへ送る Label / Project / Link の操作には、同期後に確定したIDを使う。
+    var metadataIssueId: Int { memo?.id ?? memoId }
+    var relationIssueId: Int { memo?.id ?? memoId }
     var memoStore: MemoStore?
 
     /// Data source seam. Views overwrite this with the app-wide provider from
@@ -90,7 +92,7 @@ class MemoDetailViewModel: ObservableObject, IssueMetadataManaging, IssueRelatio
     }
 
     func relationDidChange() async {
-        if let logs = try? await dataSources.issueRelations.listActivityLog(issueId: memoId) {
+        if let logs = try? await dataSources.issueRelations.listActivityLog(issueId: relationIssueId) {
             activityLogs = logs.filter { $0.eventType == "link.created" || $0.eventType == "link.deleted" }
         }
     }
@@ -100,7 +102,7 @@ class MemoDetailViewModel: ObservableObject, IssueMetadataManaging, IssueRelatio
     /// Server-computed preview of promoting this memo to a task (resolved
     /// body, labels, projects, and carried-over links).
     func promotePreview() async throws -> PromotePreviewResponse {
-        try await dataSources.memos.promotePreview(memoId: memoId)
+        try await dataSources.memos.promotePreview(memoId: relationIssueId)
     }
 
     // MARK: - Bookmark
