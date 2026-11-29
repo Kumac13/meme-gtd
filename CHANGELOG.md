@@ -4,10 +4,12 @@
 
 ### Bug Fixes
 
-- iOS のメモ詳細で、同期が終わる前に開いたメモから Link を追加できない問題を修正した。link type を選んでも追加されなかった。
-  - 同期前に開いたメモは端末内の ID のまま Link・Label・Project の操作と Promote to Task の下書き取得をサーバーへ送り、拒否されていた。同期で確定した ID を使う。
+- iOS のメモ詳細で、Memos の一覧から開いたメモに Link を追加できないことがある問題を修正した。link type を選んでも追加されなかった。
+  - 一覧が同期前の端末内 ID を持ったままのメモを開くと、その ID で Link・Label・Project の操作と Promote to Task をサーバーへ送り、拒否されていた。同期で確定した ID を使う。
+  - Promote to Task で作る Task から元のメモへの Derived from の Link も、確定した ID で作る。
 - iOS のメモ詳細で、Memos の一覧から開いたメモに Link の activity が表示されないことがある問題を修正した。Link をたどって開いた場合は表示されていた。
   - 原因は上と同じで、端末内の ID で activity を取得していた。開いている間に同期が終わった場合も、確定した ID で activity と外部 URL を取り直す。
+  - メモと Task の詳細で、Link の activity に相手ではなく自分自身が表示される場合があったため、相手の判定にも確定した ID を使う。
 
 ### Tests
 
