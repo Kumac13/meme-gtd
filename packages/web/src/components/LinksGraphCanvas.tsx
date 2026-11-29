@@ -6,8 +6,8 @@ import {
 } from 'd3-force';
 import type { LinksGraphData } from '../hooks/useLinksGraph';
 import { getLinkIcon, getLinkLabel } from '../utils/linkIcons';
+import { ToggleFilterButton } from './FilterControls';
 import { LabelBadge } from './LabelBadge';
-import ShowLinks from './ShowLinks';
 
 type IssueNode = LinksGraphData['nodes'][number];
 type Box = { x1: number; x2: number; y1: number; y2: number };
@@ -301,10 +301,11 @@ export function nearestTouchNode(cy: Core, point: Position) {
 type Neighbor = { name: string; icon?: ReactElement; relation?: string; label?: boolean };
 const emptyInspection = { name: '', neighbors: [] as Neighbor[], count: 0, issueId: undefined as number | undefined };
 
-export default function LinksGraphCanvas({ graph, selectedId, onSelect }: {
+export default function LinksGraphCanvas({ graph, selectedId, onSelect, onSetRoot }: {
   graph: LinksGraphData;
   selectedId?: number;
   onSelect: (node: IssueNode) => void;
+  onSetRoot: (id: number) => void;
 }) {
   const container = useRef<HTMLDivElement>(null);
   const cyRef = useRef<Core>(null);
@@ -583,8 +584,9 @@ export default function LinksGraphCanvas({ graph, selectedId, onSelect }: {
     if (event.key !== 'Enter') inspectKeyboardNode();
   }
 
-  // 選択中の Issue の一覧には、その Issue を起点にする操作を出す。すでに起点のときは出さない。
-  const showsLinks = inspection.issueId !== undefined && inspection.issueId === selectedId && selectedId !== graph.rootId;
+  // Issue の一覧には、その Issue を起点にする操作を常に出す。すでに起点のときは出さない。
+  const rootCandidate = inspection.issueId !== undefined && inspection.issueId !== graph.rootId ? inspection.issueId : undefined;
+  const pinned = inspection.issueId !== undefined && inspection.issueId === selectedId;
 
   return (
     // 親の縦 flex の残りを埋める。高さが変わっても ResizeObserver が cy.resize() と全体表示を合わせ直す。
@@ -596,14 +598,13 @@ export default function LinksGraphCanvas({ graph, selectedId, onSelect }: {
           onFocus={inspectKeyboardNode} onBlur={() => inspect()} onKeyDown={handleKey}
           className="pointer-events-none absolute inset-0 rounded-t-lg focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-github-green-600" />
         <p id="links-keyboard-help" className="sr-only">Use the arrow keys to move between issues, then Enter to open details. Use plus and minus to zoom.</p>
-        {/* 起点にする操作を出している間は、詳細パネルの透明な背景（z-40）より手前に置いて押せるようにする */}
+        {/* 選択中の Issue を示している間は、詳細パネルの透明な背景（z-40）より手前に置いて、起点にする操作を押せるようにする */}
         <div role="status" aria-live="polite" className={inspection.name
-          ? `pointer-events-none absolute inset-x-3 top-3 ${showsLinks ? 'z-[45]' : 'z-1'} max-h-[45%] overflow-hidden rounded-md border border-gray-200 bg-white/95 px-3 py-2 text-sm shadow-sm sm:right-auto sm:max-w-[65%]`
+          ? `pointer-events-none absolute inset-x-3 top-3 ${pinned ? 'z-[45]' : 'z-1'} flex max-h-[45%] flex-col overflow-hidden rounded-md border border-gray-200 bg-white/95 px-3 py-2 text-sm shadow-sm sm:right-auto sm:max-w-[65%]`
           : 'sr-only'}>
-          <p className="font-medium [overflow-wrap:anywhere]">{inspection.name}</p>
-          {showsLinks && <div className="pointer-events-auto mt-1 w-fit"><ShowLinks id={inspection.issueId!} /></div>}
+          <p className="shrink-0 font-medium [overflow-wrap:anywhere]">{inspection.name}</p>
           {inspection.neighbors.length > 0 && (
-            <ul className="mt-1 space-y-0.5 text-xs text-gray-600 [overflow-wrap:anywhere]">
+            <ul className="mt-1 min-h-0 space-y-0.5 overflow-hidden text-xs text-gray-600 [overflow-wrap:anywhere]">
               {inspection.neighbors.map((neighbor, index) => (
                 <li key={index} className="flex items-start gap-1.5">
                   {neighbor.icon && <span className="shrink-0 text-gray-500" title={neighbor.relation}>{neighbor.icon}</span>}
@@ -612,6 +613,12 @@ export default function LinksGraphCanvas({ graph, selectedId, onSelect }: {
               ))}
               {inspection.count > inspection.neighbors.length && <li>+{inspection.count - inspection.neighbors.length} more</li>}
             </ul>
+          )}
+          {/* 一覧が長くても隠れないよう、起点にする操作は右下に固定する */}
+          {rootCandidate !== undefined && (
+            <div className="pointer-events-auto mt-2 shrink-0 self-end">
+              <ToggleFilterButton active={false} onToggle={() => { inspect(); onSetRoot(rootCandidate); }}>Set as root</ToggleFilterButton>
+            </div>
           )}
         </div>
       </div>
