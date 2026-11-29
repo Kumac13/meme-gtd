@@ -37,8 +37,7 @@ export function parseLinksUrl(params: URLSearchParams) {
   };
   return {
     query, labels, projects: new Set(projects), linkTypes: new Set(linkTypes as LinkTypeName[]), invalidKeys,
-    // 既定は表示。URL には非表示にしたときだけ false を持つ。
-    showOrphans: params.get('orphans') !== 'false',
+    showOrphans: params.get('orphans') === 'true',
   };
 }
 

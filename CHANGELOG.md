@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.63.1 - 2026-11-29
+
+### Bug Fixes
+
+- Web の Links で Orphans を既定でオフにし、表示中のリンクを持たない Issue を隠す。選択した起点は表示する。
+
 ## 0.63.0 - 2026-11-28
 
 ### New Features
