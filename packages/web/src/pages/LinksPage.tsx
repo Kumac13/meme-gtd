@@ -223,7 +223,7 @@ export default function LinksPage() {
           </div>
         ) : graph ? (
           <Suspense fallback={<LoadingState message="Loading graph..." />}>
-            <LinksGraphCanvas graph={graph} selectedId={selected?.id}
+            <LinksGraphCanvas graph={graph} selectedId={selected?.id} onSetRoot={chooseRoot}
               onSelect={item => setPanel({ scope, kind: 'detail', item })} />
           </Suspense>
         ) : loading && <LoadingState message="Loading graph..." />}
