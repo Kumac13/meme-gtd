@@ -189,4 +189,65 @@ describe('Links page state', () => {
     const changed = setLinksRoot(new URLSearchParams('rootId=1&depth=4&q=kept&bookmarked=true'), 8);
     expect(changed.toString()).toBe('rootId=8&q=kept&bookmarked=true');
   });
+
+  it('creates a task with the chosen issue link and reloads the current graph in place', async () => {
+    const task = { id: 12, title: 'Task created from Links', status: 'inbox' } as Awaited<ReturnType<typeof TasksService.getTask>>;
+    const detail = deferred<typeof task>();
+    const getGraph = vi.spyOn(LinksService, 'getLinksGraph').mockImplementation(() =>
+      Object.assign(Promise.resolve(graph(10)), { cancel: vi.fn() }) as ReturnType<typeof LinksService.getLinksGraph>,
+    );
+    const createTask = vi.spyOn(TasksService, 'createTask').mockResolvedValue(task);
+    const createLink = vi.spyOn(LinksService, 'createLink').mockResolvedValue({
+      id: 31, sourceIssueId: 12, targetIssueId: 10, linkType: 'relates', createdAt: '2026-11-29',
+    });
+    const getTask = vi.spyOn(TasksService, 'getTask').mockReturnValue(detail.request as ReturnType<typeof TasksService.getTask>);
+    vi.spyOn(TasksService, 'listTasks').mockResolvedValue({
+      data: [{ ...task, id: 10, title: 'Starting task', updatedAt: '2026-11-29' }], total: 1, limit: 20, offset: 0,
+    });
+
+    const url = '?rootId=10&depth=2&q=term&bookmarked=true';
+    setup([`/links${url}`]);
+    fireEvent.click(screen.getByRole('button', { name: 'New Task' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Blank task' }));
+    expect(screen.queryByRole('button', { name: 'Remove link' })).toBeNull();
+    fireEvent.change(screen.getByLabelText('Task Title *'), { target: { value: task.title } });
+    fireEvent.click(screen.getByRole('button', { name: 'Links', exact: true }));
+    fireEvent.click(screen.getByRole('button', { name: '+ Add Link' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Related / }));
+    fireEvent.click(await screen.findByRole('option', { name: /Starting task/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create Task' }));
+
+    await waitFor(() => expect(getTask).toHaveBeenCalledWith('12'));
+    expect(createTask).toHaveBeenCalledWith(expect.objectContaining({ title: task.title }));
+    expect(createLink).toHaveBeenCalledOnce();
+    expect(createLink).toHaveBeenCalledWith(expect.objectContaining({ sourceIssueId: 12, targetIssueId: 10, linkType: 'relates' }));
+    expect(getGraph).toHaveBeenCalledTimes(2);
+    expect(getGraph).toHaveBeenLastCalledWith(10, 2, 'term', undefined, undefined, 'true', undefined);
+    await act(() => detail.resolve(task));
+    expect(screen.getByRole('heading', { name: task.title })).toBeVisible();
+    expect(screen.queryByRole('heading', { name: 'Create New Task' })).toBeNull();
+    expect(screen.getByTestId('current-links-url')).toHaveTextContent(url);
+  });
+
+  it('keeps a failed draft open and cancels without resetting the Links filters', async () => {
+    const getGraph = vi.spyOn(LinksService, 'getLinksGraph').mockReturnValue(
+      Object.assign(Promise.resolve(graph(null)), { cancel: vi.fn() }) as ReturnType<typeof LinksService.getLinksGraph>,
+    );
+    vi.spyOn(TasksService, 'createTask').mockRejectedValue(new Error('Could not save task'));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    setup(['/links?projectId=none']);
+    fireEvent.click(screen.getByRole('button', { name: 'New Task' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Blank task' }));
+    fireEvent.change(screen.getByLabelText('Task Title *'), { target: { value: 'Keep this draft' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create Task' }));
+    expect(await screen.findByText('Could not save task')).toBeVisible();
+    expect(screen.getByLabelText('Task Title *')).toHaveValue('Keep this draft');
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    expect(screen.queryByRole('heading', { name: 'Create New Task' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Choose an issue' })).toBeVisible();
+    expect(screen.getByTestId('current-links-url')).toHaveTextContent('?projectId=none');
+    expect(getGraph).toHaveBeenCalledOnce();
+  });
 });
