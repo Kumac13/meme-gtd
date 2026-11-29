@@ -108,7 +108,7 @@ describe('Links page state', () => {
     const get = vi.spyOn(LinksService, 'getLinksGraph').mockImplementation(() =>
       Object.assign(Promise.resolve(response), { cancel: vi.fn() }) as ReturnType<typeof LinksService.getLinksGraph>,
     );
-    setup(['/links?rootId=10&depth=2']);
+    setup(['/links?rootId=10&depth=2&orphans=true']);
     fireEvent.click(await screen.findByRole('button', { name: 'Select task' }));
     fireEvent.click(screen.getByRole('button', { name: 'Select article' }));
     expect(older.request.cancel).toHaveBeenCalledOnce();
@@ -144,7 +144,8 @@ describe('Links page state', () => {
       Object.assign(Promise.resolve(response), { cancel: vi.fn() }) as ReturnType<typeof LinksService.getLinksGraph>,
     );
     setup(['/links']);
-    expect(await screen.findByText('4 issues · 4 links')).toBeVisible();
+    expect(await screen.findByText('3 issues · 4 links')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Unlinked memo' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Link type' }));
     fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'relates' }));
     expect(screen.getByTestId('current-links-url')).toHaveTextContent('?linkType=relates');
@@ -156,9 +157,12 @@ describe('Links page state', () => {
     fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'parent / child' }));
     expect(await screen.findByText('2 issues · 2 links')).toBeVisible();
     fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'parent / child' }));
+    expect(screen.queryByRole('button', { name: 'Unlinked memo' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Orphans' }));
+    expect(screen.getByTestId('current-links-url')).toHaveTextContent('?orphans=true');
     expect(await screen.findByRole('button', { name: 'Unlinked memo' })).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: 'Orphans' }));
-    expect(screen.getByTestId('current-links-url')).toHaveTextContent('?orphans=false');
+    expect(screen.getByTestId('current-links-url')).toBeEmptyDOMElement();
     expect(await screen.findByText('3 issues · 4 links')).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Unlinked memo' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Arrows' })).toBeNull();
@@ -166,6 +170,17 @@ describe('Links page state', () => {
     expect([...parseLinksUrl(new URLSearchParams('orphans=no')).invalidKeys]).toEqual(['orphans']);
     expect(get).toHaveBeenCalledTimes(1);
     expect([...parseLinksUrl(new URLSearchParams('linkType=relates,unknown')).invalidKeys]).toEqual(['linkType']);
+  });
+
+  it('keeps an isolated starting issue visible while Orphans is off', async () => {
+    const response = graph(15, { id: 15, type: 'task', title: 'Isolated root', status: 'open' });
+    vi.spyOn(LinksService, 'getLinksGraph').mockImplementation(() =>
+      Object.assign(Promise.resolve(response), { cancel: vi.fn() }) as ReturnType<typeof LinksService.getLinksGraph>,
+    );
+
+    setup(['/links?rootId=15']);
+
+    expect(await screen.findByRole('button', { name: 'Isolated root' })).toBeVisible();
   });
 
   it('validates URL recovery and resets depth when switching starting issues', () => {

@@ -175,7 +175,7 @@ export default function LinksPage() {
               ))}
             </FilterDropdown>
             <ToggleFilterButton active={showOrphans}
-              onToggle={() => setParam('orphans', showOrphans ? 'false' : undefined)}>Orphans</ToggleFilterButton>
+              onToggle={() => setParam('orphans', showOrphans ? undefined : 'true')}>Orphans</ToggleFilterButton>
             <ToggleFilterButton active={includeLabels === 'true'}
               onToggle={() => setParam('includeLabels', includeLabels ? undefined : 'true')}>Label nodes</ToggleFilterButton>
           </div>
