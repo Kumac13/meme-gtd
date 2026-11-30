@@ -2,15 +2,14 @@ import SwiftUI
 
 struct TaskTitleSection: View {
     let title: String
+    var id: Int?
     let status: String
     var isReadOnly: Bool = false
     var onStatusTap: (() -> Void)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(title)
-                .font(.system(size: 18, weight: .semibold))
-                .foregroundColor(.textPrimary)
+            IssueDetailTitle(title: title, id: id)
 
             HStack(spacing: 8) {
                 // Status pill (tappable)

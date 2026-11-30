@@ -76,4 +76,13 @@ final class ComponentBoundaryTests: XCTestCase {
             XCTAssertTrue(file?.contents.contains("MultiSelectPickerShell") == true, "\(path) must use MultiSelectPickerShell")
         }
     }
+
+    func testDetailTitlesUseIssueDetailTitle() throws {
+        let files = try swiftFiles()
+        for path in ["Views/Components/TaskTitleSection.swift", "Views/ArticleDetailView.swift", "Views/TemplateDetailView.swift"] {
+            let file = files.first { $0.path == path }
+            XCTAssertNotNil(file, "\(path) is missing")
+            XCTAssertTrue(file?.contents.contains("IssueDetailTitle(") == true, "\(path) must use IssueDetailTitle")
+        }
+    }
 }

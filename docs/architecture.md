@@ -125,7 +125,7 @@ API契約は次の段階で伝播する。**上流を変えたら下流を全て
 iOS の SwiftUI 実装は、リソース別画面を共通コンポーネントから合成する。画面全体を一つの汎用 View にせず、同じ意味と見た目を持つ安定した部品だけを `MemeGTD/Views/Components/` に置く。
 
 - `Foundation/`: `ConfirmationRequest` / `.confirmationModal` による実行前確認、モーダルヘッダー、フィードバック、ローディング、作成ボタンなど、ドメインに依存しない画面プリミティブ
-- `Issue/`: 相対時刻、ラベルチップ、Issue 種別バッジ、詳細カードなど、Memo / Task / Article / Template が共有する表示プリミティブ
+- `Issue/`: 相対時刻、ラベルチップ、Issue 種別バッジ、詳細カードなど、Memo / Task / Article / Template が共有する表示プリミティブ。Task / Article / Template の Detail のタイトルは `IssueDetailTitle` が描き、タイトルの末尾に `#id` を続ける。タイトルを持たない Memo の Detail は `AppToolbar` の `issueId` でツールバーのタイトルの後ろに `#id` を出す（`ToolbarIssueID`）。どちらも端末内だけの行（負数の id）では番号を出さない
 - `Forms/`: 作成フォームの遷移行、空選択表示、segmented picker。Task / Article / Template のフォームはこれらと共通の title / body / metadata section を合成する。metadata section が Label / Project 候補の取得、picker 表示、draft の確定・キャンセルを所有し、各作成画面は確定済みの選択値と保存処理だけを所有する
 - `Pickers/`: 選択状態、セクション見出し、Issue 候補表示、外部 URL 入力。`IssueLinkPicker` が recent/search の非同期状態、debounce、空表示、URL 入力、処理中表示を一括所有する。保存済み Detail と作成待ち Task の差は selection / mutation callback のアダプターだけに限定する
 - Issue 一覧: Task / Article / Template の上端基準一覧は `StandardIssueList` が行タップ、区切り線、追加読込を所有する。4種すべての filter bar、pull-to-refresh、検索終了処理は `IssueListFilterBar` と一覧用 View modifier を共有し、Memo / Task の検索モード切替、modal作成画面の作成ボタン領域、検索結果のcopy actionも同じ意味単位で共有する
@@ -174,6 +174,8 @@ Task / Memo / Article / Template一覧は`ListPageLayout`で検索、作成導�
 ヘッダー、Issue 系ページ（Memo / Task / Article / Template の一覧・詳細・作成・編集と Links）、Projects の一覧・新規作成・詳細（Kanban / Lists）は同じ外枠を共有し、左右の端を揃える。外枠は sm 以上で画面幅の8割、8割が従来の枠（`max-w-7xl`）を下回る画面幅では従来の枠とする。幅の指定は `utils/pageWidth.ts` を単一の正とし、`Layout` のヘッダー、`ListPageLayout`、`FormPageLayout`（`wide` 指定時）、`ItemDetail`（page 表示時）、`ProjectsList`、`ProjectDetail` が使う（本文だけを広げるとヘッダーの枠からはみ出して端が揃わなくなるため、枠を個別に指定しない）。ヘッダーの枠は全ルートで同じ幅にする（タブを切り替えたときにロゴとタブの位置が動かないようにするため）。`Layout` は 共通の幅設定を使うルートで `main` の `max-w-7xl` 上限を外す。詳細の右サイドバーは幅固定（`lg:w-80`）のままとし、広がった分は本文・Links・コメントの列に割り当てる。`ItemDetailPanel` 内の `ItemDetail` と Calendar / Activity は従来の幅を使う。
 
 Markdown画像のpaste / drop / upload / cursor挿入は`MarkdownTextarea`が所有する。Issue form、comment、editable content、Project formは本文Bindingだけを渡す。実行前の確認モーダルは`ConfirmationModal`を使い、native dialogのフォーカス制御・背景操作の抑止・キャンセル・処理中の多重実行防止・エラー表示を一箇所で所有する。呼び出し側は確認内容と実行callbackだけを渡す。DetailのCopy Allは`useCopyItemContent`、overflow操作は`ActionMenu`と`InlineDeleteConfirmation`を使い、画面ごとにclipboard feedback timerやbackdropを複製しない。
+
+Issue 詳細ページのタイトルは `ItemDetail` が描き、GitHub と同じくタイトルの末尾に `#id` を続ける（PWA では URL が見えず、ID を知る手段がなくなるため）。タイトルがない Issue は代替表記（`Memo #id` など）が ID を含むので重ねて出さない。右パネルは `ItemDetailPanel` のヘッダーが `#id` を持つ。
 
 Activity一覧と詳細タイムラインは、種別アイコン・ID・タイトルを1行に収める `ActivityTarget` を共有する。メモのリンクタイトルは本文を1行に整えた先頭30文字を使う。
 

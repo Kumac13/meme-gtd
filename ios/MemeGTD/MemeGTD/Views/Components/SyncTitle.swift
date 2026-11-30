@@ -2,6 +2,7 @@ import SwiftUI
 
 struct SyncTitle: View {
     let title: String
+    var issueId: Int? = nil
     let lineLimit: Int?
     let waiting: Bool
     @ObservedObject private var connectivity = ConnectivityMonitor.shared
@@ -18,6 +19,7 @@ struct SyncTitle: View {
                 Text(title)
                     .font(.headline)
                     .lineLimit(lineLimit)
+                ToolbarIssueID(id: issueId)
             }
             if waiting {
                 Text("Waiting to sync")

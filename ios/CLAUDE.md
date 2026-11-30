@@ -26,6 +26,7 @@ xcodebuild test -project MemeGTD.xcodeproj -scheme MemeGTD -destination 'platfor
 
 - Issue情報シート: `IssueInfoSheet` の `ModalHeader` を固定し、操作一覧を `ScrollView` に収める（項目追加でsheetの上下が見切れるのを防ぐ）
 - 実行前の確認モーダル: `ConfirmationRequest` と `.confirmationModal` を使う（確認文と確定時のcallbackを渡す）
+- Detail のタイトル: `IssueDetailTitle`（タイトル末尾の `#id` を所有する）。タイトルを持たない Memo は `AppToolbar` の `issueId` を渡す
 - 一覧セル（title・検索highlight・snippet・metadata行の配置）: `IssueCellLayout`
 - Label / Project の複数選択modal: `MultiSelectPickerShell`
 - 一覧VMの追加読込・export feedback: `IssueListStateProviding` に準拠し `performLoadMore` / `performSearchExport` を使う

@@ -277,6 +277,8 @@ export default function ItemDetail({
           {mode === 'page' && (
             <h1 className="min-w-0 text-xl sm:text-2xl font-bold text-gray-900 [overflow-wrap:anywhere]">
               {item.title || `${itemType === 'memo' ? 'Memo' : itemType === 'article' ? 'Article' : itemType === 'template' ? 'Template' : 'Task'} #${item.id}`}
+              {/* タイトルがない場合は代替表記がすでに #id を含む */}
+              {item.title && <span className="ml-2 font-normal text-gray-500">#{item.id}</span>}
             </h1>
           )}
           <div className={`flex items-center gap-2 flex-wrap justify-end ${mode === 'panel' ? 'w-full' : 'sm:flex-nowrap'}`}>

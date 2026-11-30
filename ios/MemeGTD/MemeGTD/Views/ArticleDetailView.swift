@@ -58,9 +58,7 @@ struct ArticleDetailView: View {
                         // === Header Area (glass card): Title + Meta ===
                         IssueAreaCard(glassTopExtension: topInset) {
                             VStack(alignment: .leading, spacing: 8) {
-                                Text(article.title)
-                                    .font(.system(size: 18, weight: .semibold))
-                                    .foregroundColor(.textPrimary)
+                                IssueDetailTitle(title: article.title, id: article.id)
                                     .frame(maxWidth: .infinity, alignment: .leading)
 
                                 // Meta info row

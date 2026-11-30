@@ -44,9 +44,11 @@ struct TemplateDetailView: View {
                         // === Title Area (glass, extends to top of screen) ===
                         IssueAreaCard {
                             VStack(alignment: .leading, spacing: 8) {
-                                Text(template.title ?? "Template #\(template.id)")
-                                    .font(.system(size: 18, weight: .semibold))
-                                    .foregroundColor(.textPrimary)
+                                // タイトルがない場合は代替表記がすでに #id を含む
+                                IssueDetailTitle(
+                                    title: template.title ?? "Template #\(template.id)",
+                                    id: template.title == nil ? nil : template.id
+                                )
 
                                 // Target pill (issues.template_target), same
                                 // idiom as the task status pill.

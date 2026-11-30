@@ -152,3 +152,36 @@ private struct IssueContentTimestamp: View {
         .foregroundColor(Color(.systemGray))
     }
 }
+
+/// Detail のタイトルと、その末尾に続く `#id`。
+struct IssueDetailTitle: View {
+    let title: String
+    /// 負数（端末内だけの行）と nil では番号を出さない。
+    var id: Int?
+
+    var body: some View {
+        Group {
+            if let id, id > 0 {
+                Text("\(Text(title)) \(Text(verbatim: "#\(id)").fontWeight(.regular).foregroundColor(.textSecondary))")
+            } else {
+                Text(title)
+            }
+        }
+        .font(.system(size: 18, weight: .semibold))
+        .foregroundColor(.textPrimary)
+    }
+}
+
+/// ツールバーのタイトルに続く `#id`。タイトルが省略されても番号は残す。
+struct ToolbarIssueID: View {
+    let id: Int?
+
+    var body: some View {
+        if let id, id > 0 {
+            Text(verbatim: "#\(id)")
+                .font(.headline.weight(.regular))
+                .foregroundStyle(Color.textSecondary)
+                .fixedSize()
+        }
+    }
+}

@@ -175,6 +175,7 @@ struct MemoDetailView: View {
         .toolbar {
             AppToolbar(
                 title: memoTitlePreview,
+                issueId: viewModel.relationIssueId,
                 showsPending: delivery.hasPending,
                 onMenuTap: onMenuTap,
                 titleLineLimit: 1,
