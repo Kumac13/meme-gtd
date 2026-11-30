@@ -210,4 +210,10 @@ describe('shared component boundaries (iOS)', () => {
       expect(source(iosApp, path)).toContain('MultiSelectPickerShell');
     }
   });
+
+  it('keeps detail titles on IssueDetailTitle', () => {
+    for (const path of ['Views/Components/TaskTitleSection.swift', 'Views/ArticleDetailView.swift', 'Views/TemplateDetailView.swift']) {
+      expect(source(iosApp, path)).toContain('IssueDetailTitle(');
+    }
+  });
 });

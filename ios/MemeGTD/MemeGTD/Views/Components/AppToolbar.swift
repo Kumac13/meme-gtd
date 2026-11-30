@@ -3,6 +3,8 @@ import SwiftUI
 struct AppToolbar<Trailing: View, SearchBarAction: View>: ToolbarContent {
     let showsPending: Bool?
     let title: String
+    /// タイトルの後ろに `#id` として表示する Issue ID（タイトルを持たない Memo の Detail 用）。
+    var issueId: Int? = nil
     let onMenuTap: () -> Void
     var titleLineLimit: Int? = nil
     @ViewBuilder let trailing: () -> Trailing
@@ -24,6 +26,7 @@ struct AppToolbar<Trailing: View, SearchBarAction: View>: ToolbarContent {
     // Init without search
     init(
         title: String,
+        issueId: Int? = nil,
         showsPending: Bool? = nil,
         onMenuTap: @escaping () -> Void,
         titleLineLimit: Int? = nil,
@@ -32,6 +35,7 @@ struct AppToolbar<Trailing: View, SearchBarAction: View>: ToolbarContent {
     ) {
         self.showsPending = showsPending
         self.title = title
+        self.issueId = issueId
         self.onMenuTap = onMenuTap
         self.titleLineLimit = titleLineLimit
         self.searchConfig = nil
@@ -120,15 +124,15 @@ struct AppToolbar<Trailing: View, SearchBarAction: View>: ToolbarContent {
                     .transition(.move(edge: .trailing).combined(with: .opacity))
                 } else {
                     if let showsPending {
-                        SyncTitle(title: title, lineLimit: titleLineLimit, waiting: showsPending)
-                    } else if let lineLimit = titleLineLimit {
-                        Text(title)
-                            .font(.headline)
-                            .lineLimit(lineLimit)
-                            .truncationMode(.tail)
+                        SyncTitle(title: title, issueId: issueId, lineLimit: titleLineLimit, waiting: showsPending)
                     } else {
-                        Text(title)
-                            .font(.headline)
+                        HStack(spacing: 5) {
+                            Text(title)
+                                .font(.headline)
+                                .lineLimit(titleLineLimit)
+                                .truncationMode(.tail)
+                            ToolbarIssueID(id: issueId)
+                        }
                     }
                 }
             }

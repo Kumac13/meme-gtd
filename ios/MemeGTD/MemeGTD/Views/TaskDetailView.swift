@@ -73,6 +73,7 @@ struct TaskDetailView: View {
                         IssueAreaCard(glassTopExtension: topInset) {
                             TaskTitleSection(
                                 title: task.title,
+                                id: task.id,
                                 status: task.status,
                                 isReadOnly: viewModel.isConverting,
                                 onStatusTap: { showStatusPicker = true }

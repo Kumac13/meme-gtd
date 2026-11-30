@@ -112,6 +112,32 @@ final class TemplateViewRenderTests: XCTestCase {
         try writePNG(view, name: "shared-issue-primitives")
     }
 
+    func testRenderIssueDetailTitle() throws {
+        let view = VStack(alignment: .leading, spacing: 12) {
+            IssueAreaCard {
+                TaskTitleSection(title: "Short title", id: 2164, status: "next")
+            }
+            IssueAreaCard {
+                TaskTitleSection(
+                    title: "A long task title that wraps onto a second line to check where the number lands",
+                    id: 2164,
+                    status: "open"
+                )
+            }
+            IssueAreaCard {
+                TaskTitleSection(title: "Device-local row has no number", id: -3, status: "inbox")
+            }
+            HStack(spacing: 5) {
+                Text("Memo body preview that is long enough to be truncated in the bar")
+                    .font(.headline)
+                    .lineLimit(1)
+                ToolbarIssueID(id: 2164)
+            }
+            .padding(.horizontal, 60)
+        }
+        try writePNG(view, name: "issue-detail-title")
+    }
+
     func testRenderSharedCreationForm() throws {
         let view = VStack(spacing: 0) {
             CreateIssueModalHeader(
