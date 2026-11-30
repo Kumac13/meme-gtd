@@ -415,3 +415,47 @@ test('LinkService.create() allows bidirectional relates links (not hierarchical)
 
   cleanup();
 });
+
+for (const linkType of ['parent', 'child', 'relates', 'derived_from'] as const) {
+  for (const reversed of [false, true]) {
+    test(`LinkService.createMentionLink() skips when a ${linkType} link already exists (${reversed ? 'reverse' : 'same'} direction)`, () => {
+      const { config, cleanup } = createTempConfig();
+      const taskService = new TaskService({ config });
+      const memoService = new MemoService({ config });
+      const linkService = new LinkService({ config });
+
+      const a = taskService.create({ title: 'A', bodyMd: '' });
+      const b = linkType === 'derived_from'
+        ? memoService.create({ bodyMd: 'B' })
+        : taskService.create({ title: 'B', bodyMd: '' });
+      const existing = reversed
+        ? linkService.create(b.id, a.id, linkType)
+        : linkService.create(a.id, b.id, linkType);
+
+      const result = linkService.createMentionLink(a.id, b.id);
+
+      assert.equal(result.id, existing.id);
+      const between = linkService.list(a.id).filter(
+        (l) => l.sourceIssueId === b.id || l.targetIssueId === b.id
+      );
+      assert.equal(between.length, 1);
+      cleanup();
+    });
+  }
+}
+
+test('LinkService.createMentionLink() creates a relates link when no link exists', () => {
+  const { config, cleanup } = createTempConfig();
+  const taskService = new TaskService({ config });
+  const linkService = new LinkService({ config });
+
+  const a = taskService.create({ title: 'A', bodyMd: '' });
+  const b = taskService.create({ title: 'B', bodyMd: '' });
+
+  const link = linkService.createMentionLink(a.id, b.id);
+
+  assert.equal(link.sourceIssueId, a.id);
+  assert.equal(link.targetIssueId, b.id);
+  assert.equal(link.linkType, 'relates');
+  cleanup();
+});

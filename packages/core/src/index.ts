@@ -113,7 +113,7 @@ export class MemoService {
       this.logger.logMemoCreated(memo.id, rewritten);
       for (const targetId of mentionedIssueIds) {
         if (targetId === memo.id) continue;
-        this.linkService.createOrIgnore(memo.id, targetId, 'relates');
+        this.linkService.createMentionLink(memo.id, targetId);
       }
       return memo;
     })();
@@ -140,7 +140,7 @@ export class MemoService {
       this.logger.logMemoCreated(memo.id, rewritten);
       for (const targetId of mentionedIssueIds) {
         if (targetId === memo.id) continue;
-        this.linkService.createOrIgnore(memo.id, targetId, 'relates');
+        this.linkService.createMentionLink(memo.id, targetId);
       }
       if (input.isBookmarked) {
         setBookmark(this.db, memo.id, true);
@@ -165,7 +165,7 @@ export class MemoService {
       this.logger.logCommentCreated(comment.id, issueId, rewritten);
       for (const targetId of mentionedIssueIds) {
         if (targetId === issueId) continue;
-        this.linkService.createOrIgnore(issueId, targetId, 'relates');
+        this.linkService.createMentionLink(issueId, targetId);
       }
       return comment;
     })();
@@ -209,7 +209,7 @@ export class MemoService {
       }
       for (const targetId of mentionedIssueIds) {
         if (targetId === input.id) continue;
-        this.linkService.createOrIgnore(input.id, targetId, 'relates');
+        this.linkService.createMentionLink(input.id, targetId);
       }
       return result;
     })();
@@ -233,7 +233,7 @@ export class MemoService {
       this.logger.logCommentCreated(comment.id, memoId, rewritten);
       for (const targetId of mentionedIssueIds) {
         if (targetId === memoId) continue;
-        this.linkService.createOrIgnore(memoId, targetId, 'relates');
+        this.linkService.createMentionLink(memoId, targetId);
       }
       return comment;
     })();
@@ -255,7 +255,7 @@ export class MemoService {
         }
         for (const targetId of mentionedIssueIds) {
           if (targetId === row.issue_id) continue;
-          this.linkService.createOrIgnore(row.issue_id, targetId, 'relates');
+          this.linkService.createMentionLink(row.issue_id, targetId);
         }
       }
       return result;
@@ -327,7 +327,7 @@ export class TaskService {
       );
       for (const targetId of mentionedIssueIds) {
         if (targetId === task.id) continue;
-        this.linkService.createOrIgnore(task.id, targetId, 'relates');
+        this.linkService.createMentionLink(task.id, targetId);
       }
       return task;
     })();
@@ -366,7 +366,7 @@ export class TaskService {
       );
       for (const targetId of mentionedIssueIds) {
         if (targetId === task.id) continue;
-        this.linkService.createOrIgnore(task.id, targetId, 'relates');
+        this.linkService.createMentionLink(task.id, targetId);
       }
       return task;
     })();
@@ -436,7 +436,7 @@ export class TaskService {
       }
       for (const targetId of mentionedIssueIds) {
         if (targetId === input.id) continue;
-        this.linkService.createOrIgnore(input.id, targetId, 'relates');
+        this.linkService.createMentionLink(input.id, targetId);
       }
       return task;
     })();
@@ -489,7 +489,7 @@ export class TaskService {
       this.logger.logCommentCreated(comment.id, taskId, rewritten);
       for (const targetId of mentionedIssueIds) {
         if (targetId === taskId) continue;
-        this.linkService.createOrIgnore(taskId, targetId, 'relates');
+        this.linkService.createMentionLink(taskId, targetId);
       }
       return comment;
     })();
@@ -511,7 +511,7 @@ export class TaskService {
         }
         for (const targetId of mentionedIssueIds) {
           if (targetId === row.issue_id) continue;
-          this.linkService.createOrIgnore(row.issue_id, targetId, 'relates');
+          this.linkService.createMentionLink(row.issue_id, targetId);
         }
       }
       return result;
@@ -677,7 +677,7 @@ export class ArticleService {
       );
       for (const targetId of mentionedIssueIds) {
         if (targetId === article.id) continue;
-        this.linkService.createOrIgnore(article.id, targetId, 'relates');
+        this.linkService.createMentionLink(article.id, targetId);
       }
       return article;
     })();
@@ -709,7 +709,7 @@ export class ArticleService {
       );
       for (const targetId of mentionedIssueIds) {
         if (targetId === article.id) continue;
-        this.linkService.createOrIgnore(article.id, targetId, 'relates');
+        this.linkService.createMentionLink(article.id, targetId);
       }
       return article;
     })();
@@ -764,7 +764,7 @@ export class ArticleService {
 
       for (const targetId of mentionedIssueIds) {
         if (targetId === id) continue;
-        this.linkService.createOrIgnore(id, targetId, 'relates');
+        this.linkService.createMentionLink(id, targetId);
       }
       return article;
     })();
@@ -790,7 +790,7 @@ export class ArticleService {
       this.logger.logCommentCreated(comment.id, articleId, rewritten);
       for (const targetId of mentionedIssueIds) {
         if (targetId === articleId) continue;
-        this.linkService.createOrIgnore(articleId, targetId, 'relates');
+        this.linkService.createMentionLink(articleId, targetId);
       }
       return comment;
     })();
@@ -809,7 +809,7 @@ export class ArticleService {
         });
         for (const targetId of mentionedIssueIds) {
           if (targetId === row.issue_id) continue;
-          this.linkService.createOrIgnore(row.issue_id, targetId, 'relates');
+          this.linkService.createMentionLink(row.issue_id, targetId);
         }
       }
       return result;

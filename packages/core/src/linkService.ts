@@ -8,6 +8,7 @@ import {
   listLinks as dbListLinks,
   deleteLink as dbDeleteLink,
   findLink,
+  findLinkBetween,
   findInverseParentChildLink,
   hasAncestor,
   graphRootExists,
@@ -231,7 +232,8 @@ export class LinkService {
 
   /**
    * Create a link, or silently return the existing one if a duplicate would be
-   * created. Used for auto-generated mention links where idempotency matters.
+   * created. Used by sync replay, where idempotency matters (`#id` mentions use
+   * `createMentionLink`).
    *
    * For `relates`, an existing link in the opposite direction is treated as
    * equivalent (since `A relates B` and `B relates A` mean the same thing),
@@ -266,6 +268,22 @@ export class LinkService {
       }
       throw e;
     }
+  }
+
+  /**
+   * `#id` メンションから自動で張るリンクを作成する。
+   *
+   * 2つの Issue の間にすでにリンクがあれば、種類（parent / child / relates /
+   * derived_from）・向きを問わず新しく作らず、既存のリンクを返す。
+   * 2者の間で関係を並列させても意味が増えないため、メンションからは
+   * 関係が無い場合にだけ `relates` を作る。
+   *
+   * 自己参照・存在しない Issue などの検証エラーは `create` と同じく throw する。
+   */
+  createMentionLink(sourceId: number, targetId: number): Link {
+    const existing = findLinkBetween(this.db, sourceId, targetId);
+    if (existing) return existing;
+    return this.create(sourceId, targetId, 'relates');
   }
 
   /**

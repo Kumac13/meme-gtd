@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.65.2 - 2026-11-30
+
+### Bug Fixes
+
+- 本文・コメントの `#id` から Link を作るとき、2つの Issue の間にすでに Link があれば新しく作らないようにした。
+  - これまでは同じ向き・逆向きの relates しか確認しておらず、parent / child / derived_from で結ばれた Issue を `#id` で書くと、relates が二重に登録されていた。
+  - すでに登録されている重複は残る。
+
+### Tests
+
+- 既存の Link の種類（parent / child / relates / derived_from）と向きごとに、`#id` から relates が追加されないことを確認するテストを追加した。
+
 ## 0.65.1 - 2026-11-29
 
 ### Bug Fixes

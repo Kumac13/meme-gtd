@@ -11,6 +11,7 @@ import {
   listLinks,
   deleteLink,
   findLink,
+  findLinkBetween,
   hasAncestor,
   type CreateLinkInput
 } from '../src/linkRepository';
@@ -324,6 +325,27 @@ test('findLink() can search by partial criteria', () => {
 
   const foundByType = findLink(db, { linkType: 'parent' });
   assert.ok(foundByType);
+
+  db.close();
+  fs.removeSync(dir);
+});
+
+test('findLinkBetween() finds a link of any type in either direction', () => {
+  const { dir, db } = createTempDb();
+
+  const task1 = createTask(db, { title: 'T1', bodyMd: '' });
+  const task2 = createTask(db, { title: 'T2', bodyMd: '' });
+  const task3 = createTask(db, { title: 'T3', bodyMd: '' });
+
+  const link = createLink(db, {
+    sourceIssueId: task1.id,
+    targetIssueId: task2.id,
+    linkType: 'parent'
+  });
+
+  assert.equal(findLinkBetween(db, task1.id, task2.id)?.id, link.id);
+  assert.equal(findLinkBetween(db, task2.id, task1.id)?.id, link.id);
+  assert.equal(findLinkBetween(db, task1.id, task3.id), null);
 
   db.close();
   fs.removeSync(dir);

@@ -208,7 +208,7 @@ erDiagram
 
 - `link_type`: `parent` / `child` / `relates` / `derived_from`
 - `derived_from` は memo→task 昇格時に張られ、元メモとの追跡に使う
-- `relates` は本文・コメント内の `#id` メンションから自動作成される（詳細: `docs/architecture.md` 設計意図）
+- `relates` は本文・コメント内の `#id` メンションから自動作成される。2者の間にすでにリンクがあれば作成しない（詳細: `docs/architecture.md` 設計意図）
 
 ### projects
 

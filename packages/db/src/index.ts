@@ -111,6 +111,7 @@ export {
   listLinks,
   deleteLink,
   findLink,
+  findLinkBetween,
   findInverseParentChildLink,
   hasAncestor,
   graphRootExists,
