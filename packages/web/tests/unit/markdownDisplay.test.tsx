@@ -57,6 +57,31 @@ describe('MarkdownRenderer list alignment', () => {
   });
 });
 
+describe('MarkdownRenderer ordered list numbering', () => {
+  // 番号リストの間に別のブロックが入ると Markdown 上は別々の <ol> に分かれる。
+  // 後続の <ol> は start 属性で記載どおりの番号から始まる。
+  const renderedStarts = (content: string) => {
+    const { container } = render(<MarkdownRenderer content={content} />);
+    return [...container.querySelectorAll('ol')].map((ol) => ol.start);
+  };
+
+  it('keeps the written number after a bullet list interrupts the ordered list', () => {
+    expect(renderedStarts('1. first\n- bullet a\n- bullet b\n2. second')).toEqual([1, 2]);
+  });
+
+  it('keeps the written number after paragraphs interrupt the ordered list', () => {
+    expect(renderedStarts('1. first\n\nparagraph\n\n2. second\n\nparagraph\n\n3. third')).toEqual([1, 2, 3]);
+  });
+
+  it('renders consecutive numbered lines as one list', () => {
+    expect(renderedStarts('1. first\n2. second\n3. third')).toEqual([1]);
+  });
+
+  it('keeps the written number of a list that does not start at 1', () => {
+    expect(renderedStarts('5. fifth\n6. sixth')).toEqual([5]);
+  });
+});
+
 describe('MarkdownRenderer GFM tables', () => {
   const originalComment = '1 | 2  | 3\n— | — | —\nhoge | fuga | piyo';
   const updatedComment = '1 | 2  | 3\n—- | —- | —-\nhoge | fuga | piyo';
