@@ -4,7 +4,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import fs from 'fs-extra';
-import { applyMigrations } from 'meme-gtd-db';
+import { applyMigrations, openDatabase, listActivityLog } from 'meme-gtd-db';
 import { LinkService } from '../src/linkService';
 import { TaskService } from '../src/index';
 import { MemoService } from '../src/index';
@@ -434,6 +434,28 @@ test('LinkService.create() reports the existing link when the pair is already li
     () => linkService.create(a.id, b.id, 'relates'),
     new RegExp(`Link already exists \\(source: ${b.id}, target: ${a.id}, type: child\\)`)
   );
+  cleanup();
+});
+
+test('LinkService.create() leaves links and the activity log unchanged when it rejects an already-linked pair', () => {
+  const { config, cleanup } = createTempConfig();
+  const taskService = new TaskService({ config });
+  const memoService = new MemoService({ config });
+  const linkService = new LinkService({ config });
+
+  const task = taskService.create({ title: 'A', bodyMd: '' });
+  const memo = memoService.create({ bodyMd: 'B' });
+  const existing = linkService.create(memo.id, task.id, 'relates');
+
+  const db = openDatabase(config);
+  const logsBefore = listActivityLog(db, { order: 'asc' }).length;
+
+  assert.throws(() => linkService.create(task.id, memo.id, 'relates'), /Link already exists/);
+  assert.equal(linkService.createOrIgnore(task.id, memo.id, 'relates').id, existing.id);
+
+  assert.equal(listActivityLog(db, { order: 'asc' }).length, logsBefore);
+  assert.deepEqual(linkService.list(task.id).map((l) => l.id), [existing.id]);
+  db.close();
   cleanup();
 });
 
