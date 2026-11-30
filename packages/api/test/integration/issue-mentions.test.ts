@@ -167,6 +167,31 @@ describe('Issue mention auto-link', () => {
     assert.strictEqual(bLinks.length, 1, 'B should still see exactly one relates link');
   });
 
+  it('does not add a relates link when the pair is already linked by another type', async () => {
+    const parent = await createTask(s.app, 'Parent', 'body');
+    const child = await createTask(s.app, 'Child', 'body');
+    const linkRes = await s.app.inject({
+      method: 'POST',
+      url: '/api/links',
+      payload: { sourceIssueId: parent.id, targetIssueId: child.id, linkType: 'parent' },
+    });
+    assert.strictEqual(linkRes.statusCode, 201, linkRes.body);
+
+    // 親側・子側の両方から #id で言及する
+    for (const [id, other] of [[parent.id, child.id], [child.id, parent.id]]) {
+      const patch = await s.app.inject({
+        method: 'PATCH',
+        url: `/api/tasks/${id}`,
+        payload: { bodyMd: `see #${other}` },
+      });
+      assert.strictEqual(patch.statusCode, 200, patch.body);
+    }
+
+    const links = await getLinks(s.app, parent.id);
+    assert.strictEqual(links.length, 1, 'pair should keep only the existing parent link');
+    assert.strictEqual(links[0].linkType, 'parent');
+  });
+
   it('rewrites task body to a memo URL when the mentioned id is a memo', async () => {
     const targetMemo = await createMemo(s.app, 'target memo');
     const task = await createTask(s.app, 'caller', `relates to #${targetMemo.id}`);

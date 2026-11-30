@@ -156,6 +156,30 @@ export const findLink = (
 };
 
 /**
+ * 2つの Issue の間にあるリンクを、種類・向きを問わず1件返す
+ * （2者の間の関係を1種類に保つための検証に使う）
+ * @param db Database instance
+ * @param issueIdA 一方の Issue ID
+ * @param issueIdB もう一方の Issue ID
+ * @returns Link object or null if not found
+ */
+export const findLinkBetween = (
+  db: Database.Database,
+  issueIdA: number,
+  issueIdB: number
+): Link | null => {
+  const sql = `
+    SELECT * FROM links
+    WHERE (source_issue_id = @a AND target_issue_id = @b)
+       OR (source_issue_id = @b AND target_issue_id = @a)
+    ORDER BY id
+    LIMIT 1
+  `;
+  const row = db.prepare(sql).get({ a: issueIdA, b: issueIdB }) as any | undefined;
+  return row ? linkRowToLink(row) : null;
+};
+
+/**
  * Find inverse parent-child link (for FR-014 validation)
  * Checks if there's a parent/child link in either direction between two issues
  * @param db Database instance

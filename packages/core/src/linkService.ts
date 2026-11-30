@@ -7,7 +7,7 @@ import {
   createLink as dbCreateLink,
   listLinks as dbListLinks,
   deleteLink as dbDeleteLink,
-  findLink,
+  findLinkBetween,
   findInverseParentChildLink,
   hasAncestor,
   graphRootExists,
@@ -119,26 +119,22 @@ export class LinkService {
         throw new Error(`Issue #${targetId} not found`);
       }
 
-      // Validation 4: Check for duplicate link
-      const existing = findLink(this.db, {
-        sourceIssueId: sourceId,
-        targetIssueId: targetId,
-        linkType: type
-      });
-
-      if (existing) {
-        throw new Error(
-          `Link already exists (source: ${sourceId}, target: ${targetId}, type: ${type})`
-        );
-      }
-
-      // Validation 5: Check for inverse parent-child link (FR-014)
+      // Validation 4: Check for inverse parent-child link (FR-014)
       // Only applies to parent/child link types
       // MUST run before circular check to provide more specific error for 2-node inverse cases
       const inverseLink = findInverseParentChildLink(this.db, sourceId, targetId, type);
       if (inverseLink) {
         throw new Error(
           `Cannot create inverse parent-child link: Issue #${inverseLink.targetIssueId} is already a ${inverseLink.linkType} of Issue #${inverseLink.sourceIssueId}`
+        );
+      }
+
+      // Validation 5: 2つの Issue の間の関係は1種類のみ。
+      // 種類・向きを問わず、すでにリンクがあれば作成しない。
+      const existing = findLinkBetween(this.db, sourceId, targetId);
+      if (existing) {
+        throw new Error(
+          `Link already exists (source: ${existing.sourceIssueId}, target: ${existing.targetIssueId}, type: ${existing.linkType})`
         );
       }
 
@@ -230,13 +226,12 @@ export class LinkService {
   }
 
   /**
-   * Create a link, or silently return the existing one if a duplicate would be
-   * created. Used for auto-generated mention links where idempotency matters.
+   * Create a link, or silently return the existing one if the two issues are
+   * already linked. Used for auto-generated mention links and sync replay,
+   * where idempotency matters.
    *
-   * For `relates`, an existing link in the opposite direction is treated as
-   * equivalent (since `A relates B` and `B relates A` mean the same thing),
-   * so the new row is skipped and the existing one is returned — avoiding
-   * the "two arrows for one relationship" duplication in the UI.
+   * 2つの Issue の間の関係は1種類のみなので、種類・向きを問わず既存のリンクが
+   * あれば作成せず、それを返す。
    *
    * Any other validation failure (self-reference, missing issue, etc.) still
    * throws so the caller is forced to filter inputs upstream.
@@ -245,27 +240,10 @@ export class LinkService {
     sourceId: number,
     targetId: number,
     type: 'parent' | 'child' | 'relates' | 'derived_from'
-  ): Link | null {
-    if (type === 'relates') {
-      const inverse = findLink(this.db, {
-        sourceIssueId: targetId,
-        targetIssueId: sourceId,
-        linkType: 'relates'
-      });
-      if (inverse) return inverse;
-    }
-    try {
-      return this.create(sourceId, targetId, type);
-    } catch (e) {
-      if (e instanceof Error && /^Link already exists/.test(e.message)) {
-        return findLink(this.db, {
-          sourceIssueId: sourceId,
-          targetIssueId: targetId,
-          linkType: type
-        });
-      }
-      throw e;
-    }
+  ): Link {
+    const existing = findLinkBetween(this.db, sourceId, targetId);
+    if (existing) return existing;
+    return this.create(sourceId, targetId, type);
   }
 
   /**

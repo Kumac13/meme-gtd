@@ -207,6 +207,7 @@ erDiagram
 ### links
 
 - `link_type`: `parent` / `child` / `relates` / `derived_from`
+- 2つの Issue の間に持てるリンクは1本だけ（種類・向きを問わない）。DB 制約ではなくサービス層で検証する（詳細: `docs/architecture.md` 設計意図）
 - `derived_from` は memo→task 昇格時に張られ、元メモとの追跡に使う
 - `relates` は本文・コメント内の `#id` メンションから自動作成される（詳細: `docs/architecture.md` 設計意図）
 
