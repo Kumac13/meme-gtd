@@ -272,7 +272,10 @@ const defaultComponents: Components = {
     // list-outside + padding: 折り返し行やネストしたリストがマーカー位置に食い込まない（GitHub同等）
     return <ul className="list-disc list-outside pl-6 mb-4 space-y-1 text-gray-700">{children}</ul>;
   },
-  ol: ({ children }) => <ol className="list-decimal list-outside pl-6 mb-4 space-y-1 text-gray-700">{children}</ol>,
+  // start: 間に別ブロックが入って分割された番号リストも、記載どおりの番号から始める
+  ol: ({ children, start }) => (
+    <ol start={start} className="list-decimal list-outside pl-6 mb-4 space-y-1 text-gray-700">{children}</ol>
+  ),
   li: ({ children }) => <li>{children}</li>,
 
   // Links
