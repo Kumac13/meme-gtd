@@ -395,23 +395,82 @@ test('LinkService.create() rejects inverse parent-child link (mixed type: parent
   cleanup();
 });
 
-test('LinkService.create() allows bidirectional relates links (not hierarchical)', () => {
-  const { config, cleanup } = createTempConfig();
+const linkTypes = ['parent', 'child', 'relates', 'derived_from'] as const;
 
+for (const existingType of linkTypes) {
+  for (const reversed of [false, true]) {
+    for (const newType of linkTypes) {
+      test(`LinkService.create() rejects a ${newType} link when the pair already has a ${existingType} link (${reversed ? 'reverse' : 'same'} direction)`, () => {
+        const { config, cleanup } = createTempConfig();
+        const taskService = new TaskService({ config });
+        const linkService = new LinkService({ config });
+
+        const a = taskService.create({ title: 'A', bodyMd: '' });
+        const b = taskService.create({ title: 'B', bodyMd: '' });
+        if (reversed) linkService.create(b.id, a.id, existingType);
+        else linkService.create(a.id, b.id, existingType);
+
+        assert.throws(
+          () => linkService.create(a.id, b.id, newType),
+          /Link already exists|Cannot create inverse parent-child link/
+        );
+        assert.equal(linkService.list(a.id).length, 1);
+        cleanup();
+      });
+    }
+  }
+}
+
+test('LinkService.create() reports the existing link when the pair is already linked', () => {
+  const { config, cleanup } = createTempConfig();
   const taskService = new TaskService({ config });
   const linkService = new LinkService({ config });
 
-  const task1 = taskService.create({ title: 'Task 1', bodyMd: '' });
-  const task2 = taskService.create({ title: 'Task 2', bodyMd: '' });
+  const a = taskService.create({ title: 'A', bodyMd: '' });
+  const b = taskService.create({ title: 'B', bodyMd: '' });
+  linkService.create(b.id, a.id, 'child');
 
-  // Create task1 --relates--> task2
-  linkService.create(task1.id, task2.id, 'relates');
+  assert.throws(
+    () => linkService.create(a.id, b.id, 'relates'),
+    new RegExp(`Link already exists \\(source: ${b.id}, target: ${a.id}, type: child\\)`)
+  );
+  cleanup();
+});
 
-  // Create task2 --relates--> task1 (bidirectional) - should succeed
-  const link = linkService.create(task2.id, task1.id, 'relates');
+for (const existingType of linkTypes) {
+  for (const reversed of [false, true]) {
+    test(`LinkService.createOrIgnore() skips when the pair already has a ${existingType} link (${reversed ? 'reverse' : 'same'} direction)`, () => {
+      const { config, cleanup } = createTempConfig();
+      const taskService = new TaskService({ config });
+      const linkService = new LinkService({ config });
 
-  assert.ok(link.id > 0);
+      const a = taskService.create({ title: 'A', bodyMd: '' });
+      const b = taskService.create({ title: 'B', bodyMd: '' });
+      const existing = reversed
+        ? linkService.create(b.id, a.id, existingType)
+        : linkService.create(a.id, b.id, existingType);
+
+      const result = linkService.createOrIgnore(a.id, b.id, 'relates');
+
+      assert.equal(result.id, existing.id);
+      assert.equal(linkService.list(a.id).length, 1);
+      cleanup();
+    });
+  }
+}
+
+test('LinkService.createOrIgnore() creates the link when the pair has no link', () => {
+  const { config, cleanup } = createTempConfig();
+  const taskService = new TaskService({ config });
+  const linkService = new LinkService({ config });
+
+  const a = taskService.create({ title: 'A', bodyMd: '' });
+  const b = taskService.create({ title: 'B', bodyMd: '' });
+
+  const link = linkService.createOrIgnore(a.id, b.id, 'relates');
+
+  assert.equal(link.sourceIssueId, a.id);
+  assert.equal(link.targetIssueId, b.id);
   assert.equal(link.linkType, 'relates');
-
   cleanup();
 });

@@ -121,6 +121,39 @@ final class LocalIssueRelationsDataSourceTests: XCTestCase {
         }
     }
 
+    func testCreateLinkRejectsSecondLinkBetweenSamePair() async throws {
+        let a = try await makeTask("a")
+        let b = try await makeTask("b")
+        _ = try await relations.createLink(CreateLinkRequest(
+            sourceIssueId: a.id, targetIssueId: b.id, linkType: .child
+        ))
+
+        // 種類・向きが違っても、すでに関係のある2者には作れない。
+        let attempts: [(Int, Int, LinkType)] = [
+            (a.id, b.id, .relates),
+            (b.id, a.id, .relates),
+            (b.id, a.id, .child),
+            (b.id, a.id, .derivedFrom),
+        ]
+        for (sourceId, targetId, linkType) in attempts {
+            do {
+                _ = try await relations.createLink(CreateLinkRequest(
+                    sourceIssueId: sourceId, targetIssueId: targetId, linkType: linkType
+                ))
+                XCTFail("Expected already-linked error for \(linkType.rawValue)")
+            } catch let error as LocalIssueRelationsError {
+                XCTAssertEqual(
+                    error.localizedDescription,
+                    "Link already exists (source: \(a.id), target: \(b.id), type: child)"
+                )
+            }
+        }
+
+        let links = try await relations.listLinks(issueId: a.id)
+        XCTAssertEqual(links.count, 1)
+        XCTAssertEqual(links[0].linkType, .child)
+    }
+
     func testDeleteLink() async throws {
         let a = try await makeTask("a")
         let b = try await makeTask("b")

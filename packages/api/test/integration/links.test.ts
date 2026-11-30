@@ -227,6 +227,47 @@ describe('Link Operations', () => {
     assert.ok(error.message.includes('Link already exists'));
   });
 
+  it('should return 400 when the two issues are already linked by another type or direction', async () => {
+    const task1 = JSON.parse((await app.inject({
+      method: 'POST',
+      url: '/api/tasks',
+      payload: createTaskFixture({ title: 'Task 1' }),
+    })).body);
+    const task2 = JSON.parse((await app.inject({
+      method: 'POST',
+      url: '/api/tasks',
+      payload: createTaskFixture({ title: 'Task 2' }),
+    })).body);
+
+    const first = await app.inject({
+      method: 'POST',
+      url: '/api/links',
+      payload: { sourceIssueId: task1.id, targetIssueId: task2.id, linkType: 'child' },
+    });
+    assert.strictEqual(first.statusCode, 201, first.body);
+
+    for (const payload of [
+      { sourceIssueId: task1.id, targetIssueId: task2.id, linkType: 'relates' },
+      { sourceIssueId: task2.id, targetIssueId: task1.id, linkType: 'relates' },
+      { sourceIssueId: task2.id, targetIssueId: task1.id, linkType: 'derived_from' },
+    ]) {
+      const response = await app.inject({ method: 'POST', url: '/api/links', payload });
+      assert.strictEqual(response.statusCode, 400, response.body);
+      const error = JSON.parse(response.body);
+      assert.strictEqual(error.code, 'VALIDATION_ERROR');
+      assert.strictEqual(
+        error.message,
+        `Link already exists (source: ${task1.id}, target: ${task2.id}, type: child)`
+      );
+    }
+
+    const links = JSON.parse((await app.inject({
+      method: 'GET',
+      url: `/api/issues/${task1.id}/links`,
+    })).body);
+    assert.strictEqual(links.length, 1);
+  });
+
   it('should return 404 when creating link with non-existent source issue', async () => {
     const taskResponse = await app.inject({
       method: 'POST',

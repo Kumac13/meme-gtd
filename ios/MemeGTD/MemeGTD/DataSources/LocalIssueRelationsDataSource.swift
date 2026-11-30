@@ -22,7 +22,7 @@ nonisolated struct LocalIssueRelationsError: Error, LocalizedError {
 /// tables only ever contain rows created in Standalone mode.
 ///
 /// createLink ports the LinkService validations that need no graph traversal
-/// (self-reference, existence, duplicate). The inverse parent-child and
+/// (self-reference, existence, one link per issue pair). The inverse parent-child and
 /// circular-hierarchy checks are NOT ported — the recursive ancestor walk is
 /// server logic out of scope for this phase.
 ///
@@ -210,18 +210,27 @@ nonisolated final class LocalIssueRelationsDataSource: IssueRelationsDataSource 
             guard let target = try Self.fetchIssue(db, id: request.targetIssueId) else {
                 throw LocalIssueRelationsError("Issue #\(request.targetIssueId) not found")
             }
-            let duplicate = try Row.fetchOne(
+            // 2つの Issue の間の関係は1種類のみ。種類・向きを問わず、
+            // すでにリンクがあれば作成しない（LinkService と同じ決まり）。
+            let existing = try Row.fetchOne(
                 db,
                 sql: """
-                    SELECT 1 FROM links
-                    WHERE source_issue_uuid = ? AND target_issue_uuid = ? AND link_type = ?
+                    SELECT source_issue_uuid, link_type FROM links
+                    WHERE (source_issue_uuid = ? AND target_issue_uuid = ?)
+                       OR (source_issue_uuid = ? AND target_issue_uuid = ?)
+                    ORDER BY rowid
                     LIMIT 1
                     """,
-                arguments: [source.uuid, target.uuid, request.linkType.rawValue]
+                arguments: [source.uuid, target.uuid, target.uuid, source.uuid]
             )
-            if duplicate != nil {
+            if let existing {
+                let existingSourceUuid: String = existing["source_issue_uuid"]
+                let existingType: String = existing["link_type"]
+                let sameDirection = existingSourceUuid == source.uuid
+                let existingSourceId = sameDirection ? request.sourceIssueId : request.targetIssueId
+                let existingTargetId = sameDirection ? request.targetIssueId : request.sourceIssueId
                 throw LocalIssueRelationsError(
-                    "Link already exists (source: \(request.sourceIssueId), target: \(request.targetIssueId), type: \(request.linkType.rawValue))"
+                    "Link already exists (source: \(existingSourceId), target: \(existingTargetId), type: \(existingType))"
                 )
             }
 
