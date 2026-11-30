@@ -1,6 +1,6 @@
 {
   "name": "meme-gtd",
-  "version": "0.65.1",
+  "version": "0.65.2",
   "private": true,
   "description": "CLI toolkit for meme-gtd (init + memo commands)",
   "license": "MIT",
