@@ -249,7 +249,7 @@ function SelectedItemDetailPanel({ itemId, itemType, onClose, onItemUpdated }: I
     <SidePanel
       onClose={onClose}
       header={
-        <div className="flex min-w-0 items-start gap-2">
+        <div className="flex min-w-0 items-center gap-2">
             <h2 className="min-w-0 max-h-[25dvh] overflow-y-auto text-lg font-semibold text-gray-900 [overflow-wrap:anywhere]">
               {loading ? 'Loading...' : displayTitle}
             </h2>
