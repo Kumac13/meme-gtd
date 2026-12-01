@@ -211,13 +211,16 @@ final class SyncEngineTests: XCTestCase {
     func testEditOfRESTCachedCommentWaitsForUUIDWithoutLosingDraft() async throws {
         let id = 80
         let commentID = 91
-        let cached = Comment(id: commentID, issueId: id, bodyMd: "From REST", createdAt: "start", updatedAt: "start")
+        let cached = Comment(id: commentID, issueId: id, bodyMd: "From REST", createdAt: "start",
+                             updatedAt: "start", createdBy: .ai, lastEditedBy: .ai)
         let endpoint = "cached-thread"
         let threads = OfflineThreadStore(database: database, onLocalWrite: {}, endpoint: endpoint)
         let initial = try await threads.comments(id: id) { [cached] }
         XCTAssertEqual(initial.map(\.id), [commentID])
         let changed = try await threads.edit(id: id, commentID: commentID, body: "Edit after disconnect")
         XCTAssertEqual(changed.id, commentID)
+        XCTAssertEqual(changed.createdBy, .ai)
+        XCTAssertEqual(changed.lastEditedBy, .human)
         let before = try await database.dbWriter.read { db in try ThreadDelivery.read(db, id: id, endpoint: endpoint) }
         XCTAssertEqual(before.pendingComments, [commentID])
         XCTAssertEqual(before.comments.map(\.bodyMd), ["Edit after disconnect"])
@@ -236,6 +239,8 @@ final class SyncEngineTests: XCTestCase {
         let afterPull = try await database.dbWriter.read { db in try ThreadDelivery.read(db, id: id, endpoint: endpoint) }
         XCTAssertEqual(afterPull.comments.map(\.bodyMd), ["Edit after disconnect"])
         XCTAssertEqual(afterPull.pendingComments, [commentID])
+        XCTAssertEqual(afterPull.comments.first?.createdBy, .ai)
+        XCTAssertEqual(afterPull.comments.first?.lastEditedBy, .human)
 
         transport.pushResponder = { request in
             SyncPushResponse(results: request.operations.map { op in
@@ -249,6 +254,41 @@ final class SyncEngineTests: XCTestCase {
         XCTAssertEqual(operation.uuid, "comment-uuid")
         XCTAssertEqual(operation.issueUuid, "parent-uuid")
         XCTAssertEqual(operation.payload?.bodyMd, "Edit after disconnect")
+    }
+
+    func testRevertedOfflineCommentEditRecoversAuthoritativeProvenanceOnPull() async throws {
+        let parent = issueChange(seq: 70, uuid: "parent", type: "task", body: "Task")
+        let original: [String: SyncJSONValue] = [
+            "uuid": .string("comment"), "id": .number(76), "issueUuid": .string("parent"),
+            "bodyMd": .string("- [ ] reply"), "createdAt": .string("created"),
+            "updatedAt": .string("updated"), "createdBy": .string("ai"), "lastEditedBy": .string("ai")
+        ]
+        transport.changePages = [SyncChangesResponse(changes: [
+            parent, SyncChange(serverSeq: 71, entity: .comment, op: .upsert, data: original)
+        ], latestSeq: 71, hasMore: false)]
+        _ = await engine.syncNow()
+
+        let threads = OfflineThreadStore(database: database, onLocalWrite: {})
+        _ = try await threads.edit(id: 70, commentID: 76, body: "- [x] reply")
+        let reverted = try await threads.edit(id: 70, commentID: 76, body: "- [ ] reply")
+        XCTAssertEqual(reverted.lastEditedBy, .human)
+
+        // サーバーでは本文が既存行と同一のため、来歴を変えずに同期フィードに行を再掲載する。
+        transport.pushResponder = { request in
+            SyncPushResponse(results: request.operations.map {
+                SyncPushOperationResult(opId: $0.opId, status: .applied, uuid: $0.uuid, serverId: 76,
+                                        updatedAt: "updated", conflictCopyUuid: nil)
+            }, latestSeq: 72)
+        }
+        transport.changePages = [SyncChangesResponse(changes: [
+            SyncChange(serverSeq: 72, entity: .comment, op: .upsert, data: original)
+        ], latestSeq: 72, hasMore: false)]
+        let delivered = await engine.syncNow()
+        XCTAssertEqual(delivered.remainingOutboxCount, 0)
+        XCTAssertEqual(transport.pushedRequests.last?.operations.count, 1)
+        XCTAssertEqual(transport.pushedRequests.last?.operations.first?.payload?.bodyMd, "- [ ] reply")
+        let comments = try await threads.comments(id: 70) { [] }
+        XCTAssertEqual(comments.first?.lastEditedBy, .ai)
     }
 
     func testLegacyServerKeepsExtendedTaskWritesAndDependentCommentWhileSyncingMemo() async throws {

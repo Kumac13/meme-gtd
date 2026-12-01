@@ -62,7 +62,9 @@ nonisolated enum LocalCommentStore {
             issueId: issueId,
             bodyMd: row["body_md"],
             createdAt: row["created_at"],
-            updatedAt: row["updated_at"]
+            updatedAt: row["updated_at"],
+            createdBy: ContentActor(rawValue: row["created_by"]) ?? .human,
+            lastEditedBy: (row["last_edited_by"] as String?).flatMap(ContentActor.init(rawValue:))
         )
     }
 
@@ -89,8 +91,8 @@ nonisolated enum LocalCommentStore {
 
     static func updateCommentBody(_ db: Database, uuid: String, bodyMd: String, now: String) throws {
         try db.execute(
-            sql: "UPDATE comments SET body_md = ?, updated_at = ? WHERE uuid = ?",
-            arguments: [bodyMd, now, uuid]
+            sql: "UPDATE comments SET body_md = ?, updated_at = ?, last_edited_by = 'human' WHERE uuid = ? AND body_md IS NOT ?",
+            arguments: [bodyMd, now, uuid, bodyMd]
         )
     }
 

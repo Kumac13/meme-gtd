@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: meme-gtd API
-  description: HTTP REST API for meme-gtd CLI operations
+  description: "HTTP REST API for meme-gtd. Web and iOS send X-MGTD-Actor: human on write requests. Other requests are attributed to AI by default."
   version: 0.9.0
 components:
   schemas: {}
@@ -1127,6 +1127,29 @@ paths:
                   - error
                   - message
                 additionalProperties: false
+        "404":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+                    description: Error type or name
+                  code:
+                    type: string
+                    description: Error code
+                  message:
+                    type: string
+                    description: Human-readable error message
+                  stack:
+                    type: string
+                    description: Stack trace (only in development)
+                required:
+                  - error
+                  - message
+                additionalProperties: false
     post:
       operationId: createMemoComment
       summary: Create memo comment
@@ -1500,6 +1523,26 @@ paths:
                   bodyMd:
                     type: string
                     description: Task description in Markdown format
+                  createdBy:
+                    type: string
+                    enum:
+                      - human
+                      - ai
+                    description: Creation actor
+                  titleLastEditedBy:
+                    type: string
+                    enum:
+                      - human
+                      - ai
+                    nullable: true
+                    description: Actor who last changed the title
+                  bodyLastEditedBy:
+                    type: string
+                    enum:
+                      - human
+                      - ai
+                    nullable: true
+                    description: Actor who last changed the body
                   status:
                     type: string
                     enum:
@@ -1587,6 +1630,9 @@ paths:
                   - type
                   - title
                   - bodyMd
+                  - createdBy
+                  - titleLastEditedBy
+                  - bodyLastEditedBy
                   - status
                   - taskKind
                   - scheduledStart
@@ -1736,6 +1782,26 @@ paths:
                         bodyMd:
                           type: string
                           description: Task description in Markdown format
+                        createdBy:
+                          type: string
+                          enum:
+                            - human
+                            - ai
+                          description: Creation actor
+                        titleLastEditedBy:
+                          type: string
+                          enum:
+                            - human
+                            - ai
+                          nullable: true
+                          description: Actor who last changed the title
+                        bodyLastEditedBy:
+                          type: string
+                          enum:
+                            - human
+                            - ai
+                          nullable: true
+                          description: Actor who last changed the body
                         status:
                           type: string
                           enum:
@@ -1844,6 +1910,9 @@ paths:
                         - type
                         - title
                         - bodyMd
+                        - createdBy
+                        - titleLastEditedBy
+                        - bodyLastEditedBy
                         - status
                         - taskKind
                         - scheduledStart
@@ -1948,6 +2017,26 @@ paths:
                   bodyMd:
                     type: string
                     description: Task description in Markdown format
+                  createdBy:
+                    type: string
+                    enum:
+                      - human
+                      - ai
+                    description: Creation actor
+                  titleLastEditedBy:
+                    type: string
+                    enum:
+                      - human
+                      - ai
+                    nullable: true
+                    description: Actor who last changed the title
+                  bodyLastEditedBy:
+                    type: string
+                    enum:
+                      - human
+                      - ai
+                    nullable: true
+                    description: Actor who last changed the body
                   status:
                     type: string
                     enum:
@@ -2039,6 +2128,9 @@ paths:
                   - type
                   - title
                   - bodyMd
+                  - createdBy
+                  - titleLastEditedBy
+                  - bodyLastEditedBy
                   - status
                   - taskKind
                   - scheduledStart
@@ -2212,6 +2304,26 @@ paths:
                   bodyMd:
                     type: string
                     description: Task description in Markdown format
+                  createdBy:
+                    type: string
+                    enum:
+                      - human
+                      - ai
+                    description: Creation actor
+                  titleLastEditedBy:
+                    type: string
+                    enum:
+                      - human
+                      - ai
+                    nullable: true
+                    description: Actor who last changed the title
+                  bodyLastEditedBy:
+                    type: string
+                    enum:
+                      - human
+                      - ai
+                    nullable: true
+                    description: Actor who last changed the body
                   status:
                     type: string
                     enum:
@@ -2299,6 +2411,9 @@ paths:
                   - type
                   - title
                   - bodyMd
+                  - createdBy
+                  - titleLastEditedBy
+                  - bodyLastEditedBy
                   - status
                   - taskKind
                   - scheduledStart
@@ -2319,6 +2434,29 @@ paths:
                   - labels
                 additionalProperties: false
         "400":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+                    description: Error type or name
+                  code:
+                    type: string
+                    description: Error code
+                  message:
+                    type: string
+                    description: Human-readable error message
+                  stack:
+                    type: string
+                    description: Stack trace (only in development)
+                required:
+                  - error
+                  - message
+                additionalProperties: false
+        "403":
           description: Default Response
           content:
             application/json:
@@ -2381,6 +2519,29 @@ paths:
       responses:
         "204":
           description: Default Response
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+                    description: Error type or name
+                  code:
+                    type: string
+                    description: Error code
+                  message:
+                    type: string
+                    description: Human-readable error message
+                  stack:
+                    type: string
+                    description: Stack trace (only in development)
+                required:
+                  - error
+                  - message
+                additionalProperties: false
         "404":
           description: Default Response
           content:
@@ -2443,6 +2604,26 @@ paths:
                   bodyMd:
                     type: string
                     description: Task description in Markdown format
+                  createdBy:
+                    type: string
+                    enum:
+                      - human
+                      - ai
+                    description: Creation actor
+                  titleLastEditedBy:
+                    type: string
+                    enum:
+                      - human
+                      - ai
+                    nullable: true
+                    description: Actor who last changed the title
+                  bodyLastEditedBy:
+                    type: string
+                    enum:
+                      - human
+                      - ai
+                    nullable: true
+                    description: Actor who last changed the body
                   status:
                     type: string
                     enum:
@@ -2530,6 +2711,9 @@ paths:
                   - type
                   - title
                   - bodyMd
+                  - createdBy
+                  - titleLastEditedBy
+                  - bodyLastEditedBy
                   - status
                   - taskKind
                   - scheduledStart
@@ -2611,6 +2795,26 @@ paths:
                   bodyMd:
                     type: string
                     description: Task description in Markdown format
+                  createdBy:
+                    type: string
+                    enum:
+                      - human
+                      - ai
+                    description: Creation actor
+                  titleLastEditedBy:
+                    type: string
+                    enum:
+                      - human
+                      - ai
+                    nullable: true
+                    description: Actor who last changed the title
+                  bodyLastEditedBy:
+                    type: string
+                    enum:
+                      - human
+                      - ai
+                    nullable: true
+                    description: Actor who last changed the body
                   status:
                     type: string
                     enum:
@@ -2698,6 +2902,9 @@ paths:
                   - type
                   - title
                   - bodyMd
+                  - createdBy
+                  - titleLastEditedBy
+                  - bodyLastEditedBy
                   - status
                   - taskKind
                   - scheduledStart
@@ -2779,6 +2986,26 @@ paths:
                   bodyMd:
                     type: string
                     description: Task description in Markdown format
+                  createdBy:
+                    type: string
+                    enum:
+                      - human
+                      - ai
+                    description: Creation actor
+                  titleLastEditedBy:
+                    type: string
+                    enum:
+                      - human
+                      - ai
+                    nullable: true
+                    description: Actor who last changed the title
+                  bodyLastEditedBy:
+                    type: string
+                    enum:
+                      - human
+                      - ai
+                    nullable: true
+                    description: Actor who last changed the body
                   status:
                     type: string
                     enum:
@@ -2866,6 +3093,9 @@ paths:
                   - type
                   - title
                   - bodyMd
+                  - createdBy
+                  - titleLastEditedBy
+                  - bodyLastEditedBy
                   - status
                   - taskKind
                   - scheduledStart
@@ -2947,6 +3177,26 @@ paths:
                   bodyMd:
                     type: string
                     description: Task description in Markdown format
+                  createdBy:
+                    type: string
+                    enum:
+                      - human
+                      - ai
+                    description: Creation actor
+                  titleLastEditedBy:
+                    type: string
+                    enum:
+                      - human
+                      - ai
+                    nullable: true
+                    description: Actor who last changed the title
+                  bodyLastEditedBy:
+                    type: string
+                    enum:
+                      - human
+                      - ai
+                    nullable: true
+                    description: Actor who last changed the body
                   status:
                     type: string
                     enum:
@@ -3034,6 +3284,9 @@ paths:
                   - type
                   - title
                   - bodyMd
+                  - createdBy
+                  - titleLastEditedBy
+                  - bodyLastEditedBy
                   - status
                   - taskKind
                   - scheduledStart
@@ -3115,6 +3368,26 @@ paths:
                   bodyMd:
                     type: string
                     description: Task description in Markdown format
+                  createdBy:
+                    type: string
+                    enum:
+                      - human
+                      - ai
+                    description: Creation actor
+                  titleLastEditedBy:
+                    type: string
+                    enum:
+                      - human
+                      - ai
+                    nullable: true
+                    description: Actor who last changed the title
+                  bodyLastEditedBy:
+                    type: string
+                    enum:
+                      - human
+                      - ai
+                    nullable: true
+                    description: Actor who last changed the body
                   status:
                     type: string
                     enum:
@@ -3202,6 +3475,9 @@ paths:
                   - type
                   - title
                   - bodyMd
+                  - createdBy
+                  - titleLastEditedBy
+                  - bodyLastEditedBy
                   - status
                   - taskKind
                   - scheduledStart
@@ -3327,6 +3603,29 @@ paths:
                 required:
                   - memoId
                 additionalProperties: false
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+                    description: Error type or name
+                  code:
+                    type: string
+                    description: Error code
+                  message:
+                    type: string
+                    description: Human-readable error message
+                  stack:
+                    type: string
+                    description: Stack trace (only in development)
+                required:
+                  - error
+                  - message
+                additionalProperties: false
         "404":
           description: Default Response
           content:
@@ -3408,6 +3707,26 @@ paths:
                       bodyMd:
                         type: string
                         description: Task description in Markdown format
+                      createdBy:
+                        type: string
+                        enum:
+                          - human
+                          - ai
+                        description: Creation actor
+                      titleLastEditedBy:
+                        type: string
+                        enum:
+                          - human
+                          - ai
+                        nullable: true
+                        description: Actor who last changed the title
+                      bodyLastEditedBy:
+                        type: string
+                        enum:
+                          - human
+                          - ai
+                        nullable: true
+                        description: Actor who last changed the body
                       status:
                         type: string
                         enum:
@@ -3495,6 +3814,9 @@ paths:
                       - type
                       - title
                       - bodyMd
+                      - createdBy
+                      - titleLastEditedBy
+                      - bodyLastEditedBy
                       - status
                       - taskKind
                       - scheduledStart
@@ -3593,14 +3915,52 @@ paths:
                       type: string
                       format: date-time
                       description: Last update timestamp
+                    createdBy:
+                      type: string
+                      enum:
+                        - human
+                        - ai
+                      description: Creation actor
+                    lastEditedBy:
+                      type: string
+                      enum:
+                        - human
+                        - ai
+                      nullable: true
+                      description: Actor who last changed the comment text
                   required:
                     - id
                     - issueId
                     - bodyMd
                     - createdAt
                     - updatedAt
+                    - createdBy
+                    - lastEditedBy
                   additionalProperties: false
         "400":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+                    description: Error type or name
+                  code:
+                    type: string
+                    description: Error code
+                  message:
+                    type: string
+                    description: Human-readable error message
+                  stack:
+                    type: string
+                    description: Stack trace (only in development)
+                required:
+                  - error
+                  - message
+                additionalProperties: false
+        "404":
           description: Default Response
           content:
             application/json:
@@ -3680,12 +4040,27 @@ paths:
                     type: string
                     format: date-time
                     description: Last update timestamp
+                  createdBy:
+                    type: string
+                    enum:
+                      - human
+                      - ai
+                    description: Creation actor
+                  lastEditedBy:
+                    type: string
+                    enum:
+                      - human
+                      - ai
+                    nullable: true
+                    description: Actor who last changed the comment text
                 required:
                   - id
                   - issueId
                   - bodyMd
                   - createdAt
                   - updatedAt
+                  - createdBy
+                  - lastEditedBy
                 additionalProperties: false
         "400":
           description: Default Response
@@ -3798,14 +4173,52 @@ paths:
                     type: string
                     format: date-time
                     description: Last update timestamp
+                  createdBy:
+                    type: string
+                    enum:
+                      - human
+                      - ai
+                    description: Creation actor
+                  lastEditedBy:
+                    type: string
+                    enum:
+                      - human
+                      - ai
+                    nullable: true
+                    description: Actor who last changed the comment text
                 required:
                   - id
                   - issueId
                   - bodyMd
                   - createdAt
                   - updatedAt
+                  - createdBy
+                  - lastEditedBy
                 additionalProperties: false
         "400":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+                    description: Error type or name
+                  code:
+                    type: string
+                    description: Error code
+                  message:
+                    type: string
+                    description: Human-readable error message
+                  stack:
+                    type: string
+                    description: Stack trace (only in development)
+                required:
+                  - error
+                  - message
+                additionalProperties: false
+        "403":
           description: Default Response
           content:
             application/json:
@@ -3875,6 +4288,29 @@ paths:
       responses:
         "204":
           description: Default Response
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+                    description: Error type or name
+                  code:
+                    type: string
+                    description: Error code
+                  message:
+                    type: string
+                    description: Human-readable error message
+                  stack:
+                    type: string
+                    description: Stack trace (only in development)
+                required:
+                  - error
+                  - message
+                additionalProperties: false
         "404":
           description: Default Response
           content:
@@ -9181,6 +9617,29 @@ paths:
                     - updatedAt
                   additionalProperties: false
         "400":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+                    description: Error type or name
+                  code:
+                    type: string
+                    description: Error code
+                  message:
+                    type: string
+                    description: Human-readable error message
+                  stack:
+                    type: string
+                    description: Stack trace (only in development)
+                required:
+                  - error
+                  - message
+                additionalProperties: false
+        "404":
           description: Default Response
           content:
             application/json:

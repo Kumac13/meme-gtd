@@ -90,13 +90,16 @@ nonisolated struct OfflineThreadStore {
                 // Keep the edited row visible and hold delivery until pull rekeys it.
                 try CommentRecord(uuid: "server-id:\(commentID)", serverId: Int64(commentID),
                     issueUuid: key, bodyMd: cached.bodyMd, createdAt: cached.createdAt,
-                    updatedAt: cached.updatedAt, serverUpdatedAt: cached.updatedAt).insert(db)
+                    updatedAt: cached.updatedAt, serverUpdatedAt: cached.updatedAt,
+                    createdBy: (cached.createdBy ?? .human).rawValue,
+                    lastEditedBy: cached.lastEditedBy?.rawValue).insert(db)
             }
             guard let row = try LocalCommentStore.fetchCommentRow(db, issueUuid: key, id: commentID) else {
                 throw LocalMemoError.commentNotFound
             }
             let uuid: String = row["uuid"]
             try LocalCommentStore.updateCommentBody(db, uuid: uuid, bodyMd: body, now: now)
+            guard db.changesCount > 0 else { return LocalCommentStore.comment(from: row, issueId: id) }
 
             if var queued = try PendingOperationRecord.fetchOne(db, sql: """
                 SELECT * FROM pending_operations WHERE entity = 'comment' AND target_uuid = ?

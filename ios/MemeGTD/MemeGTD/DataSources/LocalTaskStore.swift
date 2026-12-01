@@ -235,7 +235,10 @@ nonisolated enum LocalTaskStore {
             commentCount: row["comment_count"],
             preview: nil,
             projectIds: nil,
-            linkIds: nil
+            linkIds: nil,
+            createdBy: ContentActor(rawValue: row["created_by"]) ?? .human,
+            bodyLastEditedBy: (row["body_last_edited_by"] as String?).flatMap(ContentActor.init(rawValue:)),
+            titleLastEditedBy: (row["title_last_edited_by"] as String?).flatMap(ContentActor.init(rawValue:))
         )
     }
 
@@ -287,7 +290,10 @@ nonisolated enum LocalTaskStore {
             actualStart: task.actualStart, actualEnd: task.actualEnd, startTime: task.startTime,
             endTime: task.endTime, endDate: task.endDate, duration: task.duration, taskKind: task.taskKind,
             isBookmarked: task.isBookmarked, isDeleted: task.isDeleted, createdAt: task.createdAt,
-            updatedAt: task.updatedAt, serverUpdatedAt: task.updatedAt)
+            updatedAt: task.updatedAt, serverUpdatedAt: task.updatedAt,
+            createdBy: (task.createdBy ?? .human).rawValue,
+            bodyLastEditedBy: task.bodyLastEditedBy?.rawValue,
+            titleLastEditedBy: task.titleLastEditedBy?.rawValue)
         try record.insert(db)
         for label in Set(task.labels) {
             try db.execute(sql: "INSERT INTO issue_labels(issue_uuid, label_name) VALUES (?, ?)", arguments: [uuid, label])
@@ -318,10 +324,14 @@ nonisolated enum LocalTaskStore {
         var sets: [String] = ["updated_at = ?"]
         var arguments: [DatabaseValueConvertible] = [now]
         if let title {
+            sets.append("title_last_edited_by = CASE WHEN title IS NOT ? THEN 'human' ELSE title_last_edited_by END")
+            arguments.append(title)
             sets.append("title = ?")
             arguments.append(title)
         }
         if let bodyMd {
+            sets.append("body_last_edited_by = CASE WHEN body_md IS NOT ? THEN 'human' ELSE body_last_edited_by END")
+            arguments.append(bodyMd)
             sets.append("body_md = ?")
             arguments.append(bodyMd)
         }

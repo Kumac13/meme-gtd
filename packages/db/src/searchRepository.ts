@@ -1,5 +1,5 @@
 import type Database from 'better-sqlite3';
-import type { Comment } from 'meme-gtd-shared';
+import { listComments } from './memoRepository.js';
 
 export interface KeywordMatch {
   field: 'issue' | 'comment';
@@ -174,16 +174,4 @@ export const getIssueLabels = (db: Database.Database, issueId: number): string[]
   return rows.map((row) => row.name);
 };
 
-export const getIssueComments = (db: Database.Database, issueId: number): Comment[] => {
-  const rows = db
-    .prepare('SELECT * FROM comments WHERE issue_id = ? AND is_deleted = 0 ORDER BY created_at ASC')
-    .all(issueId) as any[];
-  return rows.map((row) => ({
-    id: row.id,
-    issueId: row.issue_id,
-    bodyMd: row.body_md,
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
-    isDeleted: row.is_deleted === 1,
-  }));
-};
+export const getIssueComments = listComments;

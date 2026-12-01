@@ -119,6 +119,9 @@ extension TaskItem {
             preview: preview,
             projectIds: projectIds,
             linkIds: linkIds,
+            createdBy: createdBy,
+            bodyLastEditedBy: bodyLastEditedBy,
+            titleLastEditedBy: titleLastEditedBy,
         )
     }
 }
@@ -133,6 +136,8 @@ extension Comment {
             bodyMd: newBody,
             createdAt: createdAt,
             updatedAt: updatedAt,
+            createdBy: createdBy,
+            lastEditedBy: lastEditedBy,
         )
     }
 }

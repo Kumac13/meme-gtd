@@ -72,7 +72,7 @@ export function registerTaskTools(context: ToolContext): void {
   defineTool(context, {
     name: 'update_task',
     title: 'Update task',
-    description: `Use this when the user asks to change an existing task's title, body, status, kind, schedule or actual times. Only the fields you pass change; a field you pass replaces the stored value entirely (bodyMd is not appended). Pass null to clear a schedule or actual time. ${STATUS_NOTE} ${MENTION_NOTE} Read the task first when editing the body.`,
+    description: `Use this when the user asks to change an existing task's title, body, status, kind, schedule or actual times. Only the fields you pass change; a field you pass replaces the stored value entirely (bodyMd is not appended). Pass null to clear a schedule or actual time. ${STATUS_NOTE} ${MENTION_NOTE} Only AI-created task bodies can be changed. Read the task first when editing the body.`,
     kind: 'update',
     input: {
       id: id('task'),
@@ -98,7 +98,7 @@ export function registerTaskTools(context: ToolContext): void {
   defineTool(context, {
     name: 'delete_task',
     title: 'Delete task',
-    description: 'Use this only when the user explicitly asks to delete a task. The task disappears from lists and search and cannot be restored through these tools. To finish or drop a task instead, use close_task or cancel_task.',
+    description: 'Use this only when the user explicitly asks to delete an AI-created task. The task disappears from lists and search and cannot be restored through these tools. To finish or drop a task instead, use close_task or cancel_task.',
     kind: 'delete',
     input: { id: id('task') },
     output: { deleted: z.literal(true), id: z.number().int() },

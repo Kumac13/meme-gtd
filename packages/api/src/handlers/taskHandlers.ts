@@ -1,4 +1,5 @@
 import type { FastifyRequest, FastifyReply } from 'fastify';
+import { requestActor } from '../actor.js';
 import { TaskService } from 'meme-gtd-core';
 import { NotFoundError } from '../errors/index.js';
 import type {
@@ -30,7 +31,7 @@ export async function createTaskHandler(
     endTime,
     duration
   } = request.body;
-  const taskService = new TaskService({ db: request.server.db });
+  const taskService = new TaskService({ db: request.server.db, actor: requestActor(request) });
 
   try {
     const task = taskService.create({
@@ -81,7 +82,7 @@ export async function listTasksHandler(
   }>,
   reply: FastifyReply
 ) {
-  const taskService = new TaskService({ db: request.server.db });
+  const taskService = new TaskService({ db: request.server.db, actor: requestActor(request) });
   const { status, bookmarked, label, projectId, search, scheduledFrom, scheduledTo, limit, offset } = request.query;
 
   const actualLimit = limit ?? DEFAULT_LIMIT;
@@ -144,7 +145,7 @@ export async function getTaskHandler(
   reply: FastifyReply
 ) {
   const taskId = parseInt(request.params.id, 10);
-  const taskService = new TaskService({ db: request.server.db });
+  const taskService = new TaskService({ db: request.server.db, actor: requestActor(request) });
 
   try {
     const task = taskService.show(taskId);
@@ -174,7 +175,7 @@ export async function updateTaskHandler(
   reply: FastifyReply
 ) {
   const taskId = parseInt(request.params.id, 10);
-  const taskService = new TaskService({ db: request.server.db });
+  const taskService = new TaskService({ db: request.server.db, actor: requestActor(request) });
 
   try {
     const task = taskService.edit({
@@ -200,7 +201,7 @@ export async function deleteTaskHandler(
   reply: FastifyReply
 ) {
   const taskId = parseInt(request.params.id, 10);
-  const taskService = new TaskService({ db: request.server.db });
+  const taskService = new TaskService({ db: request.server.db, actor: requestActor(request) });
 
   try {
     taskService.remove(taskId);
@@ -221,7 +222,7 @@ export async function closeTaskHandler(
   reply: FastifyReply
 ) {
   const taskId = parseInt(request.params.id, 10);
-  const taskService = new TaskService({ db: request.server.db });
+  const taskService = new TaskService({ db: request.server.db, actor: requestActor(request) });
 
   try {
     taskService.close(taskId);
@@ -243,7 +244,7 @@ export async function cancelTaskHandler(
   reply: FastifyReply
 ) {
   const taskId = parseInt(request.params.id, 10);
-  const taskService = new TaskService({ db: request.server.db });
+  const taskService = new TaskService({ db: request.server.db, actor: requestActor(request) });
 
   try {
     taskService.cancel(taskId);
@@ -265,7 +266,7 @@ export async function reopenTaskHandler(
   reply: FastifyReply
 ) {
   const taskId = parseInt(request.params.id, 10);
-  const taskService = new TaskService({ db: request.server.db });
+  const taskService = new TaskService({ db: request.server.db, actor: requestActor(request) });
 
   try {
     taskService.reopen(taskId);
@@ -287,7 +288,7 @@ export async function bookmarkTaskHandler(
   reply: FastifyReply
 ) {
   const taskId = parseInt(request.params.id, 10);
-  const taskService = new TaskService({ db: request.server.db });
+  const taskService = new TaskService({ db: request.server.db, actor: requestActor(request) });
 
   try {
     taskService.setBookmark(taskId, true);
@@ -309,7 +310,7 @@ export async function unbookmarkTaskHandler(
   reply: FastifyReply
 ) {
   const taskId = parseInt(request.params.id, 10);
-  const taskService = new TaskService({ db: request.server.db });
+  const taskService = new TaskService({ db: request.server.db, actor: requestActor(request) });
 
   try {
     taskService.setBookmark(taskId, false);
@@ -334,7 +335,7 @@ export async function demoteTaskHandler(
   reply: FastifyReply
 ) {
   const taskId = parseInt(request.params.id, 10);
-  const taskService = new TaskService({ db: request.server.db });
+  const taskService = new TaskService({ db: request.server.db, actor: requestActor(request) });
 
   try {
     const result = taskService.demote({
@@ -361,7 +362,7 @@ export async function archiveTaskToArticleHandler(
 ) {
   const taskId = Number(request.params.id);
   try {
-    return reply.status(201).send(new TaskService({ db: request.server.db }).archiveToArticle(taskId));
+    return reply.status(201).send(new TaskService({ db: request.server.db, actor: requestActor(request) }).archiveToArticle(taskId));
   } catch (error) {
     if (error instanceof Error && (error.message.includes('not found') || error.message.includes('different type'))) throw new NotFoundError('Task', taskId);
     throw error;
@@ -373,7 +374,7 @@ export async function transferTaskToMemoHandler(
 ) {
   const taskId = Number(request.params.id);
   try {
-    return reply.status(200).send(new TaskService({ db: request.server.db }).transferToMemo(taskId));
+    return reply.status(200).send(new TaskService({ db: request.server.db, actor: requestActor(request) }).transferToMemo(taskId));
   } catch (error) {
     if (error instanceof Error && (error.message.includes('not found') || error.message.includes('different type'))) throw new NotFoundError('Task', taskId);
     throw error;

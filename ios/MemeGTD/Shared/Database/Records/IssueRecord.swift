@@ -33,8 +33,15 @@ nonisolated struct IssueRecord: Codable, Equatable, FetchableRecord, Persistable
     var serverUpdatedAt: String?
     var serverSeq: Int64?
 
+    var createdBy: String = "human"
+    var bodyLastEditedBy: String?
+    var titleLastEditedBy: String?
+
     enum CodingKeys: String, CodingKey {
         case uuid
+        case createdBy = "created_by"
+        case bodyLastEditedBy = "body_last_edited_by"
+        case titleLastEditedBy = "title_last_edited_by"
         case serverId = "server_id"
         case type
         case title

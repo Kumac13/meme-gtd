@@ -20,7 +20,7 @@ export interface TestEnv {
   apiUrl: string;
   client: Client;
   /** MCP を通さずに REST API を直接呼ぶ（MCP が公開しない操作での準備・確認用）。 */
-  rest: (method: string, path: string, body?: unknown) => Promise<any>;
+  rest: (method: string, path: string, body?: unknown, headers?: Record<string, string>) => Promise<any>;
   call: (name: string, args?: Record<string, unknown>) => Promise<ToolResult>;
   /** 成功を前提に呼び、structuredContent を返す。 */
   ok: (name: string, args?: Record<string, unknown>) => Promise<any>;
@@ -44,10 +44,10 @@ export async function createTestEnv(): Promise<TestEnv> {
   const apiUrl = `http://127.0.0.1:${(app.server.address() as AddressInfo).port}`;
   const client = await connectClient(apiUrl);
 
-  const rest = async (method: string, path: string, body?: unknown) => {
+  const rest = async (method: string, path: string, body?: unknown, headers?: Record<string, string>) => {
     const response = await fetch(`${apiUrl}${path}`, {
       method,
-      headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
+      headers: { ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), ...headers },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     if (!response.ok) throw new Error(`${method} ${path} -> HTTP ${response.status}: ${await response.text()}`);

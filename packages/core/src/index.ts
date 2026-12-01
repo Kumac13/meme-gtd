@@ -2,7 +2,8 @@ import { IssueConversionService } from './issueConversionService.js';
 import Database from 'better-sqlite3';
 import { ensureDatabase } from 'meme-gtd-db';
 import type { MgtdConfig } from 'meme-gtd-config';
-import type { TaskStatus, TaskKind, SourceType } from 'meme-gtd-shared';
+import { requireTaskCommentOwnership, requireTaskOwnership } from './provenance.js';
+import type { Actor, TaskStatus, TaskKind, SourceType } from 'meme-gtd-shared';
 import { ActivityLogger } from './activity-log/activity-logger.js';
 import { LinkService } from './linkService.js';
 import { rewriteIssueMentions } from './issueMentions.js';
@@ -87,6 +88,7 @@ export interface MemoServiceOptions {
   config?: MgtdConfig;
   db?: Database.Database;
   sourceType?: SourceType;
+  actor?: Actor;
 }
 
 export class MemoService {
@@ -161,7 +163,7 @@ export class MemoService {
   ) {
     return this.db.transaction(() => {
       const { rewritten, mentionedIssueIds } = rewriteIssueMentions(this.db, bodyMd, issueId);
-      const comment = addComment(this.db, issueId, rewritten, options);
+      const comment = addComment(this.db, issueId, rewritten, { ...options, createdBy: this.options.actor });
       this.logger.logCommentCreated(comment.id, issueId, rewritten);
       for (const targetId of mentionedIssueIds) {
         if (targetId === issueId) continue;
@@ -229,7 +231,7 @@ export class MemoService {
   public addComment(memoId: number, bodyMd: string) {
     return this.db.transaction(() => {
       const { rewritten, mentionedIssueIds } = rewriteIssueMentions(this.db, bodyMd, memoId);
-      const comment = addComment(this.db, memoId, rewritten);
+      const comment = addComment(this.db, memoId, rewritten, { createdBy: this.options.actor });
       this.logger.logCommentCreated(comment.id, memoId, rewritten);
       for (const targetId of mentionedIssueIds) {
         if (targetId === memoId) continue;
@@ -241,13 +243,14 @@ export class MemoService {
 
   public updateComment(commentId: number, bodyMd: string) {
     return this.db.transaction(() => {
+      requireTaskCommentOwnership(this.db, commentId, this.options.actor, 'edit');
       // Get old value before update
-      const row = this.db.prepare('SELECT issue_id, body_md FROM comments WHERE id = ?').get(commentId) as { issue_id: number; body_md: string | null } | undefined;
+      const row = this.db.prepare('SELECT issue_id, body_md, server_seq FROM comments WHERE id = ?').get(commentId) as { issue_id: number; body_md: string | null; server_seq: number } | undefined;
       const parentIssueId = row?.issue_id;
       const { rewritten, mentionedIssueIds } = rewriteIssueMentions(this.db, bodyMd, parentIssueId);
-      const result = updateComment(this.db, commentId, rewritten);
+      const result = updateComment(this.db, commentId, rewritten, this.options.actor);
       if (row) {
-        if (!isInteractiveTodoChange(row.body_md, rewritten)) {
+        if (row.server_seq !== result.serverSeq && !isInteractiveTodoChange(row.body_md, rewritten)) {
           this.logger.logCommentUpdated(commentId, row.issue_id, {
             old: row.body_md,
             new: rewritten,
@@ -264,6 +267,7 @@ export class MemoService {
 
   public deleteComment(commentId: number) {
     return this.db.transaction(() => {
+      requireTaskCommentOwnership(this.db, commentId, this.options.actor, 'delete');
       const row = this.db.prepare('SELECT issue_id FROM comments WHERE id = ?').get(commentId) as { issue_id: number } | undefined;
       if (row) {
         this.logger.logCommentDeleted(commentId, row.issue_id);
@@ -295,6 +299,7 @@ export interface TaskServiceOptions {
   config?: MgtdConfig;
   db?: Database.Database;
   sourceType?: SourceType;
+  actor?: Actor;
 }
 
 export class TaskService {
@@ -317,7 +322,7 @@ export class TaskService {
   public create(input: CreateTaskInput) {
     return this.db.transaction(() => {
       const { rewritten, mentionedIssueIds } = rewriteIssueMentions(this.db, input.bodyMd);
-      const task = createTask(this.db, { ...input, bodyMd: rewritten });
+      const task = createTask(this.db, { ...input, bodyMd: rewritten }, this.options.actor);
       this.logger.logTaskCreated(
         task.id,
         input.title,
@@ -356,7 +361,7 @@ export class TaskService {
   }) {
     return this.db.transaction(() => {
       const { rewritten, mentionedIssueIds } = rewriteIssueMentions(this.db, input.bodyMd ?? '');
-      const task = createTask(this.db, { ...input, bodyMd: rewritten });
+      const task = createTask(this.db, { ...input, bodyMd: rewritten }, this.options.actor);
       this.logger.logTaskCreated(
         task.id,
         input.title,
@@ -406,7 +411,10 @@ export class TaskService {
         finalInput = { ...input, bodyMd: result.rewritten };
         mentionedIssueIds = result.mentionedIssueIds;
       }
-      const task = updateTask(this.db, finalInput);
+      if (finalInput.bodyMd !== undefined && finalInput.bodyMd !== beforeTask.bodyMd) {
+        requireTaskOwnership(this.options.actor, beforeTask.createdBy, 'edit the body of');
+      }
+      const task = updateTask(this.db, finalInput, this.options.actor);
       // Log status change if status was updated
       if (input.status && input.status !== beforeTask.status) {
         this.logger.logTaskStatusChanged(input.id, beforeTask.status, input.status);
@@ -444,6 +452,8 @@ export class TaskService {
 
   public remove(id: number) {
     return this.db.transaction(() => {
+      const task = getTask(this.db, id);
+      requireTaskOwnership(this.options.actor, task.createdBy, 'delete');
       this.logger.logTaskDeleted(id);
       return deleteTask(this.db, id);
     })();
@@ -455,7 +465,8 @@ export class TaskService {
       const task = setTaskStatus(this.db, id, 'done');
       this.logger.logTaskStatusChanged(id, beforeTask.status, 'done');
       if (comment) {
-        addTaskComment(this.db, id, comment);
+        const added = addTaskComment(this.db, id, comment, { createdBy: this.options.actor });
+        this.logger.logCommentCreated(added.id, id, comment);
       }
       return task;
     })();
@@ -467,7 +478,8 @@ export class TaskService {
       const task = setTaskStatus(this.db, id, 'canceled');
       this.logger.logTaskStatusChanged(id, beforeTask.status, 'canceled');
       if (comment) {
-        addTaskComment(this.db, id, comment);
+        const added = addTaskComment(this.db, id, comment, { createdBy: this.options.actor });
+        this.logger.logCommentCreated(added.id, id, comment);
       }
       return task;
     })();
@@ -485,7 +497,7 @@ export class TaskService {
   public addComment(taskId: number, bodyMd: string) {
     return this.db.transaction(() => {
       const { rewritten, mentionedIssueIds } = rewriteIssueMentions(this.db, bodyMd, taskId);
-      const comment = addTaskComment(this.db, taskId, rewritten);
+      const comment = addTaskComment(this.db, taskId, rewritten, { createdBy: this.options.actor });
       this.logger.logCommentCreated(comment.id, taskId, rewritten);
       for (const targetId of mentionedIssueIds) {
         if (targetId === taskId) continue;
@@ -497,13 +509,14 @@ export class TaskService {
 
   public updateComment(commentId: number, bodyMd: string) {
     return this.db.transaction(() => {
+      requireTaskCommentOwnership(this.db, commentId, this.options.actor, 'edit');
       // Get old value before update
-      const row = this.db.prepare('SELECT issue_id, body_md FROM comments WHERE id = ?').get(commentId) as { issue_id: number; body_md: string | null } | undefined;
+      const row = this.db.prepare('SELECT issue_id, body_md, server_seq FROM comments WHERE id = ?').get(commentId) as { issue_id: number; body_md: string | null; server_seq: number } | undefined;
       const parentIssueId = row?.issue_id;
       const { rewritten, mentionedIssueIds } = rewriteIssueMentions(this.db, bodyMd, parentIssueId);
-      const result = updateTaskComment(this.db, commentId, rewritten);
+      const result = updateTaskComment(this.db, commentId, rewritten, this.options.actor);
       if (row) {
-        if (!isInteractiveTodoChange(row.body_md, rewritten)) {
+        if (row.server_seq !== result.serverSeq && !isInteractiveTodoChange(row.body_md, rewritten)) {
           this.logger.logCommentUpdated(commentId, row.issue_id, {
             old: row.body_md,
             new: rewritten,
@@ -520,6 +533,7 @@ export class TaskService {
 
   public deleteComment(commentId: number) {
     return this.db.transaction(() => {
+      requireTaskCommentOwnership(this.db, commentId, this.options.actor, 'delete');
       // Get issue_id before delete
       const row = this.db.prepare('SELECT issue_id FROM comments WHERE id = ?').get(commentId) as { issue_id: number } | undefined;
       if (row) {
@@ -550,12 +564,12 @@ export class TaskService {
   }
 
   public archiveToArticle(taskId: number) {
-    return new IssueConversionService(this.db, this.options.sourceType)
+    return new IssueConversionService(this.db, this.options.sourceType, this.options.actor)
       .copyToArticle(getTask(this.db, taskId));
   }
 
   public transferToMemo(taskId: number) {
-    return new IssueConversionService(this.db, this.options.sourceType)
+    return new IssueConversionService(this.db, this.options.sourceType, this.options.actor)
       .transferToMemo(getTask(this.db, taskId));
   }
 
@@ -643,6 +657,7 @@ export interface ArticleServiceOptions {
   config?: MgtdConfig;
   db?: Database.Database;
   sourceType?: SourceType;
+  actor?: Actor;
 }
 
 export class ArticleService {
@@ -786,7 +801,7 @@ export class ArticleService {
       // Ensure the id refers to an article (throws otherwise).
       getArticle(this.db, articleId);
       const { rewritten, mentionedIssueIds } = rewriteIssueMentions(this.db, bodyMd, articleId);
-      const comment = addComment(this.db, articleId, rewritten);
+      const comment = addComment(this.db, articleId, rewritten, { createdBy: this.options.actor });
       this.logger.logCommentCreated(comment.id, articleId, rewritten);
       for (const targetId of mentionedIssueIds) {
         if (targetId === articleId) continue;
@@ -798,11 +813,12 @@ export class ArticleService {
 
   public updateComment(commentId: number, bodyMd: string) {
     return this.db.transaction(() => {
-      const row = this.db.prepare('SELECT issue_id, body_md FROM comments WHERE id = ?').get(commentId) as { issue_id: number; body_md: string | null } | undefined;
+      requireTaskCommentOwnership(this.db, commentId, this.options.actor, 'edit');
+      const row = this.db.prepare('SELECT issue_id, body_md, server_seq FROM comments WHERE id = ?').get(commentId) as { issue_id: number; body_md: string | null; server_seq: number } | undefined;
       const parentIssueId = row?.issue_id;
       const { rewritten, mentionedIssueIds } = rewriteIssueMentions(this.db, bodyMd, parentIssueId);
-      const result = updateComment(this.db, commentId, rewritten);
-      if (row) {
+      const result = updateComment(this.db, commentId, rewritten, this.options.actor);
+      if (row && row.server_seq !== result.serverSeq) {
         this.logger.logCommentUpdated(commentId, row.issue_id, {
           old: row.body_md,
           new: rewritten,
@@ -818,6 +834,7 @@ export class ArticleService {
 
   public deleteComment(commentId: number) {
     return this.db.transaction(() => {
+      requireTaskCommentOwnership(this.db, commentId, this.options.actor, 'delete');
       const row = this.db.prepare('SELECT issue_id FROM comments WHERE id = ?').get(commentId) as { issue_id: number } | undefined;
       if (row) {
         this.logger.logCommentDeleted(commentId, row.issue_id);
@@ -942,3 +959,5 @@ export {
 } from './activity-log/payload-builder.js';
 
 export { IssueConversionService } from './issueConversionService.js';
+
+export { ProvenancePermissionError } from './provenance.js';

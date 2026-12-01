@@ -1,6 +1,6 @@
 import ShowLinks from './ShowLinks';
 import React, { useState, useEffect, useRef } from 'react';
-import type { IssueType, TaskKind } from 'meme-gtd-shared';
+import type { Actor, IssueType, TaskKind } from 'meme-gtd-shared';
 import { MemosService } from '../api/services/MemosService';
 import { TasksService } from '../api/services/TasksService';
 import { ArticlesService } from '../api/services/ArticlesService';
@@ -39,6 +39,8 @@ interface BaseItem {
   labels?: string[];
   createdAt: string;
   updatedAt: string;
+  createdBy?: Actor;
+  bodyLastEditedBy?: Actor | null;
 }
 
 interface Task extends BaseItem {
@@ -216,6 +218,12 @@ export default function ItemDetail({
   };
 
   const handleUpdateBody = async (newBody: string, newTitle?: string) => {
+    const taskChanges = {
+      title: newTitle !== item.title ? newTitle : undefined,
+      bodyMd: newBody !== item.bodyMd ? newBody : undefined,
+    };
+    if (itemType === 'task' && taskChanges.title === undefined && taskChanges.bodyMd === undefined) return;
+
     const updatedItem =
       itemType === 'memo'
         ? await MemosService.updateMemo(String(item.id), {
@@ -231,10 +239,7 @@ export default function ItemDetail({
               title: newTitle !== undefined ? newTitle : item.title || undefined,
               bodyMd: newBody,
             })
-            : await TasksService.updateTask(String(item.id), {
-              title: newTitle !== undefined ? newTitle : item.title || undefined,
-              bodyMd: newBody,
-            });
+            : await TasksService.updateTask(String(item.id), taskChanges);
     onUpdate(updatedItem as Item);
     bumpLinks();
   };
@@ -322,6 +327,11 @@ export default function ItemDetail({
             content={itemType === 'article' ? stripArticleBlockIds(item.bodyMd) : item.bodyMd}
             createdAt={item.createdAt}
             updatedAt={item.updatedAt}
+            authorship={itemType === 'task' ? {
+              createdBy: item.createdBy,
+              lastEditedBy: item.bodyLastEditedBy,
+              aiCreationLabel: 'AI created',
+            } : undefined}
             onSave={handleUpdateBody}
             onDelete={handleDeleteBody}
             title={item.title}
@@ -361,6 +371,7 @@ export default function ItemDetail({
               activities={activities}
               issueId={item.id}
               enableInteractiveTodos={itemType === 'task'}
+              showAuthorship={itemType === 'task'}
               onIssueLinkClick={onItemClick}
               issueReferenceTitles={issueLinks.titles}
             />

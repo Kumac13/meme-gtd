@@ -40,11 +40,16 @@ export const noProjectFilter = z.boolean().optional().describe('Set true to also
 
 // ---- 出力（REST API の応答から、現行で使う項目だけを宣言する）----
 
+const actor = () => z.enum(['human', 'ai']);
+
 const taskShape = {
   id: z.number().int(),
   type: z.literal('task'),
   title: z.string(),
   bodyMd: z.string(),
+  createdBy: actor().default('human'),
+  titleLastEditedBy: actor().nullable().default(null),
+  bodyLastEditedBy: actor().nullable().default(null),
   status: z.enum(TASK_STATUSES),
   taskKind: z.enum(['event', 'action']),
   scheduledStart: z.string().nullable(),
@@ -105,6 +110,11 @@ export const Comment = z.object({
   bodyMd: z.string(),
   createdAt: z.string(),
   updatedAt: z.string(),
+});
+
+export const TaskComment = Comment.extend({
+  createdBy: actor().default('human'),
+  lastEditedBy: actor().nullable().default(null),
 });
 
 const projectShape = {

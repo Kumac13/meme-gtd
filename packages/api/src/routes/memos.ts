@@ -210,6 +210,7 @@ export async function memoRoutes(app: FastifyInstance) {
         response: {
           200: z.array(CommentSchema),
           400: ErrorResponseSchema,
+          404: ErrorResponseSchema,
         },
       },
     },

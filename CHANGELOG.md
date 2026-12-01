@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.67.0 - 2026-12-01
+
+### New Features
+
+- Web・iOS の Task 詳細で、AI が作成した本文は `(AI created)`、コメントは `(AI commented)` と時刻の横に表示する。人間が加筆すると `(AI and Human edited)`、AI が再編集すると `(AI edited)` と表示する。
+- AI はすべての Task のタイトルを編集できる。本文の編集と Task の削除は AI 作成の Task、コメントの編集・削除は AI 作成のコメントに限る。人間が加筆した後も、権限は最初の作成者で決まる。
+
+### Breaking Changes
+
+- MCP と操作元を指定しない REST クライアントの書き込みを AI として扱う。既存の Task・コメントは人間作成として保護する。人間による入力を送る REST クライアントは `X-MGTD-Actor: human` を付ける。Web と iOS は API とあわせて更新する。
+- サーバーの更新時は既存 DB にマイグレーション 019・020 を適用する。既存の文章とタイムスタンプは引き継ぐ。
+
 ## 0.66.2 - 2026-12-01
 
 ### Bug Fixes

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ActorSchema } from './actorSchema.js';
 import { TASK_KINDS } from 'meme-gtd-shared';
 
 /**
@@ -79,6 +80,9 @@ export const TaskSchema = z.object({
   type: z.literal('task').describe('Issue type (always "task")'),
   title: z.string().describe('Task title'),
   bodyMd: z.string().describe('Task description in Markdown format'),
+  createdBy: ActorSchema.describe('Creation actor'),
+  titleLastEditedBy: ActorSchema.nullable().describe('Actor who last changed the title'),
+  bodyLastEditedBy: ActorSchema.nullable().describe('Actor who last changed the body'),
   status: TaskStatusSchema.describe('Current task status'),
   taskKind: TaskKindSchema.describe('Task kind (event or action)'),
   // New scheduling fields (ISO 8601 datetime)

@@ -107,6 +107,9 @@ describe('meme-gtd MCP server', () => {
         scheduledStart: '2026-12-01T10:00:00', scheduledEnd: '2026-12-01T11:00:00',
       });
       assert.equal(task.type, 'task');
+      assert.equal(task.createdBy, 'ai');
+      assert.equal(task.titleLastEditedBy, null);
+      assert.equal(task.bodyLastEditedBy, null);
       assert.equal(task.status, 'open');
       assert.equal(task.scheduledStart, '2026-12-01T10:00:00');
       // 非推奨フィールドは出力に含めない。
@@ -146,6 +149,30 @@ describe('meme-gtd MCP server', () => {
       assert.equal(result.isError, true);
     });
 
+    it('reports provenance restrictions as tool errors', async () => {
+      const human = { 'X-MGTD-Actor': 'human' };
+      const task = await env.rest('POST', '/api/tasks', { title: 'Human task', bodyMd: 'Keep body' }, human);
+      const comment = await env.rest('POST', `/api/tasks/${task.id}/comments`, { bodyMd: 'Keep comment' }, human);
+      const editTitle = await env.ok('update_task', { id: task.id, title: 'New title' });
+      assert.equal(editTitle.task.createdBy, 'human');
+      assert.equal(editTitle.task.titleLastEditedBy, 'ai');
+      assert.equal(editTitle.task.bodyLastEditedBy, null);
+
+      const operations = [
+        ['update_task', { id: task.id, bodyMd: 'Replace' }],
+        ['delete_task', { id: task.id }],
+        ['update_task_comment', { taskId: task.id, commentId: comment.id, bodyMd: 'Replace' }],
+        ['delete_task_comment', { taskId: task.id, commentId: comment.id }],
+      ] as const;
+      for (const [name, args] of operations) {
+        const result = await env.call(name, args);
+        assert.equal(result.isError, true);
+        assert.match(result.text, /HTTP 403.*human-created task/);
+      }
+      assert.equal((await env.ok('get_task', { id: task.id })).task.bodyMd, 'Keep body');
+      assert.equal((await env.ok('list_task_comments', { taskId: task.id })).comments[0].bodyMd, 'Keep comment');
+    });
+
     it('rewrites #id mentions and creates a relates link', async () => {
       const target = (await env.ok('create_task', { title: 'Mention target' })).task;
       const source = (await env.ok('create_task', { title: 'Mention source', bodyMd: `See #${target.id}` })).task;
@@ -177,9 +204,12 @@ describe('meme-gtd MCP server', () => {
       const { task } = await env.ok('create_task', { title: 'Commented task' });
       const { comment } = await env.ok('create_task_comment', { taskId: task.id, bodyMd: 'First note' });
       assert.equal(comment.issueId, task.id);
+      assert.equal(comment.createdBy, 'ai');
+      assert.equal(comment.lastEditedBy, null);
       assert.equal((await env.ok('list_task_comments', { taskId: task.id })).comments.length, 1);
       const edited = await env.ok('update_task_comment', { taskId: task.id, commentId: comment.id, bodyMd: 'Edited note' });
       assert.equal(edited.comment.bodyMd, 'Edited note');
+      assert.equal(edited.comment.lastEditedBy, 'ai');
       assert.deepEqual(
         await env.ok('delete_task_comment', { taskId: task.id, commentId: comment.id }),
         { deleted: true, taskId: task.id, commentId: comment.id }

@@ -42,6 +42,7 @@ struct IssueContentCard: View {
     let updatedAt: String
     var pending = false
     let emptyText: String
+    var authorship: ContentAuthorship?
     var copyText: String? = nil
     var mutationsDisabled = false
     var deletionDisabled = false
@@ -55,7 +56,7 @@ struct IssueContentCard: View {
         IssueAreaCard {
             VStack(alignment: .leading, spacing: 0) {
                 HStack {
-                    IssueContentTimestamp(createdAt: createdAt, updatedAt: updatedAt)
+                    IssueContentTimestamp(createdAt: createdAt, updatedAt: updatedAt, authorship: authorship)
                     Spacer()
                     IssueItemMenu(
                         onCopy: {
@@ -120,6 +121,9 @@ struct IssueTimeline: View {
                     updatedAt: comment.updatedAt,
                     pending: pendingComments.contains(comment.id),
                     emptyText: "No comment provided.",
+                    authorship: ContentAuthorship(
+                        createdBy: comment.createdBy, lastEditedBy: comment.lastEditedBy, isComment: true
+                    ),
                     deletionDisabled: deletionDisabled,
                     onEdit: { onEditComment(comment) },
                     onDelete: { onDeleteComment(comment) },
@@ -139,12 +143,15 @@ struct IssueTimeline: View {
 private struct IssueContentTimestamp: View {
     let createdAt: String
     let updatedAt: String
+    let authorship: ContentAuthorship?
 
     var body: some View {
         HStack(spacing: 4) {
-            let isEdited = updatedAt != createdAt
+            let isEdited = authorship?.isEdited ?? (updatedAt != createdAt)
             Text(TimelineHelpers.relativeTimeString(iso: isEdited ? updatedAt : createdAt))
-            if isEdited {
+            if let authorship {
+                Text("(\(authorship.label))")
+            } else if isEdited {
                 Text("(edited)")
             }
         }

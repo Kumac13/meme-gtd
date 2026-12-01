@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import fastifyCors from '@fastify/cors';
+import { ACTOR_HEADER } from '../actor.js';
 
 interface CorsOptions {
   allowedOrigins: string[];
@@ -36,6 +37,6 @@ export async function registerCors(app: FastifyInstance, options: CorsOptions) {
     },
     credentials: true,
     methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization'],
+    allowedHeaders: ['Content-Type', 'Authorization', ACTOR_HEADER],
   });
 }

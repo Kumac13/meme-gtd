@@ -1,4 +1,5 @@
 import type { FastifyRequest, FastifyReply } from 'fastify';
+import { requestActor } from '../actor.js';
 import { SyncService } from 'meme-gtd-core';
 import type { SyncChangesQuery, SyncPushRequest } from '../schemas/syncSchemas.js';
 
@@ -12,7 +13,7 @@ export async function getSyncChangesHandler(
   reply: FastifyReply
 ) {
   const { since, limit } = request.query;
-  const syncService = new SyncService({ db: request.server.db });
+  const syncService = new SyncService({ db: request.server.db, actor: requestActor(request) });
   const page = syncService.listChanges(since, limit ?? DEFAULT_CHANGES_LIMIT);
   return reply.send(page);
 }
@@ -25,7 +26,7 @@ export async function postSyncPushHandler(
   reply: FastifyReply
 ) {
   const { deviceId, operations } = request.body;
-  const syncService = new SyncService({ db: request.server.db });
+  const syncService = new SyncService({ db: request.server.db, actor: requestActor(request) });
   const result = syncService.applyPush(deviceId, operations);
   return reply.send(result);
 }

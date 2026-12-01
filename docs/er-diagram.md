@@ -20,6 +20,9 @@ erDiagram
         TEXT     type "memo|task|article|template"
         TEXT     title
         TEXT     body_md
+        TEXT     created_by "human|ai (task)"
+        TEXT     title_last_edited_by "human|ai, nullable (task)"
+        TEXT     body_last_edited_by "human|ai, nullable (task)"
         TEXT     status
         TEXT     scheduled_on
         TEXT     meta "JSON"
@@ -62,6 +65,8 @@ erDiagram
         INTEGER  server_seq "sync cursor"
         INTEGER  issue_id FK
         TEXT     body_md
+        TEXT     created_by "human|ai (task comment)"
+        TEXT     last_edited_by "human|ai, nullable (task comment)"
         TEXT     created_at
         TEXT     updated_at
         INTEGER  is_deleted
@@ -193,6 +198,7 @@ erDiagram
 - `status`（taskのみ使用）: `inbox` / `open` / `next` / `waiting` / `scheduled` / `someday` / `done` / `canceled` の8値。memoでは未使用（NULL）
 - `task_kind`（taskのみ）: `event`（予定）/ `action`（作業、デフォルト）
 - `title`: task/articleは必須。memoは常にNULL（未使用）
+- Task とそのコメントの `created_by` は作成時に固定し、従来の行は `human` とする。タイトル・本文・コメントには、それぞれの文章が最後に変わったときの編集者を保存する。未編集は NULL。
 - `meta`（JSON）: Web保存 article は `originalUrl` / `siteName` / `archivedAt` を保持。手動 article では `originalUrl` を持たない
 - `is_bookmarked` / `is_deleted`: 0/1フラグ。削除は論理削除
 - 日時カラムはISO 8601文字列

@@ -90,6 +90,9 @@ struct TaskDetailView: View {
                             updatedAt: task.updatedAt,
                             pending: delivery.parentPending,
                             emptyText: "No description provided.",
+                            authorship: ContentAuthorship(
+                                createdBy: task.createdBy, lastEditedBy: task.bodyLastEditedBy, isComment: false
+                            ),
                             mutationsDisabled: isOfflineReadOnly,
                             onEdit: {
                                 viewModel.replyBody = task.bodyMd

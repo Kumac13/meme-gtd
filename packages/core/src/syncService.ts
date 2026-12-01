@@ -1,7 +1,7 @@
 import Database from 'better-sqlite3';
 import { ensureDatabase } from 'meme-gtd-db';
 import type { MgtdConfig } from 'meme-gtd-config';
-import { nowIso, uuidv7, type SourceType, type TaskStatus, type TaskKind } from 'meme-gtd-shared';
+import { nowIso, uuidv7, type Actor, type SourceType, type TaskStatus, type TaskKind } from 'meme-gtd-shared';
 import {
   findCommentByUuid,
   findIssueByUuid,
@@ -11,6 +11,7 @@ import {
   getLatestSeq,
   hasIssueLabel,
   listSyncChanges,
+  publishTaskComment,
   recordAppliedOp,
   undeleteComment,
   undeleteIssue,
@@ -18,6 +19,7 @@ import {
   type SyncIssueRecord
 } from 'meme-gtd-db';
 import { ArticleService, LabelService, MemoService, TaskService } from './index.js';
+import { ProvenancePermissionError, requireTaskCommentOwnership } from './provenance.js';
 import { LinkService } from './linkService.js';
 import { ProjectService } from './projectService.js';
 import { UrlLinkService } from './urlLinkService.js';
@@ -26,6 +28,7 @@ export interface SyncServiceOptions {
   config?: MgtdConfig;
   db?: Database.Database;
   sourceType?: SourceType;
+  actor?: Actor;
 }
 
 export type SyncPushEntity =
@@ -149,7 +152,7 @@ export class SyncService {
   private readonly projectService: ProjectService;
   private readonly urlLinkService: UrlLinkService;
 
-  constructor(options: SyncServiceOptions) {
+  constructor(private readonly options: SyncServiceOptions) {
     if (options.db) {
       this.db = options.db;
     } else if (options.config) {
@@ -157,9 +160,9 @@ export class SyncService {
     } else {
       throw new Error('SyncService requires either db or config option');
     }
-    this.memoService = new MemoService({ db: this.db, sourceType: options.sourceType });
-    this.taskService = new TaskService({ db: this.db, sourceType: options.sourceType });
-    this.articleService = new ArticleService({ db: this.db, sourceType: options.sourceType });
+    this.memoService = new MemoService({ db: this.db, sourceType: options.sourceType, actor: options.actor });
+    this.taskService = new TaskService({ db: this.db, sourceType: options.sourceType, actor: options.actor });
+    this.articleService = new ArticleService({ db: this.db, sourceType: options.sourceType, actor: options.actor });
     this.labelService = new LabelService({ db: this.db, sourceType: options.sourceType });
     this.linkService = new LinkService({ db: this.db, sourceType: options.sourceType });
     this.projectService = new ProjectService({ db: this.db, sourceType: options.sourceType });
@@ -188,7 +191,13 @@ export class SyncService {
     // Each operation applies in its own transaction so a conflict or skip in
     // one op never rolls back its predecessors (partial success by design).
     return this.db.transaction(() => {
-      const result = this.applyEntityOp(deviceId, op);
+      let result: SyncPushOperationResult;
+      try {
+        result = this.db.transaction(() => this.applyEntityOp(deviceId, op))();
+      } catch (error) {
+        if (!(error instanceof ProvenancePermissionError)) throw error;
+        result = { opId: op.opId, status: 'skipped', uuid: op.uuid, reason: error.message };
+      }
       recordAppliedOp(this.db, op.opId, deviceId, JSON.stringify(result));
       return result;
     })();
@@ -741,12 +750,16 @@ export class SyncService {
         // Edit beats delete; beyond that comments are plain LWW (no
         // conflicted copies — short texts, low collision odds).
         if (row.isDeleted) {
+          requireTaskCommentOwnership(this.db, row.id, this.options.actor, 'edit');
           undeleteComment(this.db, row.id);
         }
         const updated =
           op.payload?.bodyMd !== undefined
             ? this.memoService.updateComment(row.id, op.payload.bodyMd)
             : findCommentByUuid(this.db, op.uuid)!;
+        if (op.payload?.bodyMd !== undefined && updated.serverSeq === row.serverSeq) {
+          publishTaskComment(this.db, row.id);
+        }
         return {
           opId: op.opId,
           status: 'applied',

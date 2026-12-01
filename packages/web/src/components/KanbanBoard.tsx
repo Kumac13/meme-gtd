@@ -4,6 +4,7 @@ import { ProjectDetail, ProjectItemWithIssue } from '../types/project';
 import KanbanColumn from './KanbanColumn';
 import KanbanCard from './KanbanCard';
 import type { IssueType } from 'meme-gtd-shared';
+import { TasksService } from '../api';
 
 interface KanbanBoardProps {
   project: ProjectDetail;
@@ -113,18 +114,7 @@ export default function KanbanBoard({ project, onProjectUpdate, onItemClick }: K
     setDragError(null);
 
     try {
-      // API call to update task status
-      const response = await fetch(`/api/tasks/${issueId}`, {
-        method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ status: newStatus }),
-      });
-
-      if (!response.ok) {
-        throw new Error(`Failed to update task status: ${response.statusText}`);
-      }
+      await TasksService.updateTask(String(issueId), { status: newStatus });
     } catch (err) {
       // Revert on error
       onProjectUpdate(originalProject);
