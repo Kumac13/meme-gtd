@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ActorSchema } from './actorSchema.js';
 
 /**
  * Schema for creating a new comment
@@ -30,6 +31,11 @@ export const CommentSchema = z.object({
 });
 
 export type Comment = z.infer<typeof CommentSchema>;
+
+export const TaskCommentSchema = CommentSchema.extend({
+  createdBy: ActorSchema.describe('Creation actor'),
+  lastEditedBy: ActorSchema.nullable().describe('Actor who last changed the comment text'),
+});
 
 /**
  * Schema for memo/task ID params (for comment endpoints)

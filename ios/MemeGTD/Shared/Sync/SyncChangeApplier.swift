@@ -85,13 +85,15 @@ nonisolated enum SyncChangeApplier {
                   scheduled_on, scheduled_start, scheduled_end, is_all_day,
                   actual_start, actual_end, start_time, end_time, end_date,
                   duration, task_kind, origin, meta, is_bookmarked, is_deleted,
-                  created_at, updated_at, server_updated_at, server_seq
+                  created_at, updated_at, server_updated_at, server_seq,
+                  created_by, body_last_edited_by, title_last_edited_by
                 ) VALUES (
                   :uuid, :serverId, :type, :title, :bodyMd, :status,
                   :scheduledOn, :scheduledStart, :scheduledEnd, :isAllDay,
                   :actualStart, :actualEnd, :startTime, :endTime, :endDate,
                   :duration, :taskKind, :origin, :meta, :isBookmarked, :isDeleted,
-                  :createdAt, :updatedAt, :serverUpdatedAt, :serverSeq
+                  :createdAt, :updatedAt, :serverUpdatedAt, :serverSeq,
+                  :createdBy, :bodyLastEditedBy, :titleLastEditedBy
                 )
                 ON CONFLICT(uuid) DO UPDATE SET
                   server_id = excluded.server_id,
@@ -117,7 +119,10 @@ nonisolated enum SyncChangeApplier {
                   created_at = excluded.created_at,
                   updated_at = excluded.updated_at,
                   server_updated_at = excluded.server_updated_at,
-                  server_seq = excluded.server_seq
+                  server_seq = excluded.server_seq,
+                  created_by = excluded.created_by,
+                  body_last_edited_by = excluded.body_last_edited_by,
+                  title_last_edited_by = excluded.title_last_edited_by
                 """,
             arguments: [
                 "uuid": uuid,
@@ -148,6 +153,9 @@ nonisolated enum SyncChangeApplier {
                 "updatedAt": updatedAt,
                 "serverUpdatedAt": updatedAt,
                 "serverSeq": change.serverSeq,
+                "createdBy": string(data, "createdBy") ?? "human",
+                "bodyLastEditedBy": string(data, "bodyLastEditedBy"),
+                "titleLastEditedBy": string(data, "titleLastEditedBy"),
             ]
         )
         return true
@@ -170,10 +178,10 @@ nonisolated enum SyncChangeApplier {
             sql: """
                 INSERT INTO comments (
                   uuid, server_id, issue_uuid, body_md,
-                  created_at, updated_at, server_updated_at, is_deleted
+                  created_at, updated_at, server_updated_at, is_deleted, created_by, last_edited_by
                 ) VALUES (
                   :uuid, :serverId, :issueUuid, :bodyMd,
-                  :createdAt, :updatedAt, :serverUpdatedAt, :isDeleted
+                  :createdAt, :updatedAt, :serverUpdatedAt, :isDeleted, :createdBy, :lastEditedBy
                 )
                 ON CONFLICT(uuid) DO UPDATE SET
                   server_id = excluded.server_id,
@@ -182,12 +190,16 @@ nonisolated enum SyncChangeApplier {
                   created_at = excluded.created_at,
                   updated_at = excluded.updated_at,
                   server_updated_at = excluded.server_updated_at,
-                  is_deleted = excluded.is_deleted
+                  is_deleted = excluded.is_deleted,
+                  created_by = excluded.created_by,
+                  last_edited_by = excluded.last_edited_by
                 """,
             arguments: [
                 "uuid": uuid,
                 "serverId": int(data, "id"),
                 "issueUuid": issueUuid,
+                "createdBy": string(data, "createdBy") ?? "human",
+                "lastEditedBy": string(data, "lastEditedBy"),
                 "bodyMd": string(data, "bodyMd") ?? "",
                 "createdAt": string(data, "createdAt") ?? updatedAt,
                 "updatedAt": updatedAt,

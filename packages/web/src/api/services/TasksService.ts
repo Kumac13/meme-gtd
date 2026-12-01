@@ -82,6 +82,18 @@ export class TasksService {
          */
         bodyMd: string;
         /**
+         * Creation actor
+         */
+        createdBy: 'human' | 'ai';
+        /**
+         * Actor who last changed the title
+         */
+        titleLastEditedBy: 'human' | 'ai' | null;
+        /**
+         * Actor who last changed the body
+         */
+        bodyLastEditedBy: 'human' | 'ai' | null;
+        /**
          * Current task status
          */
         status: 'inbox' | 'open' | 'next' | 'waiting' | 'scheduled' | 'someday' | 'done' | 'canceled';
@@ -210,6 +222,18 @@ export class TasksService {
              * Task description in Markdown format
              */
             bodyMd: string;
+            /**
+             * Creation actor
+             */
+            createdBy: 'human' | 'ai';
+            /**
+             * Actor who last changed the title
+             */
+            titleLastEditedBy: 'human' | 'ai' | null;
+            /**
+             * Actor who last changed the body
+             */
+            bodyLastEditedBy: 'human' | 'ai' | null;
             /**
              * Current task status
              */
@@ -357,6 +381,18 @@ export class TasksService {
          * Task description in Markdown format
          */
         bodyMd: string;
+        /**
+         * Creation actor
+         */
+        createdBy: 'human' | 'ai';
+        /**
+         * Actor who last changed the title
+         */
+        titleLastEditedBy: 'human' | 'ai' | null;
+        /**
+         * Actor who last changed the body
+         */
+        bodyLastEditedBy: 'human' | 'ai' | null;
         /**
          * Current task status
          */
@@ -534,6 +570,18 @@ export class TasksService {
          */
         bodyMd: string;
         /**
+         * Creation actor
+         */
+        createdBy: 'human' | 'ai';
+        /**
+         * Actor who last changed the title
+         */
+        titleLastEditedBy: 'human' | 'ai' | null;
+        /**
+         * Actor who last changed the body
+         */
+        bodyLastEditedBy: 'human' | 'ai' | null;
+        /**
          * Current task status
          */
         status: 'inbox' | 'open' | 'next' | 'waiting' | 'scheduled' | 'someday' | 'done' | 'canceled';
@@ -616,6 +664,7 @@ export class TasksService {
             mediaType: 'application/json',
             errors: {
                 400: `Default Response`,
+                403: `Default Response`,
                 404: `Default Response`,
             },
         });
@@ -637,6 +686,7 @@ export class TasksService {
                 'id': id,
             },
             errors: {
+                403: `Default Response`,
                 404: `Default Response`,
             },
         });
@@ -667,6 +717,18 @@ export class TasksService {
          * Task description in Markdown format
          */
         bodyMd: string;
+        /**
+         * Creation actor
+         */
+        createdBy: 'human' | 'ai';
+        /**
+         * Actor who last changed the title
+         */
+        titleLastEditedBy: 'human' | 'ai' | null;
+        /**
+         * Actor who last changed the body
+         */
+        bodyLastEditedBy: 'human' | 'ai' | null;
         /**
          * Current task status
          */
@@ -778,6 +840,18 @@ export class TasksService {
          */
         bodyMd: string;
         /**
+         * Creation actor
+         */
+        createdBy: 'human' | 'ai';
+        /**
+         * Actor who last changed the title
+         */
+        titleLastEditedBy: 'human' | 'ai' | null;
+        /**
+         * Actor who last changed the body
+         */
+        bodyLastEditedBy: 'human' | 'ai' | null;
+        /**
          * Current task status
          */
         status: 'inbox' | 'open' | 'next' | 'waiting' | 'scheduled' | 'someday' | 'done' | 'canceled';
@@ -887,6 +961,18 @@ export class TasksService {
          * Task description in Markdown format
          */
         bodyMd: string;
+        /**
+         * Creation actor
+         */
+        createdBy: 'human' | 'ai';
+        /**
+         * Actor who last changed the title
+         */
+        titleLastEditedBy: 'human' | 'ai' | null;
+        /**
+         * Actor who last changed the body
+         */
+        bodyLastEditedBy: 'human' | 'ai' | null;
         /**
          * Current task status
          */
@@ -998,6 +1084,18 @@ export class TasksService {
          */
         bodyMd: string;
         /**
+         * Creation actor
+         */
+        createdBy: 'human' | 'ai';
+        /**
+         * Actor who last changed the title
+         */
+        titleLastEditedBy: 'human' | 'ai' | null;
+        /**
+         * Actor who last changed the body
+         */
+        bodyLastEditedBy: 'human' | 'ai' | null;
+        /**
          * Current task status
          */
         status: 'inbox' | 'open' | 'next' | 'waiting' | 'scheduled' | 'someday' | 'done' | 'canceled';
@@ -1107,6 +1205,18 @@ export class TasksService {
          * Task description in Markdown format
          */
         bodyMd: string;
+        /**
+         * Creation actor
+         */
+        createdBy: 'human' | 'ai';
+        /**
+         * Actor who last changed the title
+         */
+        titleLastEditedBy: 'human' | 'ai' | null;
+        /**
+         * Actor who last changed the body
+         */
+        bodyLastEditedBy: 'human' | 'ai' | null;
         /**
          * Current task status
          */
@@ -1233,6 +1343,7 @@ export class TasksService {
                 'id': id,
             },
             errors: {
+                403: `Default Response`,
                 404: `Default Response`,
             },
         });
@@ -1279,6 +1390,18 @@ export class TasksService {
              * Task description in Markdown format
              */
             bodyMd: string;
+            /**
+             * Creation actor
+             */
+            createdBy: 'human' | 'ai';
+            /**
+             * Actor who last changed the title
+             */
+            titleLastEditedBy: 'human' | 'ai' | null;
+            /**
+             * Actor who last changed the body
+             */
+            bodyLastEditedBy: 'human' | 'ai' | null;
             /**
              * Current task status
              */

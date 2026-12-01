@@ -109,6 +109,8 @@ stateDiagram-v2
 ### 4.2 タスク（Task）
 
 - **役割**: Inbox 以降のアクション管理。Captured から昇格したメモ、または直接定義された作業項目を統一的に扱う。
+- Task と各コメントの作成者（人間・AI）は作成時に確定する。既存データは人間作成として扱う。人間はどちらも編集・削除できる。AI はすべての Task のタイトルを編集できるが、本文の変更と Task の削除は AI 作成の Task に限る。コメントの編集・削除は各コメントの作成者で判定する。人間による編集後も作成者は変わらない。
+- Web・iOS は本文と各コメントの時刻の横に、同じ色で AI の記載を表示する。AI が新規作成した本文は `AI created`、コメントは `AI commented`。以後、対象の文章を最後に編集したのが AI なら `AI edited`、人間なら `AI and Human edited`。人間作成の本文・コメントには表記を追加しない。タイトル・ステータス・日程の変更は本文の表示に影響しない。
 - **主要データ**: `issues.type = task`、`title` 必須、`status` は `inbox`, `open`, `next`, `waiting`, `scheduled`, `someday`, `done`, `canceled` の8値から選択。`task_kind` は `event`（予定）/ `action`（作業）の2値。
   - **スケジュール管理** (新形式 - ISO 8601):
     - `scheduled_start` (YYYY-MM-DDTHH:MM:SS): 予定開始日時

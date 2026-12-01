@@ -211,6 +211,7 @@ export {
 export {
   getLatestSeq,
   listSyncChanges,
+  publishTaskComment,
   findIssueByUuid,
   findCommentByUuid,
   hasIssueLabel,

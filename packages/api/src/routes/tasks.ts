@@ -38,7 +38,7 @@ import {
 import {
   CreateCommentRequestSchema,
   UpdateCommentRequestSchema,
-  CommentSchema,
+  TaskCommentSchema,
   TaskCommentParamsSchema,
   TaskCommentIdParamsSchema,
 } from '../schemas/commentSchemas.js';
@@ -122,6 +122,7 @@ export async function taskRoutes(app: FastifyInstance) {
         response: {
           200: TaskSchema,
           400: ErrorResponseSchema,
+          403: ErrorResponseSchema,
           404: ErrorResponseSchema,
         },
       },
@@ -141,6 +142,7 @@ export async function taskRoutes(app: FastifyInstance) {
         params: TaskIdParamsSchema,
         response: {
           204: { type: 'null' },
+          403: ErrorResponseSchema,
           404: ErrorResponseSchema,
         },
       },
@@ -257,7 +259,7 @@ export async function taskRoutes(app: FastifyInstance) {
       tags: ['Tasks'], summary: 'Transfer to Memo', operationId: 'transferTaskToMemo',
       description: 'Change the task itself to a memo. Preserve issue identity, comments, relationships, and original timestamps. Move the original title text into the body without adding Markdown formatting.',
       params: TaskIdParamsSchema,
-      response: { 200: TransferTaskToMemoResponseSchema, 404: ErrorResponseSchema },
+      response: { 200: TransferTaskToMemoResponseSchema, 403: ErrorResponseSchema, 404: ErrorResponseSchema },
     },
   }, transferTaskToMemoHandler);
 
@@ -293,8 +295,9 @@ export async function taskRoutes(app: FastifyInstance) {
         operationId: 'listTaskComments',
         params: TaskCommentParamsSchema,
         response: {
-          200: z.array(CommentSchema),
+          200: z.array(TaskCommentSchema),
           400: ErrorResponseSchema,
+          404: ErrorResponseSchema,
         },
       },
     },
@@ -313,7 +316,7 @@ export async function taskRoutes(app: FastifyInstance) {
         params: TaskCommentParamsSchema,
         body: CreateCommentRequestSchema,
         response: {
-          201: CommentSchema,
+          201: TaskCommentSchema,
           400: ErrorResponseSchema,
           404: ErrorResponseSchema,
         },
@@ -334,8 +337,9 @@ export async function taskRoutes(app: FastifyInstance) {
         params: TaskCommentIdParamsSchema,
         body: UpdateCommentRequestSchema,
         response: {
-          200: CommentSchema,
+          200: TaskCommentSchema,
           400: ErrorResponseSchema,
+          403: ErrorResponseSchema,
           404: ErrorResponseSchema,
         },
       },
@@ -355,6 +359,7 @@ export async function taskRoutes(app: FastifyInstance) {
         params: TaskCommentIdParamsSchema,
         response: {
           204: { type: 'null' },
+          403: ErrorResponseSchema,
           404: ErrorResponseSchema,
         },
       },

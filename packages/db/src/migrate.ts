@@ -31,7 +31,9 @@ const migrations = [
   { version: '015_add_template_issue_type', file: path.join(schemaDir, '015_add_template_issue_type.sql') },
   { version: '016_add_article_origin', file: path.join(schemaDir, '016_add_article_origin.sql') },
   { version: '017_backfill_article_origin', file: path.join(schemaDir, '017_backfill_article_origin.sql') },
-  { version: '018_drop_issue_embeddings', file: path.join(schemaDir, '018_drop_issue_embeddings.sql') }
+  { version: '018_drop_issue_embeddings', file: path.join(schemaDir, '018_drop_issue_embeddings.sql') },
+  { version: '019_add_task_provenance', file: path.join(schemaDir, '019_add_task_provenance.sql'), atomic: true },
+  { version: '020_sync_task_provenance', file: path.join(schemaDir, '020_sync_task_provenance.sql'), atomic: true }
 ] as const;
 
 const prepareDatabase = (db: Database.Database): void => {
@@ -57,38 +59,47 @@ export const applyMigrations = (dbPath: string): MigrationResult => {
     );
   }
 
-  for (const migration of migrations) {
-    if (!fs.existsSync(migration.file)) {
-      throw new Error(`Migration file not found: ${migration.file}`);
-    }
+  const appliedMigration = db.prepare('SELECT 1 FROM schema_migrations WHERE version = ? LIMIT 1');
+  const recordMigration = db.prepare('INSERT OR IGNORE INTO schema_migrations (version) VALUES (?)');
 
-    const already = db
-      .prepare('SELECT 1 FROM schema_migrations WHERE version = ? LIMIT 1')
-      .get(migration.version);
-
-    if (already) {
-      result.skipped.push(migration.version);
-      continue;
-    }
-
-    const sql = fs.readFileSync(migration.file, 'utf-8');
-    try {
-      db.exec(sql);
-    } catch (error: any) {
-      // If the error is "duplicate column name", it means the column already exists.
-      // This can happen if the migration failed halfway or was manually applied.
-      // We can safely ignore this error and mark the migration as applied.
-      if (error.code === 'SQLITE_ERROR' && error.message.includes('duplicate column name')) {
-        // console.warn(`Migration ${migration.version} warning: Column already exists, skipping execution but marking as applied.`);
-      } else {
-        throw error;
+  try {
+    for (const migration of migrations) {
+      if (!fs.existsSync(migration.file)) {
+        throw new Error(`Migration file not found: ${migration.file}`);
       }
+
+      if ('atomic' in migration) {
+        // 列の追加と適用記録を同じトランザクションに入れ、途中で止まった場合も再実行できるようにする。
+        const applied = db.transaction(() => {
+          if (appliedMigration.get(migration.version)) return false;
+          db.exec(fs.readFileSync(migration.file, 'utf-8'));
+          recordMigration.run(migration.version);
+          return true;
+        }).immediate();
+        (applied ? result.applied : result.skipped).push(migration.version);
+        continue;
+      }
+
+      if (appliedMigration.get(migration.version)) {
+        result.skipped.push(migration.version);
+        continue;
+      }
+
+      const sql = fs.readFileSync(migration.file, 'utf-8');
+      try {
+        db.exec(sql);
+      } catch (error: any) {
+        // 過去のマイグレーションで手動追加済みの列を許容する。
+        if (error.code !== 'SQLITE_ERROR' || !error.message.includes('duplicate column name')) {
+          throw error;
+        }
+      }
+
+      recordMigration.run(migration.version);
+      result.applied.push(migration.version);
     }
-
-    db.prepare('INSERT OR IGNORE INTO schema_migrations (version) VALUES (?)').run(migration.version);
-    result.applied.push(migration.version);
+    return result;
+  } finally {
+    db.close();
   }
-
-  db.close();
-  return result;
 };

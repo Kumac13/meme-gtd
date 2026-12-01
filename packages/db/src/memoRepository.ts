@@ -1,5 +1,5 @@
 import Database from 'better-sqlite3';
-import { memoPreviewTitle, nowIso, uuidv7, type Memo, type Comment, toBoolean } from 'meme-gtd-shared';
+import { memoPreviewTitle, nowIso, uuidv7, type Memo, type Comment, type Actor, toBoolean } from 'meme-gtd-shared';
 
 export interface CreateMemoInput {
   bodyMd: string;
@@ -155,6 +155,8 @@ const commentRowToComment = (row: any): Comment => ({
   uuid: row.uuid,
   serverSeq: row.server_seq,
   issueId: row.issue_id,
+  createdBy: row.created_by,
+  lastEditedBy: row.last_edited_by,
   bodyMd: row.body_md,
   createdAt: row.created_at,
   updatedAt: row.updated_at,
@@ -489,15 +491,23 @@ export const addComment = (
   db: Database.Database,
   memoId: number,
   bodyMd: string,
-  options?: { uuid?: string; createdAt?: string }
+  options?: { uuid?: string; createdAt?: string; createdBy?: Actor }
 ): Comment => {
   const now = options?.createdAt ?? nowIso();
   const result = db
     .prepare(
-      `INSERT INTO comments (uuid, issue_id, body_md, created_at, updated_at, is_deleted)
-       VALUES (@uuid, @issueId, @bodyMd, @createdAt, @createdAt, 0)`
+      `INSERT INTO comments (uuid, issue_id, body_md, created_at, updated_at, is_deleted, created_by)
+       VALUES (@uuid, @issueId, @bodyMd, @createdAt, @createdAt, 0,
+         CASE WHEN EXISTS (SELECT 1 FROM issues WHERE id = @issueId AND type = 'task')
+              THEN @createdBy ELSE 'human' END)`
     )
-    .run({ uuid: options?.uuid ?? uuidv7(), issueId: memoId, bodyMd, createdAt: now });
+    .run({
+      uuid: options?.uuid ?? uuidv7(),
+      issueId: memoId,
+      bodyMd,
+      createdAt: now,
+      createdBy: options?.createdBy ?? 'human'
+    });
 
   return commentRowToComment(
     db.prepare('SELECT * FROM comments WHERE id = @id').get({ id: result.lastInsertRowid }) as any
@@ -507,14 +517,19 @@ export const addComment = (
 export const updateComment = (
   db: Database.Database,
   commentId: number,
-  bodyMd: string
+  bodyMd: string,
+  actor: Actor = 'human'
 ): Comment => {
   const now = nowIso();
   const existing = db
-    .prepare('SELECT * FROM comments WHERE id = @id')
+    .prepare(`SELECT c.*, i.type AS issue_type FROM comments c
+      LEFT JOIN issues i ON i.id = c.issue_id WHERE c.id = @id`)
     .get({ id: commentId }) as any;
   if (!existing) {
     throw new Error(`Comment not found: ${commentId}`);
+  }
+  if (existing.issue_type === 'task' && existing.body_md === bodyMd) {
+    return commentRowToComment(existing);
   }
 
   db.prepare(
@@ -523,8 +538,11 @@ export const updateComment = (
   ).run({ commentId, bodyMd: existing.body_md, createdAt: now });
 
   db.prepare(
-    `UPDATE comments SET body_md = @bodyMd, updated_at = @updatedAt WHERE id = @id`
-  ).run({ id: commentId, bodyMd, updatedAt: now });
+    `UPDATE comments SET body_md = @bodyMd, updated_at = @updatedAt,
+       last_edited_by = CASE WHEN EXISTS (SELECT 1 FROM issues WHERE id = comments.issue_id AND type = 'task')
+         THEN @actor ELSE last_edited_by END
+     WHERE id = @id`
+  ).run({ id: commentId, bodyMd, updatedAt: now, actor });
 
   return commentRowToComment(
     db.prepare('SELECT * FROM comments WHERE id = @id').get({ id: commentId }) as any

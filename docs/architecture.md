@@ -82,6 +82,8 @@ GTD (Getting Things Done) ベースのローカルファースト個人タスク
 
 ## API契約の同期チェーン（最重要）
 
+Task と各コメントの書き込みでは、Web・iOS は `X-MGTD-Actor: human` を送り、CLI の対話操作も人間として扱う。MCP とヘッダーなしの REST 書き込みは AI として扱う。この識別は単一ユーザー環境で操作元を伝えるための取り決めで、活動ログの `source_type` とは独立する。権限と表示の仕様は `docs/requirement.md` の「4.2 タスク」を参照。
+
 API契約は次の段階で伝播する。**上流を変えたら下流を全て更新するまで作業は完了していない。**
 変更手順のチェックリストは api-schema-sync スキル（`.claude/skills/api-schema-sync/`）を使うこと。
 

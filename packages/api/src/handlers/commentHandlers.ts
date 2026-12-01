@@ -1,4 +1,6 @@
 import type { FastifyRequest, FastifyReply } from 'fastify';
+import { requireCommentParent } from './commentParent.js';
+import { requestActor } from '../actor.js';
 import { MemoService, TaskService } from 'meme-gtd-core';
 import { NotFoundError } from '../errors/index.js';
 import type {
@@ -14,7 +16,8 @@ export async function listMemoCommentsHandler(
   reply: FastifyReply
 ) {
   const memoId = parseInt(request.params.memoId, 10);
-  const memoService = new MemoService({ db: request.server.db });
+  requireCommentParent(request, 'memo', memoId);
+  const memoService = new MemoService({ db: request.server.db, actor: requestActor(request) });
 
   try {
     const comments = memoService.listComments(memoId);
@@ -39,7 +42,8 @@ export async function createMemoCommentHandler(
 ) {
   const memoId = parseInt(request.params.memoId, 10);
   const { bodyMd } = request.body;
-  const memoService = new MemoService({ db: request.server.db });
+  requireCommentParent(request, 'memo', memoId);
+  const memoService = new MemoService({ db: request.server.db, actor: requestActor(request) });
 
   try {
     const comment = memoService.addComment(memoId, bodyMd);
@@ -68,7 +72,8 @@ export async function updateMemoCommentHandler(
 ) {
   const commentId = parseInt(request.params.commentId, 10);
   const { bodyMd } = request.body;
-  const memoService = new MemoService({ db: request.server.db });
+  requireCommentParent(request, 'memo', Number(request.params.memoId), commentId);
+  const memoService = new MemoService({ db: request.server.db, actor: requestActor(request) });
 
   try {
     const comment = memoService.updateComment(commentId, bodyMd);
@@ -91,7 +96,8 @@ export async function deleteMemoCommentHandler(
   reply: FastifyReply
 ) {
   const commentId = parseInt(request.params.commentId, 10);
-  const memoService = new MemoService({ db: request.server.db });
+  requireCommentParent(request, 'memo', Number(request.params.memoId), commentId);
+  const memoService = new MemoService({ db: request.server.db, actor: requestActor(request) });
 
   try {
     memoService.deleteComment(commentId);
@@ -112,7 +118,8 @@ export async function listTaskCommentsHandler(
   reply: FastifyReply
 ) {
   const taskId = parseInt(request.params.taskId, 10);
-  const taskService = new TaskService({ db: request.server.db });
+  requireCommentParent(request, 'task', taskId);
+  const taskService = new TaskService({ db: request.server.db, actor: requestActor(request) });
 
   try {
     const comments = taskService.listComments(taskId);
@@ -137,7 +144,8 @@ export async function createTaskCommentHandler(
 ) {
   const taskId = parseInt(request.params.taskId, 10);
   const { bodyMd } = request.body;
-  const taskService = new TaskService({ db: request.server.db });
+  requireCommentParent(request, 'task', taskId);
+  const taskService = new TaskService({ db: request.server.db, actor: requestActor(request) });
 
   try {
     const comment = taskService.addComment(taskId, bodyMd);
@@ -166,7 +174,8 @@ export async function updateTaskCommentHandler(
 ) {
   const commentId = parseInt(request.params.commentId, 10);
   const { bodyMd } = request.body;
-  const taskService = new TaskService({ db: request.server.db });
+  requireCommentParent(request, 'task', Number(request.params.taskId), commentId);
+  const taskService = new TaskService({ db: request.server.db, actor: requestActor(request) });
 
   try {
     const comment = taskService.updateComment(commentId, bodyMd);
@@ -189,7 +198,8 @@ export async function deleteTaskCommentHandler(
   reply: FastifyReply
 ) {
   const commentId = parseInt(request.params.commentId, 10);
-  const taskService = new TaskService({ db: request.server.db });
+  requireCommentParent(request, 'task', Number(request.params.taskId), commentId);
+  const taskService = new TaskService({ db: request.server.db, actor: requestActor(request) });
 
   try {
     taskService.deleteComment(commentId);

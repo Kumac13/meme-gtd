@@ -1,6 +1,6 @@
 import type { IssueReferenceTitles } from '../utils/issueReferenceTitles';
 import { useState, useRef, useMemo } from 'react';
-import type { IssueType } from 'meme-gtd-shared';
+import type { Actor, IssueType } from 'meme-gtd-shared';
 import EditableContent from './EditableContent';
 import { useKeyboardShortcut } from '../hooks/useKeyboardShortcut';
 import { getShortcutHint } from '../utils/keyboard';
@@ -14,6 +14,8 @@ export interface Comment {
   bodyMd: string;
   createdAt: string;
   updatedAt: string;
+  createdBy?: Actor;
+  lastEditedBy?: Actor | null;
 }
 
 type TimelineEntry =
@@ -29,6 +31,7 @@ interface CommentSectionProps {
   activities?: ActivityLogEntry[];
   issueId?: number;
   enableInteractiveTodos?: boolean;
+  showAuthorship?: boolean;
   issueReferenceTitles?: IssueReferenceTitles;
   /** Click handler for `#id` links inside rendered comment bodies. */
   onIssueLinkClick?: (id: number, type: IssueType) => void;
@@ -43,6 +46,7 @@ export default function CommentSection({
   activities = [],
   issueId,
   enableInteractiveTodos = false,
+  showAuthorship = false,
   onIssueLinkClick,
   issueReferenceTitles,
 }: CommentSectionProps) {
@@ -111,6 +115,11 @@ export default function CommentSection({
                     content={entry.comment.bodyMd}
                     createdAt={entry.comment.createdAt}
                     updatedAt={entry.comment.updatedAt}
+                    authorship={showAuthorship ? {
+                      createdBy: entry.comment.createdBy,
+                      lastEditedBy: entry.comment.lastEditedBy,
+                      aiCreationLabel: 'AI commented',
+                    } : undefined}
                     onSave={(newBody) => onUpdateComment(entry.comment.id, newBody)}
                     onDelete={() => onDeleteComment(entry.comment.id)}
                     enableInteractiveTodos={enableInteractiveTodos}

@@ -98,7 +98,7 @@ class APIClient {
             NotificationCenter.default.post(name: .apiHealthUnreachable, object: baseUrl)
             return false
         }
-        var request = URLRequest(url: url)
+        var request = humanRequest(url: url)
         request.httpMethod = "GET"
         // Same budget as get(): a slow-but-alive link (Tailscale
         // re-establishing) can need >5s, and a probe that times out on a
@@ -117,6 +117,12 @@ class APIClient {
         }
     }
 
+    private func humanRequest(url: URL) -> URLRequest {
+        var request = URLRequest(url: url)
+        request.setValue("human", forHTTPHeaderField: "X-MGTD-Actor")
+        return request
+    }
+
     // MARK: - Generic HTTP methods
 
     func get<T: Decodable>(
@@ -124,7 +130,7 @@ class APIClient {
         queryItems: [URLQueryItem]? = nil
     ) async throws -> T {
         let url = try buildURL(path: path, queryItems: queryItems)
-        var request = URLRequest(url: url)
+        var request = humanRequest(url: url)
         request.httpMethod = "GET"
         // Reads should fail fast: the default 60s timeout left screens blank
         // for minutes when the connection was re-establishing (e.g. Tailscale
@@ -138,7 +144,7 @@ class APIClient {
         body: B
     ) async throws -> T {
         let url = try buildURL(path: path)
-        var request = URLRequest(url: url)
+        var request = humanRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try JSONEncoder().encode(body)
@@ -147,7 +153,7 @@ class APIClient {
 
     func postReturning<T: Decodable>(path: String) async throws -> T {
         let url = try buildURL(path: path)
-        var request = URLRequest(url: url)
+        var request = humanRequest(url: url)
         request.httpMethod = "POST"
         return try await execute(request)
     }
@@ -161,7 +167,7 @@ class APIClient {
         body: B
     ) async throws -> String {
         let url = try buildURL(path: path)
-        var request = URLRequest(url: url)
+        var request = humanRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try JSONEncoder().encode(body)
@@ -219,7 +225,7 @@ class APIClient {
         body: B
     ) async throws -> T {
         let url = try buildURL(path: path)
-        var request = URLRequest(url: url)
+        var request = humanRequest(url: url)
         request.httpMethod = "PATCH"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try JSONEncoder().encode(body)
@@ -228,7 +234,7 @@ class APIClient {
 
     func delete(path: String) async throws {
         let url = try buildURL(path: path)
-        var request = URLRequest(url: url)
+        var request = humanRequest(url: url)
         request.httpMethod = "DELETE"
         // Transport failures are wrapped in APIError.networkError like every
         // other method — OfflineFirstSupport.isNetworkError relies on that
@@ -310,7 +316,7 @@ class APIClient {
     func uploadImage(imageData: Data, filename: String, mimeType: String) async throws -> AttachmentResponse {
         let url = try buildURL(path: "/api/attachments")
         let boundary = "Boundary-\(UUID().uuidString)"
-        var request = URLRequest(url: url)
+        var request = humanRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
 
@@ -335,7 +341,7 @@ class APIClient {
         guard let url = URL(string: "\(baseUrl)/api/articles") else {
             return false
         }
-        var request = URLRequest(url: url)
+        var request = humanRequest(url: url)
         request.httpMethod = "GET"
         request.timeoutInterval = 5
         do {

@@ -2,6 +2,7 @@ import type { IssueReferenceTitles } from '../utils/issueReferenceTitles';
 import { useCallback, useState, useRef } from 'react';
 import type { IssueType } from 'meme-gtd-shared';
 import { formatRelativeTime } from '../utils/dates';
+import { contentTimestamp, type ContentAuthorship } from '../utils/contentTimestamp';
 import { MarkdownRenderer } from '../utils/markdown';
 import { useKeyboardShortcut } from '../hooks/useKeyboardShortcut';
 import { getShortcutHint } from '../utils/keyboard';
@@ -14,6 +15,7 @@ interface EditableContentProps {
   content: string;
   createdAt: string;
   updatedAt: string;
+  authorship?: ContentAuthorship;
   onSave: (content: string, title?: string) => Promise<void>;
   onDelete: () => Promise<void>;
   title?: string | null;
@@ -36,6 +38,7 @@ export default function EditableContent({
   content,
   createdAt,
   updatedAt,
+  authorship,
   onSave,
   onDelete,
   title,
@@ -114,12 +117,14 @@ export default function EditableContent({
     disabled: isSaveDisabled,
   });
 
+  const { timestamp, label } = contentTimestamp(createdAt, updatedAt, authorship);
+
   return (
     <div className="min-w-0 bg-white border border-gray-200 rounded-lg py-1 px-4">
       <div className="flex items-center justify-between py-1 border-b border-gray-200">
         <div className="text-xs text-gray-500">
-          <span title={updatedAt}>{formatRelativeTime(updatedAt)}</span>
-          {updatedAt !== createdAt && <span className="ml-2 text-gray-500">(edited)</span>}
+          <span title={timestamp}>{formatRelativeTime(timestamp)}</span>
+          {label && <span className="ml-2 text-gray-500">({label})</span>}
         </div>
         {!isEditing && (
           <ActionMenu

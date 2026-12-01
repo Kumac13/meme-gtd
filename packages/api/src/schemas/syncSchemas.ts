@@ -27,8 +27,10 @@ export type SyncChangesQuery = z.infer<typeof SyncChangesQuerySchema>;
  * data shape by entity (op:'upsert'):
  * - issue: full issue row (id, uuid, type, title, bodyMd, status, taskKind,
  *   scheduling fields, meta, isBookmarked, isDeleted, createdAt, updatedAt).
+ *   Task rows include createdBy, titleLastEditedBy and bodyLastEditedBy.
  *   Soft-deleted rows are included (isDeleted=true acts as the tombstone).
  * - comment: { id, uuid, issueId, issueUuid, bodyMd, createdAt, updatedAt, isDeleted }
+ *   Task comments include createdBy and lastEditedBy.
  * - label: { id, name, description, createdAt }
  * - issue_label: { issueId, labelId, issueUuid, labelName, assignedAt }
  *

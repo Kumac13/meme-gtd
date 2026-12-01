@@ -15,8 +15,13 @@ nonisolated struct CommentRecord: Codable, Equatable, FetchableRecord, Persistab
     var serverUpdatedAt: String?
     var isDeleted: Bool = false
 
+    var createdBy: String = "human"
+    var lastEditedBy: String?
+
     enum CodingKeys: String, CodingKey {
         case uuid
+        case createdBy = "created_by"
+        case lastEditedBy = "last_edited_by"
         case serverId = "server_id"
         case issueUuid = "issue_uuid"
         case bodyMd = "body_md"

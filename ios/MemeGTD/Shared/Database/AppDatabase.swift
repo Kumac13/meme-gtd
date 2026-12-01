@@ -287,6 +287,13 @@ nonisolated final class AppDatabase {
             try db.execute(sql: "ALTER TABLE issues ADD COLUMN memberships_known INTEGER NOT NULL DEFAULT 0")
             try db.execute(sql: "UPDATE issues SET memberships_known = 1 WHERE server_id IS NULL")
         }
+        migrator.registerMigration("006_content_authorship") { db in
+            try db.execute(sql: "ALTER TABLE issues ADD COLUMN created_by TEXT NOT NULL DEFAULT 'human'")
+            try db.execute(sql: "ALTER TABLE issues ADD COLUMN body_last_edited_by TEXT")
+            try db.execute(sql: "ALTER TABLE issues ADD COLUMN title_last_edited_by TEXT")
+            try db.execute(sql: "ALTER TABLE comments ADD COLUMN created_by TEXT NOT NULL DEFAULT 'human'")
+            try db.execute(sql: "ALTER TABLE comments ADD COLUMN last_edited_by TEXT")
+        }
         return migrator
     }
 

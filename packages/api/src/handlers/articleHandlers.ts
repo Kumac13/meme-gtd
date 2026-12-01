@@ -1,4 +1,6 @@
 import type { FastifyRequest, FastifyReply } from 'fastify';
+import { requireCommentParent } from './commentParent.js';
+import { requestActor } from '../actor.js';
 import { ArticleService } from 'meme-gtd-core';
 import { NotFoundError, ValidationError } from '../errors/index.js';
 import type {
@@ -149,6 +151,7 @@ export async function listArticleCommentsHandler(
   reply: FastifyReply
 ) {
   const articleId = parseInt(request.params.articleId, 10);
+  requireCommentParent(request, 'article', articleId);
   const articleService = new ArticleService({ db: request.server.db });
   try {
     return reply.status(200).send(articleService.listComments(articleId));
@@ -165,7 +168,8 @@ export async function createArticleCommentHandler(
   reply: FastifyReply
 ) {
   const articleId = parseInt(request.params.articleId, 10);
-  const articleService = new ArticleService({ db: request.server.db });
+  requireCommentParent(request, 'article', articleId);
+  const articleService = new ArticleService({ db: request.server.db, actor: requestActor(request) });
   try {
     const comment = articleService.addComment(articleId, request.body.bodyMd);
     return reply.status(201).send(comment);
@@ -182,7 +186,8 @@ export async function updateArticleCommentHandler(
   reply: FastifyReply
 ) {
   const commentId = parseInt(request.params.commentId, 10);
-  const articleService = new ArticleService({ db: request.server.db });
+  requireCommentParent(request, 'article', Number(request.params.articleId), commentId);
+  const articleService = new ArticleService({ db: request.server.db, actor: requestActor(request) });
   try {
     return reply.status(200).send(articleService.updateComment(commentId, request.body.bodyMd));
   } catch (error) {
@@ -198,7 +203,8 @@ export async function deleteArticleCommentHandler(
   reply: FastifyReply
 ) {
   const commentId = parseInt(request.params.commentId, 10);
-  const articleService = new ArticleService({ db: request.server.db });
+  requireCommentParent(request, 'article', Number(request.params.articleId), commentId);
+  const articleService = new ArticleService({ db: request.server.db, actor: requestActor(request) });
   try {
     articleService.deleteComment(commentId);
     return reply.status(204).send();

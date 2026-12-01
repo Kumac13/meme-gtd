@@ -23,7 +23,15 @@ private class ServerFixtureProtocol: URLProtocol {
             return (200, #"[{"id":7,"name":"Sample","status":"active","createdAt":"now"}]"#)
         case ("a.test", "/api/projects/7", "GET"):
             return (500, #"{"error":"Project detail failed"}"#)
+        case ("a.test", "/api/sync/push", "POST"):
+            guard request.value(forHTTPHeaderField: "X-MGTD-Actor") == "human" else {
+                return (400, #"{"error":"Missing human actor"}"#)
+            }
+            return (200, #"{"results":[],"latestSeq":0}"#)
         case ("a.test", "/api/tasks/42", "PATCH"):
+            guard request.value(forHTTPHeaderField: "X-MGTD-Actor") == "human" else {
+                return (400, #"{"error":"Missing human actor"}"#)
+            }
             return (200, #"{"id":42,"type":"task","title":"Edited","bodyMd":"changed","status":"open","taskKind":"action","isAllDay":false,"isBookmarked":false,"isDeleted":false,"createdAt":"now","updatedAt":"now","labels":[]}"#)
         case ("a.test", "/api/articles/42", "PATCH"):
             return (200, #"{"id":42,"type":"article","title":"Edited","bodyMd":"changed","origin":"manual","createdAt":"now","updatedAt":"now","isBookmarked":false,"isDeleted":false}"#)
@@ -119,6 +127,12 @@ final class OfflineServerBoundaryTests: XCTestCase {
         let updated = try await tasks.updateTask(id: 42, UpdateTaskRequest(title: "Edited", bodyMd: "changed", status: nil))
         XCTAssertEqual(updated.title, "Edited")
         await fulfillment(of: [reachable, projectError, healthError], timeout: 0.5)
+    }
+
+    func testSyncPushIdentifiesTheIOSUserAsHuman() async throws {
+        let transport = APISyncTransport(client: client("a.test"))
+        let response = try await transport.push(SyncPushRequest(deviceId: "test-device", operations: []))
+        XCTAssertEqual(response.latestSeq, 0)
     }
 
     func testProxyFailureRequestsHealthCheckAndHealthConfirmsRecovery() async throws {

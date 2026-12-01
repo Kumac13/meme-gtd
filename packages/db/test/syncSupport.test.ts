@@ -432,3 +432,54 @@ test('hasIssueLabel detects existing assignments', () => {
   db.close();
   fs.removeSync(dir);
 });
+
+test('provenance migration rolls back on a failed ledger write and retries with legacy defaults', (t) => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'mgtd-provenance-migration-'));
+  const dbPath = path.join(dir, 'issues.db');
+  const db = new Database(dbPath);
+  t.after(() => {
+    db.close();
+    fs.removeSync(dir);
+  });
+
+  const previous = fs.readdirSync(schemaDir)
+    .filter(name => name.endsWith('.sql') && Number(name.slice(0, 3)) < 19)
+    .sort();
+  for (const name of previous) {
+    db.exec(fs.readFileSync(path.join(schemaDir, name), 'utf-8'));
+    db.prepare('INSERT OR IGNORE INTO schema_migrations (version) VALUES (?)').run(name.slice(0, -4));
+  }
+  db.exec(`
+    INSERT INTO issues (type, title, body_md, status) VALUES ('task', 'Legacy task', 'Legacy body', 'open');
+    INSERT INTO comments (issue_id, body_md) VALUES (1, 'Legacy comment');
+    CREATE TRIGGER simulate_migration_interruption
+    BEFORE INSERT ON schema_migrations WHEN NEW.version = '019_add_task_provenance'
+    BEGIN
+      SELECT RAISE(ABORT, 'simulated migration interruption');
+    END;
+  `);
+
+  assert.throws(() => applyMigrations(dbPath), /simulated migration interruption/);
+  assert.equal(db.prepare("SELECT name FROM pragma_table_info('issues') WHERE name = 'created_by'").get(), undefined);
+  assert.equal(db.prepare("SELECT name FROM pragma_table_info('comments') WHERE name = 'created_by'").get(), undefined);
+  db.exec('DROP TRIGGER simulate_migration_interruption');
+
+  assert.deepEqual(applyMigrations(dbPath).applied, ['019_add_task_provenance', '020_sync_task_provenance']);
+  assert.deepEqual(applyMigrations(dbPath).applied, []);
+  assert.deepEqual(db.prepare('SELECT created_by, body_last_edited_by, title_last_edited_by FROM issues').get(), {
+    created_by: 'human',
+    body_last_edited_by: null,
+    title_last_edited_by: null,
+  });
+  assert.deepEqual(db.prepare('SELECT created_by, last_edited_by FROM comments').get(), {
+    created_by: 'human',
+    last_edited_by: null,
+  });
+  assert.throws(() => db.exec("UPDATE issues SET created_by = 'ai'"), /creator is immutable/);
+  assert.throws(() => db.exec("UPDATE comments SET created_by = 'ai'"), /creator is immutable/);
+
+  const seq = currentSeq(db);
+  db.exec("UPDATE issues SET body_last_edited_by = 'human' WHERE id = 1");
+  db.exec("UPDATE comments SET last_edited_by = 'human' WHERE id = 1");
+  assert.equal(currentSeq(db), seq + 2);
+});

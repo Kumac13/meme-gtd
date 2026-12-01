@@ -160,6 +160,7 @@ const articlesRoutes: FastifyPluginAsync = async (fastify) => {
         response: {
           200: z.array(CommentSchema),
           400: ErrorResponseSchema,
+          404: ErrorResponseSchema,
         },
       },
     },

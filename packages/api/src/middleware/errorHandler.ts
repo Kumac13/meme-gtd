@@ -1,5 +1,6 @@
 import type { FastifyError, FastifyReply, FastifyRequest } from 'fastify';
 import { ZodError } from 'zod';
+import { ProvenancePermissionError } from 'meme-gtd-core';
 import { AppError } from '../errors/index.js';
 
 /**
@@ -40,6 +41,15 @@ export function errorHandler(
         message: err.message,
         code: err.code,
       })),
+    });
+  }
+
+  if (error instanceof ProvenancePermissionError) {
+    log.warn({ error: error.message, path: request.url }, error.message);
+    return reply.status(403).send({
+      error: 'Forbidden',
+      code: 'PROVENANCE_PERMISSION_DENIED',
+      message: error.message,
     });
   }
 

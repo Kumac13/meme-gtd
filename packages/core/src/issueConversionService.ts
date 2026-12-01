@@ -1,12 +1,17 @@
 import type Database from 'better-sqlite3';
-import type { Issue, SourceType } from 'meme-gtd-shared';
+import type { Actor, Issue, SourceType } from 'meme-gtd-shared';
 import { copyIssueToArticle, transferIssueToMemo, getArticle, listComments } from 'meme-gtd-db';
+import { requireTaskOwnership } from './provenance.js';
 import { ActivityLogger } from './activity-log/activity-logger.js';
 
 /** Issue共通の変換ユースケース。リソース別サービスは元種別の検証と公開する操作を所有する。 */
 export class IssueConversionService {
   private readonly logger: ActivityLogger;
-  constructor(private readonly db: Database.Database, sourceType: SourceType = 'api') {
+  constructor(
+    private readonly db: Database.Database,
+    sourceType: SourceType = 'api',
+    private readonly actor: Actor = 'human'
+  ) {
     this.logger = new ActivityLogger(db, sourceType);
   }
 
@@ -33,6 +38,9 @@ export class IssueConversionService {
 
   public transferToMemo(source: Issue) {
     return this.db.transaction(() => {
+      if (source.type === 'task') {
+        requireTaskOwnership(this.actor, source.createdBy, 'transfer');
+      }
       const memo = transferIssueToMemo(this.db, source);
       this.logger.logIssueTransferred(source.id, source.type, 'memo', memo.bodyMd);
       return { memoId: memo.id };

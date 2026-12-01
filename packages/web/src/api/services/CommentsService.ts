@@ -45,6 +45,7 @@ export class CommentsService {
             },
             errors: {
                 400: `Default Response`,
+                404: `Default Response`,
             },
         });
     }
@@ -209,6 +210,14 @@ export class CommentsService {
          * Last update timestamp
          */
         updatedAt: string;
+        /**
+         * Creation actor
+         */
+        createdBy: 'human' | 'ai';
+        /**
+         * Actor who last changed the comment text
+         */
+        lastEditedBy: 'human' | 'ai' | null;
     }>> {
         return __request(OpenAPI, {
             method: 'GET',
@@ -218,6 +227,7 @@ export class CommentsService {
             },
             errors: {
                 400: `Default Response`,
+                404: `Default Response`,
             },
         });
     }
@@ -258,6 +268,14 @@ export class CommentsService {
          * Last update timestamp
          */
         updatedAt: string;
+        /**
+         * Creation actor
+         */
+        createdBy: 'human' | 'ai';
+        /**
+         * Actor who last changed the comment text
+         */
+        lastEditedBy: 'human' | 'ai' | null;
     }> {
         return __request(OpenAPI, {
             method: 'POST',
@@ -312,6 +330,14 @@ export class CommentsService {
          * Last update timestamp
          */
         updatedAt: string;
+        /**
+         * Creation actor
+         */
+        createdBy: 'human' | 'ai';
+        /**
+         * Actor who last changed the comment text
+         */
+        lastEditedBy: 'human' | 'ai' | null;
     }> {
         return __request(OpenAPI, {
             method: 'PATCH',
@@ -324,6 +350,7 @@ export class CommentsService {
             mediaType: 'application/json',
             errors: {
                 400: `Default Response`,
+                403: `Default Response`,
                 404: `Default Response`,
             },
         });
@@ -348,6 +375,7 @@ export class CommentsService {
                 'commentId': commentId,
             },
             errors: {
+                403: `Default Response`,
                 404: `Default Response`,
             },
         });
@@ -391,6 +419,7 @@ export class CommentsService {
             },
             errors: {
                 400: `Default Response`,
+                404: `Default Response`,
             },
         });
     }

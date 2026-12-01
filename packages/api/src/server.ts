@@ -187,7 +187,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     openapi: {
       info: {
         title: 'meme-gtd API',
-        description: 'HTTP REST API for meme-gtd CLI operations',
+        description: 'HTTP REST API for meme-gtd. Web and iOS send X-MGTD-Actor: human on write requests. Other requests are attributed to AI by default.',
         version: '0.9.0',
       },
       servers: [

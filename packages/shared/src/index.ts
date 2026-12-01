@@ -109,11 +109,16 @@ export interface Memo extends IssueBase {
   preview?: string;
 }
 
+export type Actor = 'human' | 'ai';
+
 export interface Task extends IssueBase {
   type: 'task';
   title: string;
   status: TaskStatus;
   taskKind: TaskKind;
+  readonly createdBy: Actor;
+  bodyLastEditedBy: Actor | null;
+  titleLastEditedBy: Actor | null;
   commentCount?: number;
   preview?: string;
 }
@@ -147,6 +152,8 @@ export interface Comment extends Timestamped {
   issueId: number;
   bodyMd: string;
   isDeleted: boolean;
+  readonly createdBy: Actor;
+  lastEditedBy: Actor | null;
 }
 
 export interface Label {

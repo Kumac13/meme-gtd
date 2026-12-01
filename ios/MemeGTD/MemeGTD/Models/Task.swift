@@ -60,6 +60,11 @@ struct TaskItem: Codable, Identifiable {
     let projectIds: [Int]?
     let linkIds: [Int]?
 
+    // 旧サーバーでは作成者の項目がなく、人間として扱う。
+    var createdBy: ContentActor?
+    var bodyLastEditedBy: ContentActor?
+    var titleLastEditedBy: ContentActor?
+
     // Exclude meta from decoding (not needed for list display)
     private enum CodingKeys: String, CodingKey {
         case id, type, title, bodyMd, status, taskKind
@@ -68,6 +73,7 @@ struct TaskItem: Codable, Identifiable {
         case scheduledOn, startTime, endDate, endTime, duration
         case isBookmarked, isDeleted, createdAt, updatedAt
         case labels, commentCount, preview, projectIds, linkIds
+        case createdBy, bodyLastEditedBy, titleLastEditedBy
     }
 }
 

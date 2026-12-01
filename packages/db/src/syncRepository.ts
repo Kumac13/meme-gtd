@@ -61,6 +61,11 @@ const issueRowToChangeData = (row: any): Record<string, unknown> => ({
   bodyMd: row.body_md,
   status: row.status,
   taskKind: row.task_kind,
+  ...(row.type === 'task' && {
+    createdBy: row.created_by,
+    bodyLastEditedBy: row.body_last_edited_by,
+    titleLastEditedBy: row.title_last_edited_by,
+  }),
   templateTarget: row.template_target,
   origin: row.origin,
   scheduledStart: row.scheduled_start,
@@ -99,7 +104,7 @@ export const listSyncChanges = (
 
   const commentRows = db
     .prepare(
-      `SELECT c.*, i.uuid AS issue_uuid FROM comments c
+      `SELECT c.*, i.uuid AS issue_uuid, i.type AS issue_type FROM comments c
        LEFT JOIN issues i ON i.id = c.issue_id
        WHERE c.server_seq > @since ORDER BY c.server_seq LIMIT @fetch`
     )
@@ -141,6 +146,10 @@ export const listSyncChanges = (
         issueId: row.issue_id,
         issueUuid: row.issue_uuid,
         bodyMd: row.body_md,
+        ...(row.issue_type === 'task' && {
+          createdBy: row.created_by,
+          lastEditedBy: row.last_edited_by,
+        }),
         createdAt: row.created_at,
         updatedAt: row.updated_at,
         isDeleted: toBoolean(row.is_deleted),
@@ -269,6 +278,14 @@ export const undeleteIssue = (db: Database.Database, id: number): void => {
     id,
     updatedAt: nowIso(),
   });
+};
+
+/**
+ * 内容が同じ同期編集でも、端末上の編集者表示をサーバーの値に戻せるように再配信する。
+ */
+export const publishTaskComment = (db: Database.Database, id: number): void => {
+  db.prepare(`UPDATE comments SET updated_at = updated_at WHERE id = ?
+    AND EXISTS (SELECT 1 FROM issues WHERE id = comments.issue_id AND type = 'task')`).run(id);
 };
 
 /**

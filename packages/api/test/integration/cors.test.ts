@@ -24,14 +24,14 @@ describe('CORS Configuration', () => {
       headers: {
         origin: 'http://localhost:3001',
         'access-control-request-method': 'POST',
-        'access-control-request-headers': 'content-type',
+        'access-control-request-headers': 'content-type, x-mgtd-actor',
       },
     });
 
     assert.strictEqual(response.statusCode, 204);
     assert.ok(response.headers['access-control-allow-origin']);
     assert.ok(response.headers['access-control-allow-methods']);
-    assert.ok(response.headers['access-control-allow-headers']);
+    assert.match(String(response.headers['access-control-allow-headers']), /x-mgtd-actor/i);
   });
 
   it('should allow requests without origin (mobile apps, curl)', async () => {

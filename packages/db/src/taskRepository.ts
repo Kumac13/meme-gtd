@@ -1,5 +1,6 @@
 import Database from 'better-sqlite3';
-import { nowIso, uuidv7, type Task, type Comment, toBoolean, type TaskStatus, type TaskKind } from 'meme-gtd-shared';
+import { addComment as addIssueComment, listComments } from './memoRepository.js';
+import { nowIso, uuidv7, type Task, type Comment, toBoolean, type TaskStatus, type TaskKind, type Actor } from 'meme-gtd-shared';
 
 export interface CreateTaskInput {
   title: string;
@@ -73,6 +74,9 @@ const taskRowToTask = (row: any): Task => ({
   uuid: row.uuid,
   serverSeq: row.server_seq,
   type: 'task',
+  createdBy: row.created_by,
+  bodyLastEditedBy: row.body_last_edited_by,
+  titleLastEditedBy: row.title_last_edited_by,
   title: row.title,
   bodyMd: row.body_md,
   status: row.status as TaskStatus,
@@ -98,19 +102,8 @@ const taskRowToTask = (row: any): Task => ({
   ...(row.preview != null && { preview: row.preview })
 });
 
-const commentRowToComment = (row: any): Comment => ({
-  id: row.id,
-  uuid: row.uuid,
-  serverSeq: row.server_seq,
-  issueId: row.issue_id,
-  bodyMd: row.body_md,
-  createdAt: row.created_at,
-  updatedAt: row.updated_at,
-  isDeleted: toBoolean(row.is_deleted)
-});
-
 // T012: Implement createTask()
-export const createTask = (db: Database.Database, input: CreateTaskInput): Task => {
+export const createTask = (db: Database.Database, input: CreateTaskInput, actor: Actor = 'human'): Task => {
   const now = input.createdAt ?? nowIso();
   const status = input.status ?? 'inbox';
   const { startTime, endTime, duration } = calculateTimeFields(
@@ -130,11 +123,12 @@ export const createTask = (db: Database.Database, input: CreateTaskInput): Task 
   const taskKind = input.taskKind ?? 'action';
 
   const stmt = db.prepare(
-    `INSERT INTO issues (uuid, type, title, body_md, status, task_kind, actual_start, actual_end, scheduled_start, scheduled_end, is_all_day, scheduled_on, end_date, start_time, end_time, duration, meta, created_at, updated_at, is_bookmarked, is_deleted)
-     VALUES (@uuid, 'task', @title, @body, @status, @taskKind, @actualStart, @actualEnd, @scheduledStart, @scheduledEnd, @isAllDay, @scheduledOn, @endDate, @startTime, @endTime, @duration, json('{}'), @createdAt, @updatedAt, 0, 0)`
+    `INSERT INTO issues (uuid, type, created_by, title, body_md, status, task_kind, actual_start, actual_end, scheduled_start, scheduled_end, is_all_day, scheduled_on, end_date, start_time, end_time, duration, meta, created_at, updated_at, is_bookmarked, is_deleted)
+     VALUES (@uuid, 'task', @actor, @title, @body, @status, @taskKind, @actualStart, @actualEnd, @scheduledStart, @scheduledEnd, @isAllDay, @scheduledOn, @endDate, @startTime, @endTime, @duration, json('{}'), @createdAt, @updatedAt, 0, 0)`
   );
   const result = stmt.run({
     uuid: input.uuid ?? uuidv7(),
+    actor,
     title: input.title,
     body: input.bodyMd,
     status,
@@ -499,7 +493,7 @@ export const listTasks = (db: Database.Database, filters: ListTaskFilters = {}):
 };
 
 // T015: Implement updateTask()
-export const updateTask = (db: Database.Database, input: UpdateTaskInput): Task => {
+export const updateTask = (db: Database.Database, input: UpdateTaskInput, actor: Actor = 'human'): Task => {
   const task = getTask(db, input.id);
 
   // Check if any actual update fields are provided (excluding labels/projects which are handled separately)
@@ -530,13 +524,15 @@ export const updateTask = (db: Database.Database, input: UpdateTaskInput): Task 
   const updates: string[] = [];
   const params: Record<string, any> = { id: input.id, updatedAt: nowIso() };
 
-  if (input.title !== undefined) {
-    updates.push('title = @title');
+  if (input.title !== undefined && input.title !== task.title) {
+    updates.push('title = @title', 'title_last_edited_by = @actor');
+    params.actor = actor;
     params.title = input.title;
   }
 
-  if (input.bodyMd !== undefined) {
-    updates.push('body_md = @bodyMd');
+  if (input.bodyMd !== undefined && input.bodyMd !== task.bodyMd) {
+    updates.push('body_md = @bodyMd', 'body_last_edited_by = @actor');
+    params.actor = actor;
     params.bodyMd = input.bodyMd;
   }
 
@@ -705,68 +701,18 @@ export const setTaskStatus = (
   return getTask(db, id);
 };
 
-// T018: Implement task comment functions
 export const addComment = (
   db: Database.Database,
   taskId: number,
-  bodyMd: string
+  bodyMd: string,
+  options?: { createdBy?: Actor }
 ): Comment => {
-  getTask(db, taskId); // Validate task exists and is correct type
-  const now = nowIso();
-  const result = db
-    .prepare(
-      `INSERT INTO comments(uuid, issue_id, body_md, created_at, updated_at, is_deleted)
-VALUES(@uuid, @issueId, @bodyMd, @createdAt, @createdAt, 0)`
-    )
-    .run({ uuid: uuidv7(), issueId: taskId, bodyMd, createdAt: now });
-
-  return commentRowToComment(
-    db.prepare('SELECT * FROM comments WHERE id = @id').get({ id: result.lastInsertRowid }) as any
-  );
+  getTask(db, taskId);
+  return addIssueComment(db, taskId, bodyMd, options);
 };
 
-export const updateComment = (
-  db: Database.Database,
-  commentId: number,
-  bodyMd: string
-): Comment => {
-  const now = nowIso();
-  const existing = db
-    .prepare('SELECT * FROM comments WHERE id = @id')
-    .get({ id: commentId }) as any;
-  if (!existing) {
-    throw new Error(`Comment not found: ${commentId} `);
-  }
-
-  db.prepare(
-    `INSERT INTO comment_revisions(comment_id, body_md, created_at)
-VALUES(@commentId, @bodyMd, @createdAt)`
-  ).run({ commentId, bodyMd: existing.body_md, createdAt: now });
-
-  db.prepare(
-    `UPDATE comments SET body_md = @bodyMd, updated_at = @updatedAt WHERE id = @id`
-  ).run({ id: commentId, bodyMd, updatedAt: now });
-
-  return commentRowToComment(
-    db.prepare('SELECT * FROM comments WHERE id = @id').get({ id: commentId }) as any
-  );
-};
-
-export const deleteComment = (db: Database.Database, commentId: number): void => {
-  const result = db
-    .prepare('UPDATE comments SET is_deleted = 1, updated_at = @updatedAt WHERE id = @id')
-    .run({ id: commentId, updatedAt: nowIso() });
-  if (result.changes === 0) {
-    throw new Error(`Comment not found: ${commentId} `);
-  }
-};
-
-export const listComments = (db: Database.Database, taskId: number): Comment[] => {
-  const rows = db
-    .prepare('SELECT * FROM comments WHERE issue_id = @taskId AND is_deleted = 0 ORDER BY created_at ASC')
-    .all({ taskId }) as any[];
-  return rows.map(commentRowToComment);
-};
+export { updateComment, deleteComment } from './memoRepository.js';
+export { listComments };
 
 // T019: Implement task label functions
 export const listTaskLabels = (db: Database.Database, taskId: number): string[] => {
