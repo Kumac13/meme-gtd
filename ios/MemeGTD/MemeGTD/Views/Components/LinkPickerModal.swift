@@ -10,7 +10,8 @@ struct LinkPickerIssueSelection: Identifiable {
     let targetIssueId: Int
     let title: String
     let item: IssuePickerItem?
-    let linkType: LinkType
+    let iconName: String
+    let displayLabel: String
 }
 
 struct LinkPickerURLSelection: Identifiable {
@@ -140,7 +141,7 @@ struct IssueLinkPicker: View {
 
     private func selectedIssueRow(_ selection: LinkPickerIssueSelection) -> some View {
         HStack(spacing: 8) {
-            Image(systemName: selection.linkType.iconName)
+            Image(systemName: selection.iconName)
                 .font(.system(size: 11, weight: .medium))
                 .foregroundColor(.textPrimary)
                 .frame(width: 14)
@@ -152,7 +153,7 @@ struct IssueLinkPicker: View {
                     .font(.system(size: 15, weight: .medium))
                     .foregroundColor(.textPrimary)
                     .lineLimit(1)
-                Text(selection.linkType.displayLabel)
+                Text(selection.displayLabel)
                     .font(.system(size: 11))
                     .foregroundColor(.accentDark)
             }
@@ -162,6 +163,8 @@ struct IssueLinkPicker: View {
                 await removeIssue(selection)
             }
         }
+        .accessibilityElement(children: .contain)
+        .accessibilityValue(selection.displayLabel)
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
     }
@@ -204,14 +207,8 @@ struct IssueLinkPicker: View {
                 }
             } else {
                 Menu {
-                    Section("This \(issueTypeLabel) is:") {
-                        ForEach(LinkType.allCases, id: \.self) { type in
-                            Button {
-                                mutateTarget(item.id) { await addIssue(item, type) }
-                            } label: {
-                                Label(type.displayLabel, systemImage: type.iconName)
-                            }
-                        }
+                    IssueLinkTypeOptions(issueTypeLabel: issueTypeLabel) { type in
+                        mutateTarget(item.id) { await addIssue(item, type) }
                     }
                 } label: {
                     Image(systemName: "plus.circle")
@@ -280,5 +277,25 @@ struct IssueLinkPicker: View {
         urlText = ""
         urlTitle = ""
         showURLForm = false
+    }
+}
+
+
+struct IssueLinkTypeOptions: View {
+    let issueTypeLabel: String
+    var selection: LinkType?
+    let onSelect: (LinkType) -> Void
+
+    var body: some View {
+        Section("This \(issueTypeLabel) is:") {
+            ForEach(LinkType.allCases, id: \.self) { type in
+                Button {
+                    onSelect(type)
+                } label: {
+                    Label(type.displayLabel, systemImage: selection == type ? "checkmark" : type.iconName)
+                }
+                .accessibilityAddTraits(selection == type ? .isSelected : [])
+            }
+        }
     }
 }

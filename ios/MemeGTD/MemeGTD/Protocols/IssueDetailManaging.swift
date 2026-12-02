@@ -120,6 +120,16 @@ extension IssueRelationManaging {
         }
     }
 
+    func updateIssueLink(_ linkId: Int, linkType: LinkType) async throws {
+        guard let link = issueLinks.first(where: { $0.id == linkId }) else { return }
+        let updated = try await relationService.updateIssueLink(link, linkType: linkType)
+        issueLinksLoadID = nil
+        if let index = issueLinks.firstIndex(where: { $0.id == linkId }) {
+            issueLinks[index] = updated
+        }
+        await relationDidChange()
+    }
+
     func deleteIssueLink(_ linkId: Int) async {
         do {
             issueLinks = try await relationService.deleteIssueLink(linkId, from: issueLinks)

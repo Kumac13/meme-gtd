@@ -130,7 +130,7 @@ describe('shared component boundaries (web)', () => {
       expect(source(webSrc, path)).not.toContain('id="all-day-toggle"');
     }
 
-    for (const path of ['components/AddLinkInline.tsx', 'components/TaskFormLinks.tsx']) {
+    for (const path of ['components/AddLinkInline.tsx', 'components/TaskFormLinks.tsx', 'components/LinkItem.tsx']) {
       expect(source(webSrc, path)).toContain('LinkCreationEditor');
       expect(source(webSrc, path)).not.toContain('Select link type:');
     }

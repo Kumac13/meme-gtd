@@ -15,7 +15,7 @@ class TaskDetailViewModel: ObservableObject, IssueMetadataManaging, IssueRelatio
     // Activity event types to display in timeline
     private static let displayedEventTypes: Set<String> = [
         "label.assigned", "label.removed",
-        "link.created", "link.deleted",
+        "link.created", "link.updated", "link.deleted",
         "task.status_changed",
         "project.item_added", "project.item_removed",
     ]

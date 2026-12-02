@@ -224,6 +224,67 @@ export class LinksService {
         });
     }
     /**
+     * Change link type
+     * Update the relationship and its direction between the same two issues. Preserves the link ID and creation time.
+     * @param id Link ID
+     * @param requestBody
+     * @returns any Default Response
+     * @throws ApiError
+     */
+    public static updateLink(
+        id: string,
+        requestBody: {
+            /**
+             * Source issue ID
+             */
+            sourceIssueId: number;
+            /**
+             * Target issue ID
+             */
+            targetIssueId: number;
+            /**
+             * Type of relationship between issues
+             */
+            linkType: 'parent' | 'child' | 'relates' | 'derived_from';
+        },
+    ): CancelablePromise<{
+        /**
+         * Unique link ID
+         */
+        id: number;
+        /**
+         * Source issue ID
+         */
+        sourceIssueId: number;
+        /**
+         * Target issue ID
+         */
+        targetIssueId: number;
+        /**
+         * Type of relationship
+         */
+        linkType: 'parent' | 'child' | 'relates' | 'derived_from';
+        /**
+         * Creation timestamp
+         */
+        createdAt: string;
+    }> {
+        return __request(OpenAPI, {
+            method: 'PATCH',
+            url: '/api/links/{id}',
+            path: {
+                'id': id,
+            },
+            body: requestBody,
+            mediaType: 'application/json',
+            errors: {
+                400: `Default Response`,
+                404: `Default Response`,
+                500: `Default Response`,
+            },
+        });
+    }
+    /**
      * Delete link
      * Delete a link by ID
      * @param id Link ID

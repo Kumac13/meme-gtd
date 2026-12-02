@@ -41,6 +41,7 @@ export const EventTypeSchema = z.enum([
   'project.item_removed',
   // Link events
   'link.created',
+  'link.updated',
   'link.deleted',
   // Comment events
   'comment.created',

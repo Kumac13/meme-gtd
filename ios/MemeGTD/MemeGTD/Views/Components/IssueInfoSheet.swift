@@ -20,12 +20,15 @@ struct IssueInfoSheet<VM: IssueMetadataProvider>: View {
     var onPromoteToTask: (() -> Void)?
     var onNavigateToIssue: ((TargetIssue) -> Void)?
     var labelCountKeyPath: KeyPath<IssueLabel, Int> = \.memoCount
+    @ObservedObject private var connectivity = ConnectivityMonitor.shared
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
 
     @State private var showLabelPicker = false
     @State private var showProjectPicker = false
     @State private var showLinkPicker = false
+    @State private var changingLinkIDs: Set<Int> = []
+    @State private var linkUpdateError: String?
     @State private var selectedLabelNames: Set<String> = []
     @State private var selectedProjectIds: Set<Int> = []
     @State private var showJSONCopiedFeedback = false
@@ -264,25 +267,33 @@ struct IssueInfoSheet<VM: IssueMetadataProvider>: View {
                         if !linkProvider.issueLinks.isEmpty || !linkProvider.urlLinks.isEmpty {
                             VStack(alignment: .leading, spacing: 6) {
                                 ForEach(linkProvider.issueLinks) { link in
-                                    Button(action: {
-                                        if let onNavigateToIssue {
-                                            onNavigateToIssue(link.targetIssue)
-                                        } else {
-                                            dismiss()
+                                    HStack(spacing: 8) {
+                                        Button(action: {
+                                            if let onNavigateToIssue {
+                                                onNavigateToIssue(link.targetIssue)
+                                            } else {
+                                                dismiss()
+                                            }
+                                        }) {
+                                            HStack(spacing: 6) {
+                                                Image(systemName: link.iconName)
+                                                    .font(.system(size: 11, weight: .medium))
+                                                    .foregroundColor(.textPrimary)
+                                                    .frame(width: 12)
+                                                    .accessibilityHidden(true)
+
+                                                IssueTypeBadge(type: link.targetIssue.type)
+
+                                                Text(link.targetIssue.displayTitle)
+                                                    .font(.system(size: 13))
+                                                    .foregroundColor(.textPrimary)
+                                                    .lineLimit(1)
+                                            }
                                         }
-                                    }) {
-                                        HStack(spacing: 6) {
-                                            Image(systemName: link.linkType.iconName)
-                                                .font(.system(size: 11, weight: .medium))
-                                                .foregroundColor(.textPrimary)
-                                                .frame(width: 12)
-
-                                            IssueTypeBadge(type: link.targetIssue.type)
-
-                                            Text(link.targetIssue.displayTitle)
-                                                .font(.system(size: 13))
-                                                .foregroundColor(.textPrimary)
-                                                .lineLimit(1)
+                                        .accessibilityValue(link.displayLabel)
+                                        Spacer()
+                                        if !isReadOnly && !connectivity.isOfflineReadOnly {
+                                            linkActions(link, provider: linkProvider)
                                         }
                                     }
                                 }
@@ -425,6 +436,14 @@ struct IssueInfoSheet<VM: IssueMetadataProvider>: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(Color(.systemBackground))
+        .alert("Could not change link type", isPresented: Binding(
+            get: { linkUpdateError != nil },
+            set: { if !$0 { linkUpdateError = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(linkUpdateError ?? "")
+        }
         .sheet(isPresented: $showLinkPicker) {
             if let linkProvider {
                 IssueLinkPicker(
@@ -484,6 +503,38 @@ struct IssueInfoSheet<VM: IssueMetadataProvider>: View {
         }
     }
 
+    private func linkActions(_ link: IssueLink, provider: any IssueLinkProvider) -> some View {
+        Menu {
+            Menu("Change type", systemImage: "arrow.trianglehead.clockwise.rotate.90") {
+                IssueLinkTypeOptions(
+                    issueTypeLabel: provider.issueTypeLabel,
+                    selection: link.typeFromCurrentIssue
+                ) { type in
+                    guard changingLinkIDs.insert(link.id).inserted else { return }
+                    Task {
+                        defer { changingLinkIDs.remove(link.id) }
+                        do {
+                            try await provider.updateIssueLink(link.id, linkType: type)
+                            HapticManager.notification(.success)
+                        } catch {
+                            linkUpdateError = error.localizedDescription
+                            HapticManager.notification(.error)
+                        }
+                    }
+                }
+            }
+        } label: {
+            if changingLinkIDs.contains(link.id) {
+                ProgressView()
+            } else {
+                Image(systemName: "ellipsis")
+                    .foregroundStyle(Color.textSecondary)
+            }
+        }
+        .accessibilityLabel("Actions for \(link.targetIssue.displayTitle)")
+        .disabled(changingLinkIDs.contains(link.id))
+    }
+
     private func selectedIssues(
         for provider: any IssueLinkProvider
     ) -> [LinkPickerIssueSelection] {
@@ -493,7 +544,8 @@ struct IssueInfoSheet<VM: IssueMetadataProvider>: View {
                 targetIssueId: link.targetIssue.id,
                 title: link.targetIssue.displayTitle,
                 item: provider.linkedPickerItems.first { $0.id == link.targetIssue.id },
-                linkType: link.linkType
+                iconName: link.iconName,
+                displayLabel: link.displayLabel
             )
         }
     }

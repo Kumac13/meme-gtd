@@ -98,7 +98,7 @@ class MemoDetailViewModel: ObservableObject, IssueMetadataManaging, IssueRelatio
 
     func relationDidChange() async {
         if let logs = try? await dataSources.issueRelations.listActivityLog(issueId: relationIssueId) {
-            activityLogs = logs.filter { $0.eventType == "link.created" || $0.eventType == "link.deleted" }
+            activityLogs = logs.filter { ["link.created", "link.updated", "link.deleted"].contains($0.eventType) }
         }
     }
 

@@ -25,6 +25,57 @@ final class IssueRelationServiceTests: XCTestCase {
         XCTAssertEqual(links.map(\.id), [12])
     }
 
+    func testUpdateIssueLinkUsesTheOpenIssueAsSource() async throws {
+        let other = TargetIssue(id: 8, type: "task", title: "Other issue", status: "open")
+        let incoming = IssueLink(
+            id: 3, sourceIssueId: 8, targetIssueId: 7, linkType: .derivedFrom,
+            createdAt: "2026-07-14T01:00:00Z", direction: .incoming, targetIssue: other
+        )
+        let service = makeService(issueId: 7, updateIssueLink: { id, request in
+            XCTAssertEqual(id, incoming.id)
+            XCTAssertEqual(request.sourceIssueId, 7)
+            XCTAssertEqual(request.targetIssueId, 8)
+            XCTAssertEqual(request.linkType, .parent)
+            return CreateLinkResponse(
+                id: id, sourceIssueId: 7, targetIssueId: 8, linkType: .parent,
+                createdAt: incoming.createdAt
+            )
+        })
+
+        let updated = try await service.updateIssueLink(incoming, linkType: .parent)
+
+        XCTAssertEqual(updated.direction, .outgoing)
+        XCTAssertEqual(updated.targetIssue.title, other.title)
+        XCTAssertEqual(updated.linkType, .parent)
+    }
+
+    func testLinkPresentationUsesTheDirectionFromTheOpenIssue() {
+        let target = TargetIssue(id: 8, type: "memo", title: "Linked memo", status: nil)
+        let expectedIncoming: [LinkType: LinkType] = [
+            .parent: .child,
+            .child: .parent,
+            .relates: .relates,
+        ]
+
+        for type in LinkType.allCases {
+            let outgoing = IssueLink(
+                id: 3, sourceIssueId: 7, targetIssueId: 8, linkType: type,
+                createdAt: "", direction: .outgoing, targetIssue: target
+            )
+            let incoming = IssueLink(
+                id: 3, sourceIssueId: 8, targetIssueId: 7, linkType: type,
+                createdAt: "", direction: .incoming, targetIssue: target
+            )
+
+            XCTAssertEqual(outgoing.typeFromCurrentIssue, type)
+            XCTAssertEqual(outgoing.iconName, type.iconName)
+            XCTAssertEqual(outgoing.displayLabel, type.displayLabel)
+            XCTAssertEqual(incoming.typeFromCurrentIssue, expectedIncoming[type])
+            XCTAssertEqual(incoming.iconName, expectedIncoming[type]?.iconName ?? "arrow.turn.down.right")
+            XCTAssertEqual(incoming.displayLabel, expectedIncoming[type]?.displayLabel ?? "Source of")
+        }
+    }
+
     func testDeleteIssueLinkReturnsFilteredLinks() async throws {
         var deletedId: Int?
         let service = makeService(
@@ -78,6 +129,7 @@ final class IssueRelationServiceTests: XCTestCase {
         issueId: Int = 1,
         listIssueLinks: @escaping IssueRelationService.ListIssueLinks = { [] },
         createIssueLink: @escaping IssueRelationService.CreateIssueLink = { _ in },
+        updateIssueLink: @escaping (Int, UpdateLinkRequest) async throws -> CreateLinkResponse = { _, _ in throw CancellationError() },
         deleteIssueLink: @escaping IssueRelationService.DeleteIssueLink = { _ in },
         listUrlLinks: @escaping IssueRelationService.ListUrlLinks = { [] },
         createUrlLink: @escaping IssueRelationService.CreateUrlLink = { _ in },
@@ -87,6 +139,7 @@ final class IssueRelationServiceTests: XCTestCase {
             issueId: issueId,
             listIssueLinks: listIssueLinks,
             createIssueLink: createIssueLink,
+            updateIssueLink: updateIssueLink,
             deleteIssueLink: deleteIssueLink,
             listUrlLinks: listUrlLinks,
             createUrlLink: createUrlLink,

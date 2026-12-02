@@ -14,6 +14,7 @@ struct IssueRelationService {
     private let issueId: Int
     private let listIssueLinksOperation: ListIssueLinks
     private let createIssueLinkOperation: CreateIssueLink
+    private let updateIssueLinkOperation: (Int, UpdateLinkRequest) async throws -> CreateLinkResponse
     private let deleteIssueLinkOperation: DeleteIssueLink
     private let listUrlLinksOperation: ListUrlLinks
     private let createUrlLinkOperation: CreateUrlLink
@@ -26,6 +27,7 @@ struct IssueRelationService {
             createIssueLink: { request in
                 let _: CreateLinkResponse = try await dataSource.createLink(request)
             },
+            updateIssueLink: { try await dataSource.updateLink(linkId: $0, $1) },
             deleteIssueLink: { linkId in
                 try await dataSource.deleteLink(linkId: linkId)
             },
@@ -43,6 +45,7 @@ struct IssueRelationService {
         issueId: Int,
         listIssueLinks: @escaping ListIssueLinks,
         createIssueLink: @escaping CreateIssueLink,
+        updateIssueLink: @escaping (Int, UpdateLinkRequest) async throws -> CreateLinkResponse,
         deleteIssueLink: @escaping DeleteIssueLink,
         listUrlLinks: @escaping ListUrlLinks,
         createUrlLink: @escaping CreateUrlLink,
@@ -51,6 +54,7 @@ struct IssueRelationService {
         self.issueId = issueId
         self.listIssueLinksOperation = listIssueLinks
         self.createIssueLinkOperation = createIssueLink
+        self.updateIssueLinkOperation = updateIssueLink
         self.deleteIssueLinkOperation = deleteIssueLink
         self.listUrlLinksOperation = listUrlLinks
         self.createUrlLinkOperation = createUrlLink
@@ -69,6 +73,20 @@ struct IssueRelationService {
         )
         try await createIssueLinkOperation(request)
         return try await loadIssueLinks()
+    }
+
+    func updateIssueLink(_ link: IssueLink, linkType: LinkType) async throws -> IssueLink {
+        let request = UpdateLinkRequest(sourceIssueId: issueId, targetIssueId: link.targetIssue.id, linkType: linkType)
+        let updated = try await updateIssueLinkOperation(link.id, request)
+        return IssueLink(
+            id: updated.id,
+            sourceIssueId: updated.sourceIssueId,
+            targetIssueId: updated.targetIssueId,
+            linkType: updated.linkType,
+            createdAt: updated.createdAt,
+            direction: updated.sourceIssueId == issueId ? .outgoing : .incoming,
+            targetIssue: link.targetIssue
+        )
     }
 
     func deleteIssueLink(_ linkId: Int, from currentLinks: [IssueLink]) async throws -> [IssueLink] {

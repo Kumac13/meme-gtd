@@ -177,7 +177,7 @@ const queryActivityLog = (
   // 旧ログにはメモのタイトルがないため、取得したページ分だけまとめて補う。
   const missing: Array<{ payload: Record<string, unknown>; key: string; id: number }> = [];
   for (const { eventType, payload } of entries) {
-    if (eventType !== 'link.created' && eventType !== 'link.deleted') continue;
+    if (!eventType.startsWith('link.')) continue;
     for (const side of ['source', 'target']) {
       const key = side + '_issue_title';
       const id = payload[side + '_issue_id'];

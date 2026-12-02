@@ -134,6 +134,7 @@ MCP から Task とコメントを作成できます。AI はすべての Task �
 - Task / Article の作成時テンプレート
 - コメント投稿・編集・削除、Bookmark、Task Status変更
 - Link管理（親子関係・関連付け）、Project管理（Board/Tableビュー対応）
+- Web・iOS の Task・Memo・Article 詳細から既存リンクの種類と向きを変更
 - Web・iOS の詳細で、本文とコメントの内部参照に Links と同じタイトルを表示
 - Links タブで Task・Memo・Article の関係をグラフ表示。詳細の Show Links から起点を指定し、Depth や検索、ラベル、プロジェクト、ブックマークで絞り込み
 - Links タブの New Task から、グラフの表示条件を保ったまま Task を作成

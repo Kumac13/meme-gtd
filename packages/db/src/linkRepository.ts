@@ -70,6 +70,17 @@ export const getLinkById = (db: Database.Database, linkId: number): Link => {
   return linkRowToLink(row);
 };
 
+export const updateLink = (db: Database.Database, linkId: number, input: CreateLinkInput): Link => {
+  const row = db.prepare(`
+    UPDATE links
+    SET source_issue_id = @sourceIssueId, target_issue_id = @targetIssueId, link_type = @linkType
+    WHERE id = @linkId
+    RETURNING *
+  `).get({ ...input, linkId });
+  if (!row) throw new Error(`Link #${linkId} not found`);
+  return linkRowToLink(row);
+};
+
 /**
  * List all links for a given issue (both incoming and outgoing)
  * @param db Database instance
@@ -166,16 +177,18 @@ export const findLink = (
 export const findLinkBetween = (
   db: Database.Database,
   issueIdA: number,
-  issueIdB: number
+  issueIdB: number,
+  excludingLinkId: number | null = null
 ): Link | null => {
   const sql = `
     SELECT * FROM links
-    WHERE (source_issue_id = @a AND target_issue_id = @b)
-       OR (source_issue_id = @b AND target_issue_id = @a)
+    WHERE ((source_issue_id = @a AND target_issue_id = @b)
+       OR (source_issue_id = @b AND target_issue_id = @a))
+      AND id IS NOT @excludingLinkId
     ORDER BY id
     LIMIT 1
   `;
-  const row = db.prepare(sql).get({ a: issueIdA, b: issueIdB }) as any | undefined;
+  const row = db.prepare(sql).get({ a: issueIdA, b: issueIdB, excludingLinkId }) as any | undefined;
   return row ? linkRowToLink(row) : null;
 };
 
@@ -192,7 +205,8 @@ export const findInverseParentChildLink = (
   db: Database.Database,
   sourceId: number,
   targetId: number,
-  proposedType: 'parent' | 'child' | 'relates' | 'derived_from'
+  proposedType: Link['linkType'],
+  excludingLinkId: number | null = null
 ): Link | null => {
   // Only check for parent/child link types
   if (proposedType !== 'parent' && proposedType !== 'child') {
@@ -206,6 +220,7 @@ export const findInverseParentChildLink = (
       (source_issue_id = @sourceId AND target_issue_id = @targetId)
     )
     AND link_type IN ('parent', 'child')
+    AND id IS NOT @excludingLinkId
     AND NOT (source_issue_id = @sourceId AND target_issue_id = @targetId AND link_type = @proposedType)
     LIMIT 1
   `;
@@ -215,6 +230,7 @@ export const findInverseParentChildLink = (
     sourceId,
     targetId,
     proposedType,
+    excludingLinkId,
   }) as any | undefined;
 
   return row ? linkRowToLink(row) : null;
@@ -231,14 +247,14 @@ export const findInverseParentChildLink = (
 export const hasAncestor = (
   db: Database.Database,
   descendantId: number,
-  ancestorId: number
+  ancestorId: number,
+  excludingLinkId: number | null = null
 ): boolean => {
   const sql = `
-    WITH RECURSIVE ancestors(issue_id, depth) AS (
-      -- Base case: start from the descendant issue
-      SELECT @descendantId as issue_id, 0 as depth
+    WITH RECURSIVE ancestors(issue_id) AS (
+      SELECT @descendantId
 
-      UNION ALL
+      UNION
 
       -- Recursive case: find ancestors by following parent/child links upward
       -- For 'parent' links: source --parent--> target means source is parent of target
@@ -249,26 +265,19 @@ export const hasAncestor = (
         CASE
           WHEN l.link_type = 'parent' AND l.target_issue_id = a.issue_id THEN l.source_issue_id
           WHEN l.link_type = 'child' AND l.source_issue_id = a.issue_id THEN l.target_issue_id
-        END as issue_id,
-        a.depth + 1
+        END
       FROM ancestors a
       JOIN links l ON (
         (l.link_type = 'parent' AND l.target_issue_id = a.issue_id) OR
         (l.link_type = 'child' AND l.source_issue_id = a.issue_id)
       )
-      WHERE a.depth < 10  -- Prevent infinite loops and limit depth
-        AND issue_id IS NOT NULL
+      WHERE l.id IS NOT @excludingLinkId
     )
-    SELECT COUNT(*) as count FROM ancestors WHERE issue_id = @ancestorId
+    SELECT 1 FROM ancestors WHERE issue_id = @ancestorId LIMIT 1
   `;
 
   const stmt = db.prepare(sql);
-  const result = stmt.get({
-    descendantId,
-    ancestorId,
-  }) as { count: number };
-
-  return result.count > 0;
+  return stmt.get({ descendantId, ancestorId, excludingLinkId }) !== undefined;
 };
 
 type GraphIssueType = 'task' | 'memo' | 'article';

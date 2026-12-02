@@ -6,6 +6,7 @@ protocol IssueRelationsDataSource {
     // Issue links
     func listLinks(issueId: Int) async throws -> [IssueLink]
     func createLink(_ request: CreateLinkRequest) async throws -> CreateLinkResponse
+    func updateLink(linkId: Int, _ request: UpdateLinkRequest) async throws -> CreateLinkResponse
     func deleteLink(linkId: Int) async throws
 
     // URL links
@@ -36,6 +37,10 @@ struct RemoteIssueRelationsDataSource: IssueRelationsDataSource {
 
     func createLink(_ request: CreateLinkRequest) async throws -> CreateLinkResponse {
         try await client.post(path: "/api/links", body: request)
+    }
+
+    func updateLink(linkId: Int, _ request: UpdateLinkRequest) async throws -> CreateLinkResponse {
+        try await client.patch(path: "/api/links/\(linkId)", body: request)
     }
 
     func deleteLink(linkId: Int) async throws {

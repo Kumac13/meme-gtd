@@ -19,6 +19,7 @@ protocol IssueLinkProvider: ObservableObject {
     var linkedPickerItems: [IssuePickerItem] { get }
     func searchIssues(query: String) async -> [IssuePickerItem]
     func createIssueLink(targetIssueId: Int, linkType: LinkType) async
+    func updateIssueLink(_ linkId: Int, linkType: LinkType) async throws
     func deleteIssueLink(_ linkId: Int) async
 
     var urlLinks: [UrlLink] { get }

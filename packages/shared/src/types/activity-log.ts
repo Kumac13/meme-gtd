@@ -40,7 +40,7 @@ export const PROJECT_EVENT_TYPES = [
 ] as const;
 export type ProjectEventType = (typeof PROJECT_EVENT_TYPES)[number];
 
-export const LINK_EVENT_TYPES = ['link.created', 'link.deleted'] as const;
+export const LINK_EVENT_TYPES = ['link.created', 'link.updated', 'link.deleted'] as const;
 export type LinkEventType = (typeof LINK_EVENT_TYPES)[number];
 
 export const COMMENT_EVENT_TYPES = [

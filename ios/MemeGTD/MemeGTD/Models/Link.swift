@@ -60,6 +60,19 @@ struct IssueLink: Identifiable, Codable {
     let createdAt: String
     let direction: LinkDirection
     let targetIssue: TargetIssue
+
+    var typeFromCurrentIssue: LinkType? {
+        guard direction == .incoming else { return linkType }
+        switch linkType {
+        case .parent: return .child
+        case .child: return .parent
+        case .relates: return .relates
+        case .derivedFrom: return nil
+        }
+    }
+
+    var displayLabel: String { typeFromCurrentIssue?.displayLabel ?? "Source of" }
+    var iconName: String { typeFromCurrentIssue?.iconName ?? "arrow.turn.down.right" }
 }
 
 struct IssueReferenceTitles {
@@ -102,6 +115,14 @@ struct CreateLinkRequest: Codable {
     /// Set to true only by the memo→task promotion flow so the server records a
     /// `memo.promoted` activity event. Omitted (nil) for manual link creation.
     var isPromotion: Bool?
+}
+
+// MARK: - Update Link Request (PATCH /api/links/:id)
+
+struct UpdateLinkRequest: Codable {
+    let sourceIssueId: Int
+    let targetIssueId: Int
+    let linkType: LinkType
 }
 
 // MARK: - Create Link Response (POST /api/links returns LinkSchema without direction/targetIssue)

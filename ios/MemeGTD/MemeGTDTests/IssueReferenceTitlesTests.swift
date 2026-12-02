@@ -119,6 +119,7 @@ private final class ReferenceRelationsStub: IssueRelationsDataSource {
     }
 
     func createLink(_ request: CreateLinkRequest) async throws -> CreateLinkResponse { throw UnexpectedRequest() }
+    func updateLink(linkId: Int, _ request: UpdateLinkRequest) async throws -> CreateLinkResponse { throw UnexpectedRequest() }
     func deleteLink(linkId: Int) async throws { throw UnexpectedRequest() }
     func listUrlLinks(issueId: Int) async throws -> [UrlLink] { [] }
     func createUrlLink(issueId: Int, _ request: CreateUrlLinkRequest) async throws -> UrlLink { throw UnexpectedRequest() }

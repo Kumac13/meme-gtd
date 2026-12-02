@@ -16,6 +16,7 @@ const DISPLAYED_EVENT_TYPES = new Set([
   'label.assigned',
   'label.removed',
   'link.created',
+  'link.updated',
   'link.deleted',
   'task.status_changed',
   'project.item_added',
@@ -81,11 +82,11 @@ interface ActivityTimelineItemProps {
 
 export function ActivityTimelineItem({ activity, issueId }: ActivityTimelineItemProps) {
   const { eventType, payload } = activity;
-  if (eventType === 'link.created' || eventType === 'link.deleted') {
+  if (eventType.startsWith('link.')) {
     return (
       <div className="min-w-0 flex-1 py-1">
         <div className="mb-1 flex justify-between text-xs text-gray-500">
-          <span>{eventType === 'link.created' ? 'Linked' : 'Unlinked'}</span>
+          <span>{eventType === 'link.updated' ? 'Link changed' : eventType === 'link.created' ? 'Linked' : 'Unlinked'}</span>
           <span>{formatRelativeTime(activity.occurredAt)}</span>
         </div>
         <LinkedActivityTarget payload={payload} issueId={issueId} />

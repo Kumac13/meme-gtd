@@ -234,7 +234,7 @@ erDiagram
   - Memo: `memo.created`, `memo.updated`, `memo.promoted`, `memo.deleted`, `memo.bookmarked`
   - Project: `project.created`, `project.updated`, `project.deleted`, `project.item_added`, `project.item_removed`
   - Label: `label.created`, `label.deleted`, `label.assigned`, `label.removed`
-  - Link: `link.created`, `link.deleted`
+  - Link: `link.created`, `link.updated`, `link.deleted`
   - Comment: `comment.created`, `comment.updated`, `comment.deleted`
   - Search: `search.exported`（`POST /api/search/export`）
 

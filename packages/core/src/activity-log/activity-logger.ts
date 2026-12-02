@@ -5,6 +5,7 @@ import type {
   SourceType,
   TaskStatus,
   IssueType,
+  Link,
 } from 'meme-gtd-shared';
 import {
   buildTaskCreatedPayload,
@@ -352,6 +353,22 @@ export class ActivityLogger {
       eventType: 'link.created',
       sourceType: this.sourceType,
       payload: { ...payload },
+    });
+  }
+
+  logLinkUpdated(previous: Link, updated: Link): void {
+    const payload = buildLinkCreatedPayload(
+      this.db, updated.id, updated.linkType, updated.sourceIssueId, updated.targetIssueId
+    );
+    createActivityLog(this.db, {
+      eventType: 'link.updated',
+      sourceType: this.sourceType,
+      payload: {
+        ...payload,
+        previous_link_type: previous.linkType,
+        previous_source_issue_id: previous.sourceIssueId,
+        previous_target_issue_id: previous.targetIssueId,
+      },
     });
   }
 

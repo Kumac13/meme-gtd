@@ -107,6 +107,7 @@ export {
 // Link repository exports
 export {
   createLink,
+  updateLink,
   getLinkById,
   listLinks,
   deleteLink,

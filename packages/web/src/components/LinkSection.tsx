@@ -2,7 +2,7 @@
  * LinkSection Component
  *
  * Main container for link management. Fetches and displays links,
- * orchestrates create/delete operations, and manages UI state.
+ * orchestrates create/update/delete operations, and manages UI state.
  * Supports both issue-to-issue links and external URL links.
  */
 
@@ -12,6 +12,7 @@ import UrlLinkItem from './UrlLinkItem';
 import AddLinkInline from './AddLinkInline';
 import type { LinkDisplayItem, LinkCreationState, LinkType, UrlLinkDisplayItem } from '../types/links';
 import type { IssueType } from 'meme-gtd-shared';
+import { ApiError } from '../api/core/ApiError';
 import { LinksService } from '../api/services/LinksService';
 import { UrlLinksService } from '../api/services/UrlLinksService';
 import { TasksService } from '../api/services/TasksService';
@@ -112,6 +113,21 @@ export default function LinkSection({ itemId, onItemClick, onBeforeNavigate, par
   useEffect(() => {
     setIsExpanded(totalLinksCount > 0);
   }, [totalLinksCount]);
+
+  const handleChangeType = async (link: LinkDisplayItem, linkType: LinkType) => {
+    try {
+      await LinksService.updateLink(String(link.id), {
+        sourceIssueId: itemId,
+        targetIssueId: link.targetIssue.id,
+        linkType,
+      });
+    } catch (error) {
+      throw new Error(error instanceof ApiError && error.body?.message
+        ? error.body.message
+        : 'Failed to change link type');
+    }
+    onIssueLinksChanged();
+  };
 
   const handleDelete = async (linkId: number) => {
     setDeletingLinkId(linkId);
@@ -437,8 +453,9 @@ export default function LinkSection({ itemId, onItemClick, onBeforeNavigate, par
               {/* Issue Links */}
               {links.map((link) => (
                 <LinkItem
-                  key={`issue-${link.id}`}
+                  key={`issue-${itemId}-${link.id}`}
                   link={link}
+                  onChangeType={handleChangeType}
                   onDelete={handleDelete}
                   isDeleting={deletingLinkId === link.id}
                   onItemClick={onItemClick}
