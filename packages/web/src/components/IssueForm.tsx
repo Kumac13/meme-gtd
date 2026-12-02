@@ -6,6 +6,7 @@ import { getShortcutHint } from '../utils/keyboard';
 import { useRecentProjects } from '../hooks/useRecentProjects';
 import { useRecentLabels } from '../hooks/useRecentLabels';
 import { LabelBadge } from './LabelBadge';
+import type { CommentOrigin } from '../utils/commentOrigin';
 import TaskFormLinks from './TaskFormLinks';
 import type { PendingLink } from '../types/links';
 import { MarkdownTextarea } from './MarkdownTextarea';
@@ -50,6 +51,7 @@ interface IssueFormProps {
   initialLabelIds?: number[];
   initialLabelNames?: string[];
   initialProjectIds?: number[];
+  commentOrigin?: CommentOrigin;
   initialLinks?: PendingLink[];
   initialProjectId?: number;
   lockedProjectId?: number;
@@ -102,6 +104,7 @@ export default function IssueForm({
   initialLabelNames = EMPTY_LABEL_NAMES,
   initialProjectIds,
   initialLinks = [],
+  commentOrigin,
   initialProjectId,
   lockedProjectId,
   titleLabel,
@@ -145,8 +148,9 @@ export default function IssueForm({
   const [newLabelName, setNewLabelName] = useState('');
   const [isProjectOpen, setIsProjectOpen] = useState(false);
   const [isLabelOpen, setIsLabelOpen] = useState(false);
-  const [isLinksOpen, setIsLinksOpen] = useState(initialLinks.length > 0);
+  const [isLinksOpen, setIsLinksOpen] = useState(Boolean(commentOrigin) || initialLinks.length > 0);
   const [pendingLinks, setPendingLinks] = useState<PendingLink[]>(initialLinks);
+  const linkCount = pendingLinks.length + (commentOrigin ? 1 : 0);
 
   const { addRecentProject, getRecentProjects } = useRecentProjects();
   const { addRecentLabel, getRecentLabels } = useRecentLabels();
@@ -565,17 +569,17 @@ export default function IssueForm({
           <button type="button" onClick={() => setIsLinksOpen(!isLinksOpen)} className="flex items-center justify-between w-full text-left mb-2 group">
             <label className="block text-sm font-medium text-gray-700 cursor-pointer group-hover:text-gray-900">
               Links
-              {pendingLinks.length > 0 && <span className="ml-2 text-xs text-gray-500">({pendingLinks.length})</span>}
+              {linkCount > 0 && <span className="ml-2 text-xs text-gray-500">({linkCount})</span>}
             </label>
             {chevron(isLinksOpen)}
           </button>
           {isLinksOpen && (
             <div className="mt-2">
-              <TaskFormLinks links={pendingLinks} onAdd={handleAddLink} onRemove={handleRemoveLink} disabled={submitting} />
+              <TaskFormLinks commentOrigin={commentOrigin} links={pendingLinks} onAdd={handleAddLink} onRemove={handleRemoveLink} disabled={submitting} />
             </div>
           )}
-          {!isLinksOpen && pendingLinks.length > 0 && (
-            <div className="text-sm text-gray-600 mt-1">{pendingLinks.length} link(s) configured</div>
+          {!isLinksOpen && linkCount > 0 && (
+            <div className="text-sm text-gray-600 mt-1">{linkCount} link(s) configured</div>
           )}
         </div>
       )}

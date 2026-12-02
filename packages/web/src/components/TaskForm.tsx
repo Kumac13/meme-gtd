@@ -157,6 +157,7 @@ export default function TaskForm({
       initialLabelIds={initialLabelIds}
       initialProjectIds={initialProjectIds}
       initialLinks={initialLinks}
+      commentOrigin={commentOrigin}
       initialProjectId={initialProjectId}
       lockedProjectId={lockedProjectId}
       titleLabel="Task Title *"
