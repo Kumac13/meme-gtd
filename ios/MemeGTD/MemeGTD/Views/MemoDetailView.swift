@@ -3,8 +3,9 @@ import SwiftUI
 
 struct MemoDetailView: View {
     @State private var delivery = ThreadDelivery()
+    @State private var detailWidth: CGFloat = 320
     let memoId: Int
-    let initialBody: String?
+    let initialTitle: String?
     let onMenuTap: () -> Void
     var onNavigateToLinkedIssue: ((Int, String, String) -> Void)?
 
@@ -20,9 +21,9 @@ struct MemoDetailView: View {
     @StateObject private var imageAttachment = ImageAttachmentCoordinator()
     @State private var createTaskMode: CreateTaskMode? = nil
 
-    init(memoId: Int, initialBody: String? = nil, onMenuTap: @escaping () -> Void, onNavigateToLinkedIssue: ((Int, String, String) -> Void)? = nil) {
+    init(memoId: Int, initialTitle: String? = nil, onMenuTap: @escaping () -> Void, onNavigateToLinkedIssue: ((Int, String, String) -> Void)? = nil) {
         self.memoId = memoId
-        self.initialBody = initialBody
+        self.initialTitle = initialTitle
         self.onMenuTap = onMenuTap
         self.onNavigateToLinkedIssue = onNavigateToLinkedIssue
         self._viewModel = StateObject(wrappedValue: MemoDetailViewModel(memoId: memoId))
@@ -173,6 +174,7 @@ struct MemoDetailView: View {
                 .padding(.bottom, 10)
             }
         }
+        .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { detailWidth = $0 }
         .enableSwipeBack()
         .navigationBarBackButtonHidden(true)
         .toolbar {
@@ -182,6 +184,8 @@ struct MemoDetailView: View {
                 showsPending: delivery.hasPending,
                 onMenuTap: onMenuTap,
                 titleLineLimit: 1,
+                // 中央のタイトルは左右のナビゲーションボタンの領域を避ける。
+                titleMaxWidth: max(0, detailWidth - 144),
                 trailing: {
                     Button(action: {
                         HapticManager.impact(.light)
@@ -316,16 +320,10 @@ struct MemoDetailView: View {
     // MARK: - Title preview
 
     private var memoTitlePreview: String {
-        let body = viewModel.memo?.bodyMd ?? initialBody
-        guard let body else { return "Memo" }
-        guard let firstLine = body
-            .components(separatedBy: "\n")
-            .first(where: { !$0.trimmingCharacters(in: .whitespaces).isEmpty })
-        else { return "Memo" }
-        let stripped = firstLine.replacingOccurrences(
-            of: #"^#{1,6}\s+"#, with: "", options: .regularExpression
-        )
-        return stripped.isEmpty ? "Memo" : stripped
+        if let memo = viewModel.memo {
+            return Memo.detailTitle(from: memo.bodyMd)
+        }
+        return initialTitle ?? "Memo"
     }
 
     // MARK: - Build unified timeline items

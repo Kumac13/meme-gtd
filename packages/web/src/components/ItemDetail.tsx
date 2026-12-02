@@ -19,6 +19,7 @@ import { isDisplayedActivity } from './ActivityTimelineItem';
 import { useDetailIssueLinks } from '../hooks/useDetailIssueLinks';
 import { stripArticleBlockIds } from '../utils/markdown';
 import { WIDE_PAGE_WIDTH } from '../utils/pageWidth';
+import { memoDetailTitle } from '../utils/memoDetailTitle';
 
 const TASK_STATUS_OPTIONS = [
   { value: 'inbox', label: 'Inbox' },
@@ -273,6 +274,8 @@ export default function ItemDetail({
     void fetchUpdatedItem().catch(error => console.error('Error refreshing labels:', error));
   };
 
+  const memoTitle = itemType === 'memo' ? memoDetailTitle(item.bodyMd) : null;
+
   return (
     <div className={`${mode === 'page' ? WIDE_PAGE_WIDTH : 'px-4'} mx-auto py-2`}>
       {/* Header - Full width */}
@@ -280,11 +283,18 @@ export default function ItemDetail({
         {/* Mobile: stack vertically, Desktop: side by side */}
         <div className={`flex flex-col gap-3 mb-3 ${mode === 'page' ? 'sm:flex-row sm:items-start sm:justify-between' : ''}`}>
           {mode === 'page' && (
-            <h1 className="min-w-0 text-xl sm:text-2xl font-bold text-gray-900 [overflow-wrap:anywhere]">
-              {item.title || `${itemType === 'memo' ? 'Memo' : itemType === 'article' ? 'Article' : itemType === 'template' ? 'Template' : 'Task'} #${item.id}`}
-              {/* タイトルがない場合は代替表記がすでに #id を含む */}
-              {item.title && <span className="ml-2 font-normal text-gray-500">#{item.id}</span>}
-            </h1>
+            memoTitle ? (
+              <h1 className="flex min-w-0 items-baseline gap-2 text-xl font-bold text-gray-900 sm:text-2xl">
+                <span className="truncate" title={memoTitle}>{memoTitle}</span>
+                <span className="shrink-0 font-normal text-gray-500">#{item.id}</span>
+              </h1>
+            ) : (
+              <h1 className="min-w-0 text-xl sm:text-2xl font-bold text-gray-900 [overflow-wrap:anywhere]">
+                {item.title || `${itemType === 'article' ? 'Article' : itemType === 'template' ? 'Template' : 'Task'} #${item.id}`}
+                {/* タイトルがない場合は代替表記がすでに #id を含む */}
+                {item.title && <span className="ml-2 font-normal text-gray-500">#{item.id}</span>}
+              </h1>
+            )
           )}
           <div className={`flex items-center gap-2 flex-wrap justify-end ${mode === 'panel' ? 'w-full' : 'sm:flex-nowrap'}`}>
             {itemType === 'task' && 'status' in item && onStatusChange && (

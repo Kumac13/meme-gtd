@@ -2,7 +2,7 @@ import SwiftUI
 
 struct MemoRoute: Hashable {
     let memoId: Int
-    let initialBody: String
+    let initialTitle: String
 }
 
 struct TaskRoute: Hashable {
@@ -29,7 +29,7 @@ enum IssueRouteDestination: Equatable {
     init?(id: Int, type: String?, title: String) {
         switch type {
         case "memo":
-            self = .memo(MemoRoute(memoId: id, initialBody: title))
+            self = .memo(MemoRoute(memoId: id, initialTitle: Memo.detailTitle(from: title)))
         case "task":
             self = .task(TaskRoute(taskId: id, initialTitle: title))
         case "article":
@@ -105,7 +105,7 @@ struct RootView: View {
                 .navigationDestination(for: MemoRoute.self) { route in
                     MemoDetailView(
                         memoId: route.memoId,
-                        initialBody: route.initialBody,
+                        initialTitle: route.initialTitle,
                         onMenuTap: { openMenu() },
                         onNavigateToLinkedIssue: { id, type, title in
                             navigateToIssue(id: id, type: type, title: title)

@@ -7,6 +7,7 @@ struct AppToolbar<Trailing: View, SearchBarAction: View>: ToolbarContent {
     var issueId: Int? = nil
     let onMenuTap: () -> Void
     var titleLineLimit: Int? = nil
+    private var titleMaxWidth: CGFloat?
     @ViewBuilder let trailing: () -> Trailing
     /// Optional content rendered inside the search bar, to the left of the
     /// clear ([x]) button, only while the search bar is open. Used by list
@@ -30,6 +31,7 @@ struct AppToolbar<Trailing: View, SearchBarAction: View>: ToolbarContent {
         showsPending: Bool? = nil,
         onMenuTap: @escaping () -> Void,
         titleLineLimit: Int? = nil,
+        titleMaxWidth: CGFloat? = nil,
         @ViewBuilder trailing: @escaping () -> Trailing = { EmptyView() },
         @ViewBuilder searchBarAction: @escaping () -> SearchBarAction = { EmptyView() }
     ) {
@@ -38,6 +40,7 @@ struct AppToolbar<Trailing: View, SearchBarAction: View>: ToolbarContent {
         self.issueId = issueId
         self.onMenuTap = onMenuTap
         self.titleLineLimit = titleLineLimit
+        self.titleMaxWidth = titleMaxWidth
         self.searchConfig = nil
         self.trailing = trailing
         self.searchBarAction = searchBarAction
@@ -59,6 +62,7 @@ struct AppToolbar<Trailing: View, SearchBarAction: View>: ToolbarContent {
         self.title = title
         self.onMenuTap = onMenuTap
         self.titleLineLimit = nil
+        self.titleMaxWidth = nil
         self.searchConfig = SearchConfig(
             isSearching: isSearching,
             searchQuery: searchQuery,
@@ -123,17 +127,20 @@ struct AppToolbar<Trailing: View, SearchBarAction: View>: ToolbarContent {
                     .modifier(PillSurface(radius: 22))
                     .transition(.move(edge: .trailing).combined(with: .opacity))
                 } else {
-                    if let showsPending {
-                        SyncTitle(title: title, issueId: issueId, lineLimit: titleLineLimit, waiting: showsPending)
-                    } else {
-                        HStack(spacing: 5) {
-                            Text(title)
-                                .font(.headline)
-                                .lineLimit(titleLineLimit)
-                                .truncationMode(.tail)
-                            ToolbarIssueID(id: issueId)
+                    Group {
+                        if let showsPending {
+                            SyncTitle(title: title, issueId: issueId, lineLimit: titleLineLimit, waiting: showsPending)
+                        } else {
+                            HStack(spacing: 5) {
+                                Text(title)
+                                    .font(.headline)
+                                    .lineLimit(titleLineLimit)
+                                    .truncationMode(.tail)
+                                ToolbarIssueID(id: issueId)
+                            }
                         }
                     }
+                    .frame(maxWidth: titleMaxWidth)
                 }
             }
             .animation(.spring(response: 0.3, dampingFraction: 0.85), value: isSearchActive)
