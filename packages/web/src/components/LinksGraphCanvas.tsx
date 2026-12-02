@@ -19,7 +19,7 @@ const issueColors = { task: '#2563eb', memo: '#7c3aed', article: '#c2410c' };
 const relationships: Record<LinkType, { color: string; legend?: string; mark?: string }> = {
   parent: { color: '#2563eb', legend: 'Parent → Child', mark: '→' },
   child: { color: '#2563eb' },
-  derived_from: { color: '#b45309', legend: 'Derived → Source', mark: '→' },
+  derived_from: { color: '#b45309', legend: 'Source → Derived', mark: '→' },
   relates: { color: '#64748b', legend: 'Relates', mark: '—' },
 };
 
@@ -73,7 +73,7 @@ export function graphStyles(step: number): StylesheetStyle[] {
 const issueId = (id: number) => `issue-${id}`;
 const labelId = (id: number) => `label-${id}`;
 
-function graphElements(graph: LinksGraphData): ElementDefinition[] {
+export function graphElements(graph: LinksGraphData): ElementDefinition[] {
   const degree = new Map<number, number>();
   for (const { sourceIssueId, targetIssueId } of graph.edges) {
     degree.set(sourceIssueId, (degree.get(sourceIssueId) ?? 0) + 1);
@@ -86,7 +86,7 @@ function graphElements(graph: LinksGraphData): ElementDefinition[] {
       classes: node.id === graph.rootId ? 'issue root' : 'issue',
     })),
     ...graph.edges.map(edge => {
-      const [tail, head] = edge.linkType === 'child'
+      const [tail, head] = edge.linkType === 'child' || edge.linkType === 'derived_from'
         ? [edge.targetIssueId, edge.sourceIssueId] : [edge.sourceIssueId, edge.targetIssueId];
       return {
         data: { id: `edge-${edge.id}`, source: issueId(tail), target: issueId(head), saved: issueId(edge.sourceIssueId),

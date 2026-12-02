@@ -41,9 +41,9 @@ const IconRelated = () => (
   </svg>
 );
 
-const IconDerivedFrom = () => (
-  <svg className="w-4 h-4 inline-block" fill="currentColor" viewBox="0 0 16 16" aria-label="Derived from">
-    <path d="M8 0a8 8 0 100 16A8 8 0 008 0zM5.5 7.5l3-3 .5.5L6.707 7.5 11 7.5v1H6.707L9 10.793l-.5.5-3-3z" />
+const IconDerivation = ({ direction }: { direction: Direction }) => (
+  <svg className="w-4 h-4 inline-block" fill="currentColor" viewBox="0 0 16 16" aria-label={direction === 'outgoing' ? 'Derived from' : 'Source of'}>
+    <path transform={direction === 'incoming' ? 'translate(16 0) scale(-1 1)' : undefined} d="M8 0a8 8 0 100 16A8 8 0 008 0zM5.5 7.5l3-3 .5.5L6.707 7.5 11 7.5v1H6.707L9 10.793l-.5.5-3-3z" />
   </svg>
 );
 
@@ -70,7 +70,7 @@ export function getLinkIcon(linkType: LinkType, direction: Direction): React.Rea
     case 'relates':
       return <IconRelated />;
     case 'derived_from':
-      return <IconDerivedFrom />;
+      return <IconDerivation direction={direction} />;
     default:
       // Fallback for unknown types
       return <IconRelated />;
@@ -101,11 +101,13 @@ export function getLinkLabel(linkType: LinkType, direction: Direction): string {
 
 /**
  * Get direction arrow symbol for display
+ * @param linkType - The type of link
  *
  * @param direction - The direction of the link
  * @returns Arrow symbol (→ or ←)
  */
-export function getDirectionArrow(direction: Direction): string {
+export function getDirectionArrow(linkType: LinkType, direction: Direction): string {
+  if (linkType === 'derived_from') return direction === 'outgoing' ? '←' : '→';
   return direction === 'outgoing' ? '→' : '←';
 }
 
