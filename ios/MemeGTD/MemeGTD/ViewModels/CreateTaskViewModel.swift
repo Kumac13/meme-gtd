@@ -28,6 +28,11 @@ class CreateTaskViewModel: ObservableObject {
     /// the environment before calling `loadData()`.
     var dataSources = DataSourceProvider()
 
+    let commentOriginLink: PendingLink?
+    var displayedLinks: [PendingLink] {
+        (commentOriginLink.map { [$0] } ?? []) + pendingLinks
+    }
+
     private let commentOrigin: CommentOrigin?
 
     private static let isoFormatter: DateFormatter = {
@@ -59,6 +64,10 @@ class CreateTaskViewModel: ObservableObject {
             self.selectedLabelNames = Set(labelNames)
             self.selectedProjectIds = Set(projectIds)
             self.pendingLinks = links
+        }
+        self.commentOriginLink = commentOrigin.map { origin in
+            PendingLink(targetIssueId: origin.issueId, linkType: .derivedFrom,
+                        title: "Issue #\(origin.issueId) · Comment #\(origin.commentId)")
         }
     }
 

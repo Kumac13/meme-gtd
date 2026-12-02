@@ -214,9 +214,9 @@ struct CreateTaskModal: View {
 
     private var linksRow: some View {
         FormNavigationRow(title: "Links", action: { showLinkPicker = true }) {
-            if !viewModel.pendingLinks.isEmpty || !viewModel.pendingUrlLinks.isEmpty {
+            if !viewModel.displayedLinks.isEmpty || !viewModel.pendingUrlLinks.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
-                        ForEach(viewModel.pendingLinks) { link in
+                        ForEach(viewModel.displayedLinks) { link in
                             HStack(spacing: 6) {
                                 Image(systemName: link.linkType.iconName)
                                     .font(.system(size: 11, weight: .medium))

@@ -6,14 +6,15 @@ struct CreateTaskLinkPicker: View {
     let onDismiss: () -> Void
 
     private var selectedIssues: [LinkPickerIssueSelection] {
-        viewModel.pendingLinks.map {
+        viewModel.displayedLinks.map {
             LinkPickerIssueSelection(
                 id: .pending($0.id),
                 targetIssueId: $0.targetIssueId,
                 title: $0.title,
                 item: nil,
                 iconName: $0.linkType.iconName,
-                displayLabel: $0.linkType.displayLabel
+                displayLabel: $0.linkType.displayLabel,
+                canRemove: $0.id != viewModel.commentOriginLink?.id
             )
         }
     }
