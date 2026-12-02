@@ -6,13 +6,21 @@ struct MemoTimelineItem: View {
     var pending = false
     var snippet: String? = nil
     var searchQuery: String? = nil
+    var issueReferenceTitles = IssueReferenceTitles()
+    var onIssueTap: ((Int, String) -> Void)?
     let onOpen: () -> Void
     @State private var interaction = ThreadInteraction()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top, spacing: 10) {
-                MemoBody(bodyMd: memo.bodyMd, labels: memo.labels, searchQuery: searchQuery)
+                MemoBody(
+                    bodyMd: memo.bodyMd,
+                    labels: memo.labels,
+                    searchQuery: searchQuery,
+                    onIssueTap: onIssueTap,
+                    issueReferenceTitles: issueReferenceTitles
+                )
                     .pendingSyncDot(pending)
                     .frame(maxWidth: .infinity, alignment: .leading)
 
@@ -79,7 +87,25 @@ private struct MemoThreadTap: UIGestureRecognizerRepresentable {
 
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
             // 編集メニューへのタップも行の座標に重なるため、行全体の選択状態を見る。
-            !interaction.hasSelection
+            guard !interaction.hasSelection else { return false }
+            // リンクは SelectableText に任せ、同時にメモ詳細を開かない。
+            var view = touch.view
+            while let candidate = view {
+                if let textView = candidate as? UITextView {
+                    let point = touch.location(in: textView)
+                    if let range = textView.characterRange(at: point),
+                       textView.firstRect(for: range).contains(point) {
+                        let index = textView.offset(from: textView.beginningOfDocument, to: range.start)
+                        if index >= 0, index < textView.attributedText.length,
+                           textView.attributedText.attribute(.link, at: index, effectiveRange: nil) != nil {
+                            return false
+                        }
+                    }
+                    break
+                }
+                view = candidate.superview
+            }
+            return true
         }
 
         func gestureRecognizer(

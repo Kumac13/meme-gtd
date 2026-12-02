@@ -3,6 +3,12 @@ import type { LinkDisplayItem } from '../types/links';
 
 export type IssueReferenceTitles = ReadonlyMap<string, string>;
 
+export const NUMERIC_ISSUE_REFERENCE = /\[#(\d+)\]\(\/(?:memos|tasks|articles)\/\1\)/;
+
+export function hasNumericIssueReference(content: string): boolean {
+  return NUMERIC_ISSUE_REFERENCE.test(content);
+}
+
 export function issueReferenceKey(type: IssueType, id: number): string {
   return `${type}:${id}`;
 }

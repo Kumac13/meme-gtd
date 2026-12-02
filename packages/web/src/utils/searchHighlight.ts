@@ -20,13 +20,18 @@ export function extractSnippet(text: string, query: string, contextChars = 20): 
   return snippet;
 }
 
-export function highlightKeyword(text: string, query?: string): ReactNode {
+export function splitKeyword(text: string, query: string): string[] {
+  return text.split(new RegExp(`(${escapeRegex(query)})`, 'gi'));
+}
+
+export function highlightKeyword(text: string, query?: string, style: 'inline' | 'mark' = 'inline'): ReactNode {
   if (!query) return text;
-  const regex = new RegExp(`(${escapeRegex(query)})`, 'gi');
-  const parts = text.split(regex);
+  const parts = splitKeyword(text, query);
+  if (parts.length === 1) return text;
   return parts.map((part, i) =>
-    part.toLowerCase() === query.toLowerCase()
-      ? createElement('span', { key: i, className: 'font-semibold text-github-green-700' }, part)
-      : part
+    i % 2 === 0 ? part
+      : style === 'mark'
+        ? createElement('mark', { key: i, 'data-search-highlight': '' }, part)
+        : createElement('span', { key: i, className: 'font-semibold text-github-green-700' }, part)
   );
 }

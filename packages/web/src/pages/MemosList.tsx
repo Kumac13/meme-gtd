@@ -24,6 +24,8 @@ import {
   updateDateRangeParams,
 } from '../utils/urlFilterHelpers';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
+import { useMemoReferenceTitles } from '../hooks/useMemoReferenceTitles';
+import type { IssueReferenceTitles } from '../utils/issueReferenceTitles';
 import { MarkdownRenderer } from '../utils/markdown';
 import MobileFloatingComposer from '../components/MobileFloatingComposer';
 import { createItemDetailUrl } from '../utils/navigationHelpers';
@@ -34,7 +36,6 @@ import {
   shouldShowGapTimestamp,
 } from '../utils/memoTimeline';
 import { extractSnippet, highlightKeyword } from '../utils/searchHighlight';
-import { useSearchHighlight } from '../hooks/useSearchHighlight';
 import { ListPageLayout } from '../components/ListPageLayout';
 import { ToggleFilterButton } from '../components/FilterControls';
 
@@ -60,10 +61,14 @@ interface Project {
 
 const PAGE_SIZE = 20;
 
-function MemoBody({ bodyMd }: { bodyMd: string }) {
+function MemoBody({ bodyMd, issueReferenceTitles, searchQuery }: {
+  bodyMd: string;
+  issueReferenceTitles?: IssueReferenceTitles;
+  searchQuery?: string;
+}) {
   return (
     <div className="prose prose-sm prose-p:mb-2 prose-li:my-0 prose-p:text-[13px] prose-p:leading-6 max-w-none break-words text-gray-700">
-      <MarkdownRenderer content={bodyMd} />
+      <MarkdownRenderer content={bodyMd} issueReferenceTitles={issueReferenceTitles} searchQuery={searchQuery} />
     </div>
   );
 }
@@ -122,7 +127,6 @@ export default function MemosList() {
   // Refs
   // Mobile scroll management refs
   const scrollContainerRef = useRef<HTMLDivElement>(null);
-  const timelineContainerRef = useRef<HTMLDivElement>(null);
   const previousScrollHeightRef = useRef(0);
   const touchStartYRef = useRef(0);
   const [pullDistance, setPullDistance] = useState(0);
@@ -232,16 +236,21 @@ export default function MemosList() {
     });
   }, [memos, bookmarkFilter]);
 
+  const referenceTitlesByMemo = useMemoReferenceTitles(filteredMemos);
+  const memoReferenceTitles = useMemo(() => {
+    const titles = new Map<number, IssueReferenceTitles>();
+    for (const memo of filteredMemos) {
+      const resolved = referenceTitlesByMemo.get(memo);
+      if (resolved) titles.set(memo.id, resolved);
+    }
+    return titles;
+  }, [filteredMemos, referenceTitlesByMemo]);
+
   // Reversed order for mobile: oldest at top, newest at bottom (chat-like)
   const mobileFilteredMemos = useMemo(
     () => [...filteredMemos].reverse(),
     [filteredMemos]
   );
-
-  // Highlight search keywords across all memo bodies in the timeline container
-  const searchQueryForHighlight = filters.parsedQuery.freeText;
-  const memoContentKey = mobileFilteredMemos.map(m => m.id).join(',');
-  useSearchHighlight(timelineContainerRef, searchQueryForHighlight, 'search-match', memoContentKey);
 
   // Build the filter snapshot used by the Copy Results buttons so the backend
   // export call records the same filters the user is currently looking at.
@@ -630,7 +639,7 @@ export default function MemosList() {
                 ) : null}
               </div>
 
-              <div ref={timelineContainerRef}>
+              <div>
                 {mobileFilteredMemos.map((memo, index) => {
                   const prev = index > 0 ? mobileFilteredMemos[index - 1] : null;
                   const currentBucket = getTimelineDateBucket(memo.createdAt);
@@ -650,21 +659,28 @@ export default function MemosList() {
                       )}
 
                       <div className="flex items-start gap-2.5">
-                        <Link to={itemPath} className="min-w-0 flex-1">
-                          <MemoBody bodyMd={memo.bodyMd} />
-                          {memo.labels && memo.labels.length > 0 && (
-                            <div className="mt-1.5 flex flex-wrap gap-1">
-                              {memo.labels.map((label) => (
-                                <LabelBadge key={`${memo.id}-${label}`} name={label} />
-                              ))}
-                            </div>
-                          )}
-                          {matchSnippets[memo.id] && filters.parsedQuery.freeText && (
-                            <div className="text-xs text-gray-500 mt-1.5">
-                              {highlightKeyword(extractSnippet(matchSnippets[memo.id], filters.parsedQuery.freeText), filters.parsedQuery.freeText)}
-                            </div>
-                          )}
-                        </Link>
+                        <div className="relative min-w-0 flex-1">
+                          <Link to={itemPath} aria-label={`Open memo #${memo.id}`} className="absolute inset-0" />
+                          <div className="relative pointer-events-none [&_a]:pointer-events-auto [&_button]:pointer-events-auto">
+                            <MemoBody
+                              bodyMd={memo.bodyMd}
+                              issueReferenceTitles={memoReferenceTitles.get(memo.id)}
+                              searchQuery={filters.parsedQuery.freeText}
+                            />
+                            {memo.labels && memo.labels.length > 0 && (
+                              <div className="mt-1.5 flex flex-wrap gap-1">
+                                {memo.labels.map((label) => (
+                                  <LabelBadge key={`${memo.id}-${label}`} name={label} />
+                                ))}
+                              </div>
+                            )}
+                            {matchSnippets[memo.id] && filters.parsedQuery.freeText && (
+                              <div className="text-xs text-gray-500 mt-1.5">
+                                {highlightKeyword(extractSnippet(matchSnippets[memo.id], filters.parsedQuery.freeText), filters.parsedQuery.freeText)}
+                              </div>
+                            )}
+                          </div>
+                        </div>
 
                         {(memo.commentCount ?? 0) > 0 && (
                           <Link to={itemPath} className="mt-0.5 flex items-center gap-1 text-[11px] text-gray-500">
@@ -752,7 +768,7 @@ export default function MemosList() {
           />}
       >
           <>
-            <ItemList items={filteredMemos} itemType="memo" basePath="/memos" currentFilters={searchParams} onDelete={handleDelete} matchSnippets={matchSnippets} searchQuery={filters.parsedQuery.freeText} />
+            <ItemList items={filteredMemos} memoReferenceTitles={memoReferenceTitles} itemType="memo" basePath="/memos" currentFilters={searchParams} onDelete={handleDelete} matchSnippets={matchSnippets} searchQuery={filters.parsedQuery.freeText} />
             <Pagination
               currentPage={currentPage}
               totalPages={totalPages}

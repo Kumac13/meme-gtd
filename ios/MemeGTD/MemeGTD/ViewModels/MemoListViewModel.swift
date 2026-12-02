@@ -25,7 +25,28 @@ class MemoListViewModel: ObservableObject, IssueListStateProviding {
     @Published var isExporting: Bool = false
     @Published var showCopiedFeedback: Bool = false
 
-    // Search match info (issueId -> match label + snippet)
+    struct ReferenceSource: Hashable {
+        let memoID: Int
+        let body: String
+
+        init(_ memo: Memo) {
+            memoID = memo.id
+            body = memo.bodyMd
+        }
+
+        var hasReference: Bool {
+            body.range(of: #"\[#([0-9]+)\]\(/(?:memos|tasks|articles)/\1\)"#, options: .regularExpression) != nil
+        }
+    }
+
+    struct ReferenceLoad: Hashable {
+        let revision: Int
+        let sources: [ReferenceSource]
+    }
+
+    @Published private(set) var referenceTitles: [ReferenceSource: IssueReferenceTitles] = [:]
+    @Published private(set) var referenceRevision = 0
+    private var loadedReferenceRevision: Int?
 
     var store: MemoStore?
 
@@ -61,6 +82,37 @@ class MemoListViewModel: ObservableObject, IssueListStateProviding {
     deinit {
         if let syncObserver {
             NotificationCenter.default.removeObserver(syncObserver)
+        }
+    }
+
+    func loadReferenceTitles(_ request: ReferenceLoad, using relations: IssueRelationsDataSource) async {
+        if loadedReferenceRevision != request.revision {
+            loadedReferenceRevision = request.revision
+            referenceTitles = [:]
+        }
+
+        let visible = Set(request.sources)
+        referenceTitles = referenceTitles.filter { visible.contains($0.key) }
+        let missing = request.sources.filter { referenceTitles[$0] == nil }
+        let batchSize = 6
+
+        for start in stride(from: 0, to: missing.count, by: batchSize) {
+            guard !Task.isCancelled else { return }
+            let batch = missing[start..<min(start + batchSize, missing.count)]
+            await withTaskGroup(of: (ReferenceSource, [IssueLink]?).self) { group in
+                for source in batch {
+                    group.addTask { @MainActor in
+                        let links = try? await relations.listLinks(issueId: source.memoID)
+                        return (source, links)
+                    }
+                }
+                for await (source, links) in group {
+                    guard !Task.isCancelled,
+                          loadedReferenceRevision == request.revision,
+                          let links else { continue }
+                    referenceTitles[source] = IssueReferenceTitles(links: links)
+                }
+            }
         }
     }
 
@@ -211,7 +263,7 @@ class MemoListViewModel: ObservableObject, IssueListStateProviding {
                     queryItems: buildListQueryItems(offset: 0)
                 )
             }
-            store?.setItems(response.data, total: response.total)
+            applyMemos(response)
             logger.info("loadMemos done: count=\(response.data.count), total=\(response.total)")
         } catch is CancellationError {
             logger.info("loadMemos cancelled")
@@ -268,6 +320,7 @@ class MemoListViewModel: ObservableObject, IssueListStateProviding {
             }
 
             store.setItems(accumulated, total: finalTotal)
+            referenceRevision += 1
 
             logger.info("loadAllMemos done: count=\(accumulated.count), total=\(finalTotal)")
         } catch is CancellationError {
@@ -337,6 +390,7 @@ class MemoListViewModel: ObservableObject, IssueListStateProviding {
 
     func applyMemos(_ response: MemoListResponse) {
         store?.setItems(response.data, total: response.total)
+        referenceRevision += 1
     }
 
     func applyOlderMemos(_ response: MemoListResponse) {

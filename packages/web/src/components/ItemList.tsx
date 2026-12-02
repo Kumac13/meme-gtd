@@ -1,11 +1,12 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, type LinkProps } from "react-router-dom";
 import { formatDateTime, formatRelativeTime } from "../utils/dates";
-import { InlineMarkdownRenderer, extractFirstLine, extractPreview } from "../utils/markdown";
+import { InlineMarkdownRenderer, extractFirstLine, extractMemoPreview, extractPreview } from "../utils/markdown";
 import { extractSnippet, highlightKeyword } from "../utils/searchHighlight";
 import { LabelBadge } from "./LabelBadge";
 import { createItemDetailUrl } from "../utils/navigationHelpers";
 import type { Article, IssueType } from "meme-gtd-shared";
+import type { IssueReferenceTitles } from "../utils/issueReferenceTitles";
 import { ActionMenu } from "./ActionMenu";
 
 // Status badge labels and colors
@@ -74,6 +75,7 @@ itemType: IssueType | "project" | "template";
   searchQuery?: string;
   /** 親の直下に字下げして出す行の段数（item ID -> 段数）。指定のない行は字下げしない */
   indentLevels?: Record<number, number>;
+  memoReferenceTitles?: ReadonlyMap<number, IssueReferenceTitles>;
 }
 
 /** 親子1段あたりの字下げ幅（px） */
@@ -95,6 +97,17 @@ function isTemplate(item: Item): item is BaseItem & { type: "template" } {
   return "type" in item && (item as any).type === "template";
 }
 
+function MemoListRowLink({ to, onClick, children, style, 'aria-label': label }: LinkProps) {
+  return (
+    <>
+      <Link to={to} onClick={onClick} aria-label={label} className="absolute inset-0 hover:bg-gray-50 transition-colors" />
+      <div className="relative p-4 pointer-events-none [&_a]:pointer-events-auto" style={style}>
+        {children}
+      </div>
+    </>
+  );
+}
+
 export default function ItemList({
   items,
   itemType: _itemType,
@@ -106,6 +119,7 @@ export default function ItemList({
   matchSnippets,
   searchQuery,
   indentLevels,
+  memoReferenceTitles,
 }: ItemListProps) {
   const [deleting, setDeleting] = useState<number | null>(null);
 
@@ -177,11 +191,15 @@ export default function ItemList({
 
         const indentLevel = indentLevels?.[item.id] ?? 0;
 
+        const isMemoListRow = itemType === "memo" && memoReferenceTitles !== undefined;
+        const RowLink = isMemoListRow ? MemoListRowLink : Link;
+
         return (
           <div key={item.id} className="relative" data-indent-level={indentLevel || undefined}>
-            <Link
+            <RowLink
               to={itemPath}
               onClick={handleClick}
+              aria-label={isMemoListRow ? `Open memo #${item.id}` : undefined}
               className="block p-4 hover:bg-gray-50 transition-colors"
               style={indentLevel > 0 ? { paddingLeft: 16 + indentLevel * INDENT_STEP_PX } : undefined}
             >
@@ -310,15 +328,21 @@ export default function ItemList({
                   ) : (
                     <>
                       <div className="flex items-center gap-2 mb-2 flex-wrap">
-                        <p className="text-gray-900 text-sm">
+                        <div className="min-w-0 text-gray-900 text-sm">
                           {item.bodyMd && item.bodyMd.trim() ? (
-                            searchQuery
+                            isMemoListRow ? (
+                              <InlineMarkdownRenderer
+                                content={extractMemoPreview(searchQuery ? extractFirstLine(item.bodyMd) : item.bodyMd, searchQuery ? 150 : 300)}
+                                issueReferenceTitles={memoReferenceTitles.get(item.id)}
+                                searchQuery={searchQuery}
+                              />
+                            ) : searchQuery
                               ? highlightKeyword(extractFirstLine(item.bodyMd, 150), searchQuery)
                               : <InlineMarkdownRenderer content={extractPreview(item.bodyMd, 300)} />
                           ) : (
                             <span className="text-gray-500">Memo #{item.id}</span>
                           )}
-                        </p>
+                        </div>
                         {showStatusBadges && (
                           <span className="px-2 py-0.5 text-xs font-medium rounded bg-indigo-100 text-indigo-700">
                             Documents
@@ -367,6 +391,7 @@ export default function ItemList({
                   )}
                   {onDelete && (
                     <ActionMenu
+                      wrapperClassName={isMemoListRow ? "relative pointer-events-auto" : undefined}
                       disabled={deleting === item.id}
                       items={[{
                         label: deleting === item.id ? "Deleting..." : "Delete",
@@ -378,7 +403,7 @@ export default function ItemList({
                   )}
                 </div>
               </div>
-            </Link>
+            </RowLink>
           </div>
         );
       })}

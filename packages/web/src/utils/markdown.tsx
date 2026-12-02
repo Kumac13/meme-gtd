@@ -1,4 +1,4 @@
-import { issueReferenceKey, type IssueReferenceTitles } from './issueReferenceTitles';
+import { issueReferenceKey, NUMERIC_ISSUE_REFERENCE, type IssueReferenceTitles } from './issueReferenceTitles';
 /**
  * Markdown rendering utilities for meme-gtd Web UI
  */
@@ -37,6 +37,8 @@ import pythonLang from 'react-syntax-highlighter/dist/esm/languages/prism/python
 import cssLang from 'react-syntax-highlighter/dist/esm/languages/prism/css';
 import { MermaidDiagram } from '../components/MermaidDiagram';
 import { remarkEmDashTableDelimiters } from './remarkEmDashTableDelimiters';
+import { highlightKeyword } from './searchHighlight';
+import { rehypeSearchHighlight } from './rehypeSearchHighlight';
 import { remarkFlattenListParagraphs } from './remarkFlattenListParagraphs';
 
 // Register languages for light Prism build (order matters for dependencies)
@@ -411,8 +413,10 @@ interface IssueAnchorProps {
 function makeIssueAwareAnchor(
   onIssueLinkClick?: (id: number, type: IssueType) => void,
   issueReferenceTitles?: IssueReferenceTitles,
+  searchQuery?: string,
 ): (props: IssueAnchorProps) => ReactNode {
   return ({ href, children }) => {
+    const label = typeof children === 'string' ? highlightKeyword(children, searchQuery, 'mark') : children;
     if (href) {
       const match = ISSUE_LINK_RE.exec(href);
       if (match) {
@@ -431,7 +435,7 @@ function makeIssueAwareAnchor(
               } : undefined}
               className="text-github-green-600 hover:text-github-green-800 underline [overflow-wrap:anywhere]"
             >
-              {title ? `${numberLabel}: ${title}` : children}
+              {title ? highlightKeyword(`${numberLabel}: ${title}`, searchQuery, 'mark') : label}
             </RouterLink>
           );
         }
@@ -445,7 +449,7 @@ function makeIssueAwareAnchor(
               }}
               className="text-github-green-600 hover:text-github-green-800 underline break-words bg-transparent border-0 p-0 cursor-pointer"
             >
-              {children}
+              {label}
             </button>
           );
         }
@@ -457,7 +461,7 @@ function makeIssueAwareAnchor(
           to={href}
           className="text-github-green-600 hover:text-github-green-800 underline break-words"
         >
-          {children}
+          {label}
         </RouterLink>
       );
     }
@@ -468,7 +472,7 @@ function makeIssueAwareAnchor(
         target="_blank"
         rel="noopener noreferrer"
       >
-        {children}
+        {label}
       </a>
     );
   };
@@ -486,6 +490,7 @@ interface MarkdownRendererProps {
   className?: string;
   interactiveTodos?: InteractiveTodosOptions;
   issueReferenceTitles?: IssueReferenceTitles;
+  searchQuery?: string;
   /**
    * When supplied, internal issue links (`/memos/:id` etc.) render as a
    * button that calls this handler instead of navigating. Mirrors
@@ -519,6 +524,7 @@ export function MarkdownRenderer({
   components,
   className = '',
   interactiveTodos,
+  searchQuery,
   issueReferenceTitles,
   onIssueLinkClick,
 }: MarkdownRendererProps) {
@@ -564,8 +570,8 @@ export function MarkdownRenderer({
 
   const mergedComponents = useMemo<Components>(() => {
     const result: Components = { ...defaultComponents };
-    if (onIssueLinkClick || issueReferenceTitles) {
-      result.a = makeIssueAwareAnchor(onIssueLinkClick, issueReferenceTitles);
+    if (onIssueLinkClick || issueReferenceTitles || searchQuery) {
+      result.a = makeIssueAwareAnchor(onIssueLinkClick, issueReferenceTitles, searchQuery);
     }
     if (interactiveTodos?.enabled) {
       const onToggle = interactiveTodos.onToggle;
@@ -589,12 +595,14 @@ export function MarkdownRenderer({
     }
     if (components) Object.assign(result, components);
     return result;
-  }, [interactiveTodos?.enabled, interactiveTodos?.onToggle, sortable, onIssueLinkClick, issueReferenceTitles, components]);
+  }, [interactiveTodos?.enabled, interactiveTodos?.onToggle, sortable, onIssueLinkClick, issueReferenceTitles, searchQuery, components]);
 
   const body = (
     <ReactMarkdown
       remarkPlugins={[remarkGfm, remarkEmDashTableDelimiters, remarkBreaks, remarkFlattenListParagraphs]}
-      rehypePlugins={[rehypeRaw, rehypeSanitize]}
+      rehypePlugins={searchQuery
+        ? [rehypeRaw, rehypeSanitize, [rehypeSearchHighlight, searchQuery]]
+        : [rehypeRaw, rehypeSanitize]}
       components={mergedComponents}
     >
       {content}
@@ -650,6 +658,20 @@ export function extractPreview(markdown: string, maxLength: number): string {
   return trimmed.slice(0, maxLength).trimEnd() + '...';
 }
 
+// 切り詰め位置にかかる参照は、URL の終端まで残してから Markdown を描画する。
+export function extractMemoPreview(markdown: string, maxLength: number): string {
+  const content = markdown.trim();
+  if (content.length <= maxLength) return content;
+
+  const references = content.matchAll(new RegExp(NUMERIC_ISSUE_REFERENCE, 'g'));
+  for (const reference of references) {
+    if (reference.index >= maxLength) break;
+    const end = reference.index + reference[0].length;
+    if (end > maxLength) return content.slice(0, end) + '...';
+  }
+  return extractPreview(content, maxLength);
+}
+
 /**
  * Inline markdown renderer for list/card previews
  * Renders markdown inline without block-level margins
@@ -659,11 +681,17 @@ export function extractPreview(markdown: string, maxLength: number): string {
 export function InlineMarkdownRenderer({
   content,
   onIssueLinkClick,
+  issueReferenceTitles,
+  searchQuery,
 }: {
   content: string;
   onIssueLinkClick?: (id: number, type: IssueType) => void;
+  issueReferenceTitles?: IssueReferenceTitles;
+  searchQuery?: string;
 }) {
-  const issueAnchor = onIssueLinkClick ? makeIssueAwareAnchor(onIssueLinkClick) : undefined;
+  const issueAnchor = onIssueLinkClick || issueReferenceTitles || searchQuery
+    ? makeIssueAwareAnchor(onIssueLinkClick, issueReferenceTitles, searchQuery)
+    : undefined;
   const inlineComponents: Components = {
     // Images with attachment path transformation
     img: ({ src, alt, ...props }) => {
@@ -739,6 +767,7 @@ export function InlineMarkdownRenderer({
   return (
     <ReactMarkdown
       remarkPlugins={[remarkGfm]}
+      rehypePlugins={searchQuery ? [[rehypeSearchHighlight, searchQuery]] : []}
       components={inlineComponents}
     >
       {content}
