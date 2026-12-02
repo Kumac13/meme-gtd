@@ -490,7 +490,8 @@ describe('Detail issue reference titles', () => {
     });
 
     expect(screen.getAllByRole('link', { name: '#12: Task title' })).toHaveLength(2);
-    expect(screen.getAllByText('Memo B body', { exact: false })).toHaveLength(2);
+    expect(screen.getAllByText('Memo B body', { exact: false, selector: 'p' })).toHaveLength(2);
+    expect(screen.getAllByRole('heading', { name: /^Memo B body.*#2$/ })).toHaveLength(2);
     expect(screen.queryByText('Loading memo...')).toBeNull();
     expect(screen.queryByText('Updated Memo A')).toBeNull();
   });

@@ -84,7 +84,10 @@ struct MemoListView: View {
 
                         let openMemo = {
                             HapticManager.selection()
-                            navigationPath.append(MemoRoute(memoId: memo.id, initialBody: memo.bodyMd))
+                            navigationPath.append(MemoRoute(
+                                memoId: memo.id,
+                                initialTitle: Memo.detailTitle(from: memo.bodyMd)
+                            ))
                         }
                         MemoTimelineItem(
                             memo: memo,

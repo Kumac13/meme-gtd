@@ -8,7 +8,8 @@ import ItemDetail, { type Item, type Comment } from './ItemDetail';
 import LoadingState from './LoadingState';
 import ErrorState from './ErrorState';
 import SidePanel from './SidePanel';
-import { memoPreviewTitle, type IssueType } from 'meme-gtd-shared';
+import type { IssueType } from 'meme-gtd-shared';
+import { memoDetailTitle } from '../utils/memoDetailTitle';
 import { useCopyItemContent } from '../hooks/useCopyItemContent';
 
 interface BaseItem {
@@ -165,8 +166,9 @@ function SelectedItemDetailPanel({ itemId, itemType, onClose, onItemUpdated }: I
   };
 
   const basePath = itemType === 'task' ? '/tasks' : itemType === 'article' ? '/articles' : '/memos';
-  const displayTitle = item?.title || (itemType === 'memo' && memoPreviewTitle(item?.bodyMd ?? ''))
-    || (itemType === 'task' ? 'Task' : itemType === 'article' ? 'Article' : 'Memo');
+  const displayTitle = itemType === 'memo' ? memoDetailTitle(item?.bodyMd ?? '')
+    : item?.title || (itemType === 'task' ? 'Task' : 'Article');
+  const titleLayout = itemType === 'memo' ? 'truncate' : 'min-w-0 max-h-[25dvh] overflow-y-auto [overflow-wrap:anywhere]';
 
   // Generate sidebarActions based on itemType
   const sidebarActions = itemType === 'task' ? (
@@ -250,7 +252,7 @@ function SelectedItemDetailPanel({ itemId, itemType, onClose, onItemUpdated }: I
       onClose={onClose}
       header={
         <div className="flex min-w-0 items-center gap-2">
-            <h2 className="min-w-0 max-h-[25dvh] overflow-y-auto text-lg font-semibold text-gray-900 [overflow-wrap:anywhere]">
+            <h2 className={`text-lg font-semibold text-gray-900 ${titleLayout}`} title={itemType === 'memo' && !loading ? displayTitle : undefined}>
               {loading ? 'Loading...' : displayTitle}
             </h2>
             <button

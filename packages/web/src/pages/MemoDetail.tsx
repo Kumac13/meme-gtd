@@ -13,7 +13,8 @@ import { useCopyItemContent } from '../hooks/useCopyItemContent';
 import { ItemDetailPanel } from '../components/ItemDetailPanel';
 import LoadingState from '../components/LoadingState';
 import ErrorState from '../components/ErrorState';
-import { useDocumentTitle, truncateForTitle } from '../hooks/useDocumentTitle';
+import { useDocumentTitle } from '../hooks/useDocumentTitle';
+import { memoDetailTitle } from '../utils/memoDetailTitle';
 import { MarkdownRenderer } from '../utils/markdown';
 import { LabelBadge } from '../components/LabelBadge';
 import MobileFloatingComposer from '../components/MobileFloatingComposer';
@@ -191,8 +192,7 @@ function MemoDetailPage({ id }: { id?: string }) {
   const [replyBody, setReplyBody] = useState('');
   const [replySubmitting, setReplySubmitting] = useState(false);
 
-  // Set document title based on memo body preview (memos don't have titles)
-  const titleText = memo?.bodyMd ? truncateForTitle(memo.bodyMd) : null;
+  const titleText = memo ? memoDetailTitle(memo.bodyMd) : null;
   useDocumentTitle(titleText);
 
   useEffect(() => {
@@ -351,13 +351,16 @@ function MemoDetailPage({ id }: { id?: string }) {
       <div className="sm:hidden mx-auto flex h-[calc(100dvh-4rem)] max-w-4xl flex-col overflow-hidden bg-white">
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain px-4 py-2">
           <div className="pb-1">
-            <div className="mb-1 flex items-center justify-between">
-              <div className="text-xs text-gray-500">#{memo.id}</div>
+            <div className="mb-1 flex items-center gap-2">
+              <h1 className="flex min-w-0 flex-1 items-baseline gap-2 text-sm font-semibold text-gray-900">
+                <span className="truncate" title={titleText ?? undefined}>{titleText}</span>
+                <span className="shrink-0 text-xs font-normal text-gray-500">#{memo.id}</span>
+              </h1>
               <button
                 type="button"
                 onClick={() => void handleBookmarkToggle()}
                 disabled={bookmarking}
-                className="inline-flex items-center rounded p-1 text-gray-500 hover:bg-gray-100 hover:text-gray-700 disabled:cursor-not-allowed disabled:opacity-50"
+                className="inline-flex shrink-0 items-center rounded p-1 text-gray-500 hover:bg-gray-100 hover:text-gray-700 disabled:cursor-not-allowed disabled:opacity-50"
                 title={memo.isBookmarked ? 'Unbookmark' : 'Bookmark'}
                 aria-label={memo.isBookmarked ? 'Unbookmark memo' : 'Bookmark memo'}
               >

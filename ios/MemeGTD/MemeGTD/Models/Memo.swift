@@ -10,6 +10,14 @@ struct Memo: Codable, Identifiable {
     let updatedAt: String
     let labels: [String]?
     let commentCount: Int?
+
+    static func detailTitle(from body: String) -> String {
+        // リンク・履歴の要約と同じ位置で切り、本文読込前後の表示をそろえる。
+        let preview = TargetIssue.memoPreview(body).replacingOccurrences(
+            of: #"^#{1,6} "#, with: "", options: .regularExpression
+        )
+        return preview.isEmpty ? "Memo" : preview
+    }
 }
 
 struct MemoListResponse: Codable {

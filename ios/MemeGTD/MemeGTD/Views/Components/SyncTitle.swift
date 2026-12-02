@@ -13,6 +13,7 @@ struct SyncTitle: View {
                 if connectivity.isOfflineReadOnly && connectivity.state != .checking {
                     Image(systemName: "wifi.slash")
                         .font(.caption.weight(.semibold))
+                        .fixedSize()
                         .foregroundStyle(Color.textSecondary)
                         .accessibilityLabel(Text(connectivity.statusText))
                 }
