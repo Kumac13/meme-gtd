@@ -68,6 +68,8 @@ describe('Task archive and transfer', () => {
     const response = await app.inject({ method: 'POST', url: `/api/tasks/${task.id}/transfer-to-memo` });
     assert.equal(response.statusCode, 200, response.body);
     assert.equal(response.json().memoId, task.id);
+    const oldTask = await app.inject({ method: 'GET', url: `/api/tasks/${task.id}` });
+    assert.equal(oldTask.statusCode, 404, oldTask.body);
     const memo = (await app.inject({ method: 'GET', url: `/api/memos/${task.id}` })).json();
     assert.equal(memo.bodyMd, 'Context\n\nTask body');
     assert.equal(memo.type, 'memo');

@@ -158,7 +158,7 @@ export async function getTaskHandler(
     const labels = taskService.listLabels(taskId);
     return reply.status(200).send({ ...task, labels });
   } catch (error) {
-    if (error instanceof Error && error.message.includes('not found')) {
+    if (error instanceof Error && (error.message.includes('not found') || error.message.includes('different type'))) {
       throw new NotFoundError('Task', taskId);
     }
     throw error;
