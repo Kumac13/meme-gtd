@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.70.0 - 2026-12-02
+
+### New Features
+
+- Web・iOS の Task・Memo・Article のコメントメニューから、コメントをもとに Task・Memo・Article を作成できる。作成後は詳細のリンクから元コメントへ移動できる。
+
 ## 0.69.2 - 2026-12-02
 
 ### Bug Fixes

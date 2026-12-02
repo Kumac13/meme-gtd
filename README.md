@@ -5,6 +5,7 @@ CLI（`mgtd`）・REST API・Web UI・Chrome拡張・iOSアプリからメモ / 
 iOSのServerモードでは、圏外でもメモの記入、メモ・Task・Articleへのコメント追加、白紙・取得済みTemplateからの手動Article作成ができる。アプリの実行中または次回起動時に自動同期する。
 iOS ではメモ一覧やメモ・タスク・コメントの詳細画面で本文を長押しして、選んだ範囲をコピーできる。
 Web・iOS では Task・Memo・Article のコメントメニューにある `Copy as quote` で、所属アイテムの番号付きの Markdown 引用をコピーできる。
+同じメニューからコメントをもとに Task・Memo・Article を作成し、作成した項目の詳細から元コメントを開ける。
 
 Taskの詳細画面（Web / iOS）では、コンテクストとして残す `Archive to Article` と、同じIssueをメモへ移す `Transfer to Memo` を選べる。コメントはどちらも本文と分けて保持する。
 

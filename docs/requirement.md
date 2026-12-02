@@ -175,6 +175,7 @@ stateDiagram-v2
 
 - コメントの追加・編集・削除。編集時は `comment_revisions` に差分を保存して履歴を追跡する。
 - Web・iOS の Task・Memo・Article 詳細では、コメントのメニューに `Copy as quote` を表示する。Markdown の各行の先頭に `> ` を付け、最終行の末尾に空白と所属アイテムの `#id` を追加してクリップボードへコピーする。iOS では所属アイテムの参照に使える正の ID がある場合に表示する。
+- Web・iOS の Task・Memo・Article のコメントメニューから、新規 Task・Memo・Article を作成できる。Task の初期本文は `from:` とコメントのコードブロック、Memo は Markdown 引用、Article はコメント本文とする。新規項目の派生リンクには由来元 Issue とコメントを保持し、リンクから元コメントを開ける。
 - 操作用の API／クライアントは共通スキーマを利用し、詳細仕様は各インターフェイスに委譲する。
 
 ### 4.7 コンテキスト（Context）
