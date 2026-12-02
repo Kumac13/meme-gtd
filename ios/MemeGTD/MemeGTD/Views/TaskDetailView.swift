@@ -1,12 +1,14 @@
 import SwiftUI
 
 struct TaskDetailView: View {
+    @State private var commentCreationDraft: CommentCreationDraft?
     @State private var delivery = ThreadDelivery()
     let taskId: Int
     let initialTitle: String?
+    let commentId: Int?
     let onMenuTap: () -> Void
     var onTransferredToMemo: ((Int) -> Void)?
-    var onNavigateToLinkedIssue: ((Int, String, String) -> Void)?
+    var onNavigateToLinkedIssue: ((Int, String, String, Int?) -> Void)?
 
     @EnvironmentObject var taskStore: TaskStore
     @EnvironmentObject var memoStore: MemoStore
@@ -17,7 +19,7 @@ struct TaskDetailView: View {
     @StateObject private var viewModel: TaskDetailViewModel
     @Environment(\.dismiss) private var dismiss
     @State private var showDeleteConfirm: Bool = false
-    @StateObject private var linkedIssueNavigation = DeferredSheetActionCoordinator<TargetIssue>()
+    @StateObject private var linkedIssueNavigation = DeferredSheetActionCoordinator<IssueLink>()
     @State private var showCopiedFeedback: Bool = false
     @State private var showStatusPicker: Bool = false
     @State private var editingMode: EditingMode = .none
@@ -38,9 +40,10 @@ struct TaskDetailView: View {
         case comment(Int)
     }
 
-    init(taskId: Int, initialTitle: String? = nil, onMenuTap: @escaping () -> Void, onNavigateToLinkedIssue: ((Int, String, String) -> Void)? = nil, onTransferredToMemo: ((Int) -> Void)? = nil) {
+    init(taskId: Int, initialTitle: String? = nil, commentId: Int? = nil, onMenuTap: @escaping () -> Void, onNavigateToLinkedIssue: ((Int, String, String, Int?) -> Void)? = nil, onTransferredToMemo: ((Int) -> Void)? = nil) {
         self.taskId = taskId
         self.initialTitle = initialTitle
+        self.commentId = commentId
         self.onMenuTap = onMenuTap
         self.onNavigateToLinkedIssue = onNavigateToLinkedIssue
         self.onTransferredToMemo = onTransferredToMemo
@@ -63,7 +66,9 @@ struct TaskDetailView: View {
     private func detail(topInset: CGFloat) -> some View {
         IssueDetailScrollShell(
             policy: IssueDetailScrollPolicy(initialPosition: .top),
-            isContentReady: viewModel.task != nil
+            isContentReady: viewModel.task != nil,
+            targetCommentId: commentId,
+            isTargetCommentReady: viewModel.comments.contains { $0.id == commentId }
         ) { scrollActions in
             ScrollView {
                 LazyVStack(spacing: 0) {
@@ -99,7 +104,7 @@ struct TaskDetailView: View {
                                 editingMode = .body
                             },
                             onIssueTap: { id, type in
-                                onNavigateToLinkedIssue?(id, type, "")
+                                onNavigateToLinkedIssue?(id, type, "", nil)
                             },
                             issueReferenceTitles: issueReferenceTitles,
                             onTodoToggle: { todoIndex, _ in
@@ -125,13 +130,22 @@ struct TaskDetailView: View {
                             onDeleteComment: { comment in
                                 Task { await viewModel.deleteComment(comment.id) }
                             },
+                            onCreateFromComment: { comment, kind in
+                                commentCreationDraft = CommentCreationDraft(
+                                    kind: kind,
+                                    origin: CommentOrigin(issueId: task.id, commentId: comment.id),
+                                    bodyMd: comment.bodyMd
+                                )
+                            },
                             onIssueTap: { id, type in
-                                onNavigateToLinkedIssue?(id, type, "")
+                                onNavigateToLinkedIssue?(id, type, "", nil)
                             },
                             issueReferenceTitles: issueReferenceTitles,
                             onTodoToggle: { comment, todoIndex, _ in
                                 Task { await viewModel.toggleCommentTodo(commentId: comment.id, todoIndex: todoIndex) }
-                            }
+                            },
+                            issueLinks: viewModel.issueLinks,
+                            onOriginCommentTap: scrollActions.scrollToComment
                         )
                     }
 
@@ -238,11 +252,16 @@ struct TaskDetailView: View {
             set: { if !$0 { viewModel.error = nil } }
         )) { Button("OK") { viewModel.error = nil } } message: { Text(viewModel.error ?? "") }
         .navigationBarTitleDisplayMode(.inline)
+        .commentCreationSheet(draft: $commentCreationDraft) {
+            Task { await viewModel.loadTask() }
+        }
         .sheet(
             isPresented: $linkedIssueNavigation.isPresented,
             onDismiss: {
-                linkedIssueNavigation.performPending { target in
-                    onNavigateToLinkedIssue?(target.id, target.type, target.title)
+                linkedIssueNavigation.performPending { link in
+                    let target = link.targetIssue
+                    let commentId = link.originIssueId == target.id ? link.originCommentId : nil
+                    onNavigateToLinkedIssue?(target.id, target.type, target.title, commentId)
                 }
                 if let target = pendingConversion {
                     pendingConversion = nil
@@ -369,6 +388,12 @@ struct TaskDetailView: View {
                 Task { await viewModel.loadTask() }
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: .syncEngineDidChangeData).receive(on: DispatchQueue.main)) { _ in
+            Task {
+                await viewModel.loadIssueLinks()
+                await viewModel.relationDidChange()
+            }
+        }
         .task {
             viewModel.taskStore = taskStore
             viewModel.dataSources = dataSources
@@ -381,7 +406,7 @@ struct TaskDetailView: View {
         Task {
             if target == "article", let id = await viewModel.archiveToArticle() {
                 articleStore.needsReload = true
-                onNavigateToLinkedIssue?(id, "article", viewModel.task?.title ?? "Article")
+                onNavigateToLinkedIssue?(id, "article", viewModel.task?.title ?? "Article", nil)
             } else if target == "memo", let id = await viewModel.transferToMemo() {
                 memoStore.needsReload = true
                 onTransferredToMemo?(id)

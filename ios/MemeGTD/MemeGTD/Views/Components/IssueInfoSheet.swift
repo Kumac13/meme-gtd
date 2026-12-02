@@ -18,7 +18,7 @@ struct IssueInfoSheet<VM: IssueMetadataProvider>: View {
     var onArchiveToArticle: (() -> Void)?
     var onTransferToMemo: (() -> Void)?
     var onPromoteToTask: (() -> Void)?
-    var onNavigateToIssue: ((TargetIssue) -> Void)?
+    var onNavigateToIssue: ((IssueLink) -> Void)?
     var labelCountKeyPath: KeyPath<IssueLabel, Int> = \.memoCount
     @ObservedObject private var connectivity = ConnectivityMonitor.shared
     @Environment(\.dismiss) private var dismiss
@@ -270,7 +270,7 @@ struct IssueInfoSheet<VM: IssueMetadataProvider>: View {
                                     HStack(spacing: 8) {
                                         Button(action: {
                                             if let onNavigateToIssue {
-                                                onNavigateToIssue(link.targetIssue)
+                                                onNavigateToIssue(link)
                                             } else {
                                                 dismiss()
                                             }
@@ -284,10 +284,18 @@ struct IssueInfoSheet<VM: IssueMetadataProvider>: View {
 
                                                 IssueTypeBadge(type: link.targetIssue.type)
 
-                                                Text(link.targetIssue.displayTitle)
-                                                    .font(.system(size: 13))
-                                                    .foregroundColor(.textPrimary)
-                                                    .lineLimit(1)
+                                                VStack(alignment: .leading, spacing: 2) {
+                                                    Text(link.targetIssue.displayTitle)
+                                                        .font(.system(size: 13))
+                                                        .foregroundColor(.textPrimary)
+                                                        .lineLimit(1)
+                                                    if let commentId = link.originCommentId {
+                                                        Text(commentId > 0
+                                                             ? "From comment #\(commentId)" : "From comment")
+                                                            .font(.caption)
+                                                            .foregroundStyle(Color.textSecondary)
+                                                    }
+                                                }
                                             }
                                         }
                                         .accessibilityValue(link.displayLabel)

@@ -26,6 +26,7 @@ struct IssueDetailScrollPolicy: Equatable {
 
 struct IssueDetailScrollActions {
     fileprivate let request: (IssueDetailScrollTrigger) -> Void
+    let scrollToComment: (Int) -> Void
 
     func composerDidExpand() {
         request(.composerExpanded)
@@ -43,23 +44,38 @@ struct IssueDetailScrollShell<Content: View>: View {
 
     let policy: IssueDetailScrollPolicy
     let isContentReady: Bool
+    var targetCommentId: Int? = nil
+    var isTargetCommentReady = false
     @ViewBuilder let content: (IssueDetailScrollActions) -> Content
 
     @State private var didHandleInitialContent = false
+    @State private var didScrollToComment = false
 
     var body: some View {
         ScrollViewReader { proxy in
             content(
-                IssueDetailScrollActions { trigger in
-                    requestScroll(for: trigger, proxy: proxy)
-                }
+                IssueDetailScrollActions(
+                    request: { requestScroll(for: $0, proxy: proxy) },
+                    scrollToComment: { scrollToComment($0, proxy: proxy) }
+                )
             )
             .onChange(of: isContentReady, initial: true) { _, isReady in
-                guard isReady, !didHandleInitialContent else { return }
+                guard isReady, !didHandleInitialContent, !isTargetCommentReady else { return }
                 didHandleInitialContent = true
                 requestScroll(for: .initialContent, proxy: proxy)
             }
+            .onChange(of: isTargetCommentReady, initial: true) { _, isReady in
+                guard isReady, let targetCommentId, !didScrollToComment else { return }
+                didScrollToComment = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                    scrollToComment(targetCommentId, proxy: proxy)
+                }
+            }
         }
+    }
+
+    private func scrollToComment(_ id: Int, proxy: ScrollViewProxy) {
+        withAnimation { proxy.scrollTo("comment-\(id)", anchor: .center) }
     }
 
     private func requestScroll(for trigger: IssueDetailScrollTrigger, proxy: ScrollViewProxy) {

@@ -361,7 +361,7 @@ final class MigrationServiceTests: XCTestCase {
         XCTAssertNotNil(row.linkServerId)
 
         let cursor = try database.syncMetaValue(for: SyncEngine.lastServerSeqKey)
-        XCTAssertEqual(cursor, "42")
+        XCTAssertEqual(cursor, "0")
         XCTAssertEqual(settingsStore.commitCount, 1)
     }
 
@@ -414,7 +414,7 @@ final class MigrationServiceTests: XCTestCase {
         )
         XCTAssertEqual(summary.appliedCount, 3)
         XCTAssertEqual(settingsStore.commitCount, 1)
-        XCTAssertEqual(try database.syncMetaValue(for: SyncEngine.lastServerSeqKey), "20")
+        XCTAssertEqual(try database.syncMetaValue(for: SyncEngine.lastServerSeqKey), "0")
 
         XCTAssertEqual(progressCollector.all, [
             MigrationProgress(processed: 0, total: 3),

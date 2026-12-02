@@ -294,6 +294,14 @@ nonisolated final class AppDatabase {
             try db.execute(sql: "ALTER TABLE comments ADD COLUMN created_by TEXT NOT NULL DEFAULT 'human'")
             try db.execute(sql: "ALTER TABLE comments ADD COLUMN last_edited_by TEXT")
         }
+        migrator.registerMigration("007_comment_origin") { db in
+            try db.execute(sql: "ALTER TABLE links ADD COLUMN origin_issue_uuid TEXT")
+            try db.execute(sql: "ALTER TABLE links ADD COLUMN origin_comment_uuid TEXT")
+            try db.execute(sql: "ALTER TABLE links ADD COLUMN origin_comment_id INTEGER")
+            // Clients predating link sync may have advanced past provenance events.
+            try db.execute(sql: "DELETE FROM sync_meta WHERE key = 'last_server_seq'")
+        }
+
         return migrator
     }
 

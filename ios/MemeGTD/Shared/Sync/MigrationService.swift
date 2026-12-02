@@ -38,9 +38,12 @@ nonisolated struct MigrationSummary: Equatable, Sendable {
 nonisolated enum MigrationError: Error, LocalizedError {
     /// The server returned no verdict for an operation we sent (unexpected).
     case missingResult(opId: String)
+    case unavailableCommentOrigins
 
     var errorDescription: String? {
         switch self {
+        case .unavailableCommentOrigins:
+            return "This server does not support comment origins yet."
         case .missingResult(let opId):
             return "The server did not return a result for operation \(opId)."
         }
@@ -113,6 +116,10 @@ actor MigrationService {
         onProgress: (@Sendable (MigrationProgress) -> Void)? = nil
     ) async throws -> MigrationSummary {
         let plan = try await buildPlan()
+        if plan.operations.contains(where: { $0.operation.payload?.originIssueUuid != nil || $0.operation.payload?.commentOrigin != nil }),
+           try await !transport.supportsCommentOriginSyncWrites() {
+            throw MigrationError.unavailableCommentOrigins
+        }
         var summary = MigrationSummary(totalOperations: plan.operations.count, skips: plan.skips)
 
         let total = plan.operations.count
@@ -121,24 +128,18 @@ actor MigrationService {
         if total > 0 {
             let deviceId = try DeviceID.identifier(in: database)
             var processed = 0
-            var latestSeq: Int?
             for page in Self.pages(of: plan.operations, size: pageSize) {
                 let request = SyncPushRequest(
                     deviceId: deviceId,
                     operations: page.map(\.operation)
                 )
                 let response = try await transport.push(request)
-                latestSeq = response.latestSeq
                 try await record(results: response.results, for: page, into: &summary)
                 processed += page.count
                 onProgress?(MigrationProgress(processed: processed, total: total))
             }
-            // Our own push produced these change-feed entries; starting the
-            // pull cursor after them keeps the initial Server-mode sync from
-            // re-downloading what we just uploaded.
-            if let latestSeq {
-                try database.setSyncMetaValue(String(latestSeq), for: SyncEngine.lastServerSeqKey)
-            }
+            // The first Server-mode pull also needs links from pre-existing server data.
+            try database.setSyncMetaValue("0", for: SyncEngine.lastServerSeqKey)
         }
 
         // Every page succeeded (or there was nothing to push): the migration
@@ -233,7 +234,8 @@ actor MigrationService {
                             payload: SyncPushPayload(
                                 bodyMd: issue.bodyMd,
                                 isBookmarked: issue.isBookmarked,
-                                createdAt: issue.createdAt
+                                createdAt: issue.createdAt,
+                                restoreLinksSeparately: true
                             )
                         ),
                         target: .issue(uuid: issue.uuid)
@@ -261,6 +263,7 @@ actor MigrationService {
                                 createdAt: issue.createdAt,
                                 updatedAt: issue.updatedAt,
                                 title: title,
+                                restoreLinksSeparately: true,
                                 status: issue.status,
                                 taskKind: issue.taskKind,
                                 scheduledStart: issue.scheduledStart,
@@ -297,6 +300,7 @@ actor MigrationService {
                                 bodyMd: issue.bodyMd,
                                 createdAt: issue.createdAt,
                                 title: title,
+                                restoreLinksSeparately: true,
                                 origin: meta.originalUrl == nil ? "manual" : "web",
                                 meta: SyncPushArticleMeta(
                                     originalUrl: meta.originalUrl,
@@ -368,6 +372,7 @@ actor MigrationService {
                 db,
                 sql: "SELECT * FROM comments WHERE is_deleted = 0 ORDER BY created_at, uuid"
             )
+            var migratedCommentUuids = Set<String>()
             for comment in comments {
                 guard migratedIssueUuids.contains(comment.issueUuid) else {
                     plan.skips.append(MigrationSkip(
@@ -385,6 +390,7 @@ actor MigrationService {
                     ))
                     continue
                 }
+                migratedCommentUuids.insert(comment.uuid)
                 plan.operations.append(PlannedOperation(
                     operation: SyncPushOperation(
                         opId: Self.opId(entity: "comment", key: comment.uuid),
@@ -407,7 +413,7 @@ actor MigrationService {
             let links = try Row.fetchAll(
                 db,
                 sql: """
-                    SELECT uuid, source_issue_uuid, target_issue_uuid, link_type
+                    SELECT uuid, source_issue_uuid, target_issue_uuid, link_type, origin_issue_uuid, origin_comment_uuid
                     FROM links ORDER BY created_at, uuid
                     """
             )
@@ -416,6 +422,14 @@ actor MigrationService {
                 let sourceUuid: String = link["source_issue_uuid"]
                 let targetUuid: String = link["target_issue_uuid"]
                 let linkType: String = link["link_type"]
+                let originIssueUuid: String? = link["origin_issue_uuid"]
+                let originCommentUuid: String? = link["origin_comment_uuid"]
+                let commentOrigin = originIssueUuid.flatMap { issueUuid in
+                    originCommentUuid.flatMap { commentUuid in
+                        migratedCommentUuids.contains(commentUuid)
+                            ? SyncCommentOrigin(issueUuid: issueUuid, commentUuid: commentUuid) : nil
+                    }
+                }
                 guard migratedIssueUuids.contains(sourceUuid),
                       migratedIssueUuids.contains(targetUuid) else {
                     plan.skips.append(MigrationSkip(
@@ -434,6 +448,8 @@ actor MigrationService {
                         issueUuid: nil,
                         baseUpdatedAt: nil,
                         payload: SyncPushPayload(
+                            commentOrigin: commentOrigin,
+                            originIssueUuid: commentOrigin == nil ? originIssueUuid : nil,
                             sourceIssueUuid: sourceUuid,
                             targetIssueUuid: targetUuid,
                             linkType: linkType

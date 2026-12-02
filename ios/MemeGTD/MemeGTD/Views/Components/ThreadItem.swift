@@ -11,6 +11,7 @@ struct ThreadItem: View {
     var onDelete: (() -> Void)?
     var onCopy: (() -> Void)?
     var commentQuote: CommentQuote?
+    var onCreateFromComment: ((CommentCreationKind) -> Void)?
     var onIssueTap: ((Int, String) -> Void)?
     var issueReferenceTitles = IssueReferenceTitles()
     var onTodoToggle: ((Int, Bool) -> Void)?
@@ -22,7 +23,7 @@ struct ThreadItem: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
 
             if showMenu {
-                IssueItemMenu(onCopy: onCopy, commentQuote: commentQuote, onEdit: onEdit, onDelete: onDelete)
+                IssueItemMenu(onCopy: onCopy, commentQuote: commentQuote, onCreateFromComment: onCreateFromComment, onEdit: onEdit, onDelete: onDelete)
             }
         }
         .padding(.vertical, 10)

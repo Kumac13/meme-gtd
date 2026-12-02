@@ -12,6 +12,8 @@ nonisolated protocol SyncTransport: Sendable {
     /// Whether this server accepts the additional Task write payloads.
     func supportsTaskSyncWrites() async throws -> Bool
 
+    func supportsCommentOriginSyncWrites() async throws -> Bool
+
     /// POST /api/sync/push — applies the client's pending operations (FIFO,
     /// idempotent per opId).
     func push(_ request: SyncPushRequest) async throws -> SyncPushResponse
@@ -20,6 +22,7 @@ nonisolated protocol SyncTransport: Sendable {
 extension SyncTransport {
     // Test transports that exercise the current contract support Task writes.
     func supportsTaskSyncWrites() async throws -> Bool { true }
+    func supportsCommentOriginSyncWrites() async throws -> Bool { true }
 }
 
 /// Production transport: a thin wrapper around the shared APIClient.
@@ -32,19 +35,29 @@ nonisolated struct APISyncTransport: SyncTransport {
             queryItems: [
                 URLQueryItem(name: "since", value: String(since)),
                 URLQueryItem(name: "limit", value: String(limit)),
+                URLQueryItem(name: "includeLinks", value: "true"),
             ]
         )
     }
 
+    private struct HealthCapabilities: Decodable {
+        let supportsTaskSyncWrites: Bool?
+        let supportsCommentOriginSyncWrites: Bool?
+    }
+
     func supportsTaskSyncWrites() async throws -> Bool {
-        struct HealthCapabilities: Decodable {
-            let supportsTaskSyncWrites: Bool?
-        }
+        try await healthCapabilities()?.supportsTaskSyncWrites == true
+    }
+
+    func supportsCommentOriginSyncWrites() async throws -> Bool {
+        try await healthCapabilities()?.supportsCommentOriginSyncWrites == true
+    }
+
+    private func healthCapabilities() async throws -> HealthCapabilities? {
         do {
-            let health: HealthCapabilities = try await client.get(path: "/api/health")
-            return health.supportsTaskSyncWrites == true
+            return try await client.get(path: "/api/health")
         } catch APIError.serverError(404, _) {
-            return false
+            return nil
         }
     }
 

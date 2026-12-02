@@ -3,6 +3,7 @@ import SwiftUI
 struct IssueItemMenu: View {
     var onCopy: (() -> Void)?
     var commentQuote: CommentQuote?
+    var onCreateFromComment: ((CommentCreationKind) -> Void)?
     var onEdit: (() -> Void)?
     var onDelete: (() -> Void)?
     var mutationsDisabled = false
@@ -21,6 +22,13 @@ struct IssueItemMenu: View {
                     HapticManager.notification(.success)
                 } label: {
                     Label("Copy as quote", systemImage: "quote.bubble")
+                }
+            }
+            if let onCreateFromComment {
+                ForEach(CommentCreationKind.allCases, id: \.self) { kind in
+                    Button { onCreateFromComment(kind) } label: {
+                        Label(kind.menuTitle, systemImage: kind.icon)
+                    }
                 }
             }
             if let onEdit {
@@ -68,6 +76,7 @@ struct IssueContentCard: View {
     var authorship: ContentAuthorship?
     var copyText: String? = nil
     var commentQuote: CommentQuote?
+    var onCreateFromComment: ((CommentCreationKind) -> Void)?
     var mutationsDisabled = false
     var deletionDisabled = false
     var onEdit: (() -> Void)?
@@ -88,6 +97,7 @@ struct IssueContentCard: View {
                             HapticManager.notification(.success)
                         },
                         commentQuote: commentQuote,
+                        onCreateFromComment: onCreateFromComment,
                         onEdit: onEdit,
                         onDelete: onDelete,
                         mutationsDisabled: mutationsDisabled,
@@ -130,9 +140,12 @@ struct IssueTimeline: View {
     var deletionDisabled = false
     let onEditComment: (Comment) -> Void
     let onDeleteComment: (Comment) -> Void
+    var onCreateFromComment: ((Comment, CommentCreationKind) -> Void)?
     var onIssueTap: ((Int, String) -> Void)?
     var issueReferenceTitles = IssueReferenceTitles()
     var onTodoToggle: ((Comment, Int, Bool) -> Void)?
+    var issueLinks: [IssueLink] = []
+    var onOriginCommentTap: ((Int) -> Void)?
 
     var body: some View {
         ForEach(entries) { entry in
@@ -150,6 +163,9 @@ struct IssueTimeline: View {
                         createdBy: comment.createdBy, lastEditedBy: comment.lastEditedBy, isComment: true
                     ),
                     commentQuote: CommentQuote(bodyMd: comment.bodyMd, issueId: issueId),
+                    onCreateFromComment: onCreateFromComment.map { create in
+                        { kind in create(comment, kind) }
+                    },
                     deletionDisabled: deletionDisabled,
                     onEdit: { onEditComment(comment) },
                     onDelete: { onDeleteComment(comment) },
@@ -159,8 +175,12 @@ struct IssueTimeline: View {
                         { index, checked in toggle(comment, index, checked) }
                     }
                 )
+                .id(entry.id)
             case .activity(let activity):
-                ActivityItemView(activity: activity, issueId: issueId, isLast: entry.id == entries.last?.id)
+                ActivityItemView(
+                    activity: activity, issueId: issueId, isLast: entry.id == entries.last?.id,
+                    issueLinks: issueLinks, onOriginCommentTap: onOriginCommentTap
+                )
             }
         }
     }

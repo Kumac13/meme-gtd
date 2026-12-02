@@ -68,8 +68,11 @@ nonisolated final class OfflineFirstArticleDataSource: ArticleDataSource {
             let now = ISO8601Millis.now()
             try LocalArticleStore.insertArticle(db, uuid: uuid, title: request.title, bodyMd: request.bodyMd,
                                                originalUrl: nil, siteName: nil, now: now)
+            let commentOrigin = try LocalCommentOrigin.insert(
+                db, origin: request.commentOrigin, issueUuid: uuid, now: now, cacheEndpoint: self.threads.endpoint
+            )
             try OfflineThreadStore.enqueue(db, entity: .article, uuid: uuid,
-                payload: SyncPushPayload(bodyMd: request.bodyMd, createdAt: now, title: request.title, origin: "manual"), now: now)
+                payload: SyncPushPayload(bodyMd: request.bodyMd, createdAt: now, title: request.title, commentOrigin: commentOrigin, origin: "manual"), now: now)
             for label in Set(request.labels ?? []).sorted() {
                 try db.execute(sql: "INSERT OR IGNORE INTO issue_labels(issue_uuid, label_name) VALUES (?, ?)", arguments: [uuid, label])
                 try OfflineThreadStore.enqueue(db, entity: .issueLabel, uuid: UUIDv7.generate(),

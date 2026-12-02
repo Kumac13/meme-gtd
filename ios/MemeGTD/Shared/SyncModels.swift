@@ -9,6 +9,7 @@ nonisolated enum SyncEntity: String, Codable {
     case comment
     case label
     case issueLabel = "issue_label"
+    case link
 }
 
 nonisolated enum SyncChangeOp: String, Codable {
@@ -121,6 +122,11 @@ nonisolated struct SyncPushTaskURL: Codable {
     let title: String?
 }
 
+nonisolated struct SyncCommentOrigin: Codable {
+    let issueUuid: String
+    let commentUuid: String
+}
+
 /// Union of the per-entity payload shapes; which fields apply depends on
 /// the operation's entity (see syncSchemas.ts for the required sets).
 nonisolated struct SyncPushPayload: Codable {
@@ -131,6 +137,8 @@ nonisolated struct SyncPushPayload: Codable {
     var updatedAt: String?
     // task / article
     var title: String?
+    var commentOrigin: SyncCommentOrigin?
+    var restoreLinksSeparately: Bool?
     // task (raw values match backend TaskStatus / TaskKind strings)
     var status: String?
     var taskKind: String?
@@ -154,6 +162,7 @@ nonisolated struct SyncPushPayload: Codable {
     var issueUuid: String?
     var labelName: String?
     // link (linkType raw values: parent / child / relates / derived_from)
+    var originIssueUuid: String?
     var sourceIssueUuid: String?
     var targetIssueUuid: String?
     var linkType: String?

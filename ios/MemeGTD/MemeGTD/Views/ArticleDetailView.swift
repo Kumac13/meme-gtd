@@ -1,11 +1,13 @@
 import SwiftUI
 
 struct ArticleDetailView: View {
+    @State private var commentCreationDraft: CommentCreationDraft?
     @State private var delivery = ThreadDelivery()
     let articleId: Int
     let initialTitle: String?
+    let commentId: Int?
     let onMenuTap: () -> Void
-    var onNavigateToLinkedIssue: ((Int, String, String) -> Void)?
+    var onNavigateToLinkedIssue: ((Int, String, String, Int?) -> Void)?
 
     @EnvironmentObject var articleStore: ArticleStore
     @EnvironmentObject var dataSources: DataSourceProvider
@@ -13,7 +15,7 @@ struct ArticleDetailView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
     @State private var showDeleteConfirm: Bool = false
-    @StateObject private var linkedIssueNavigation = DeferredSheetActionCoordinator<TargetIssue>()
+    @StateObject private var linkedIssueNavigation = DeferredSheetActionCoordinator<IssueLink>()
     @State private var showCopiedFeedback: Bool = false
     @StateObject private var imageAttachment = ImageAttachmentCoordinator()
     @ObservedObject private var connectivity = ConnectivityMonitor.shared
@@ -25,9 +27,10 @@ struct ArticleDetailView: View {
         connectivity.isOfflineReadOnly || (Settings.shared.appMode == .server && delivery.serverID == nil)
     }
 
-    init(articleId: Int, initialTitle: String? = nil, onMenuTap: @escaping () -> Void, onNavigateToLinkedIssue: ((Int, String, String) -> Void)? = nil) {
+    init(articleId: Int, initialTitle: String? = nil, commentId: Int? = nil, onMenuTap: @escaping () -> Void, onNavigateToLinkedIssue: ((Int, String, String, Int?) -> Void)? = nil) {
         self.articleId = articleId
         self.initialTitle = initialTitle
+        self.commentId = commentId
         self.onMenuTap = onMenuTap
         self.onNavigateToLinkedIssue = onNavigateToLinkedIssue
         self._viewModel = StateObject(wrappedValue: ArticleDetailViewModel(articleId: articleId))
@@ -49,7 +52,9 @@ struct ArticleDetailView: View {
     private func detail(topInset: CGFloat) -> some View {
         IssueDetailScrollShell(
             policy: IssueDetailScrollPolicy(initialPosition: .top),
-            isContentReady: viewModel.article != nil
+            isContentReady: viewModel.article != nil,
+            targetCommentId: commentId,
+            isTargetCommentReady: viewModel.comments.contains { $0.id == commentId }
         ) { scrollActions in
             ScrollView {
                 LazyVStack(spacing: 0) {
@@ -131,7 +136,7 @@ struct ArticleDetailView: View {
                                 viewModel.editingMode = .body
                             } : nil,
                             onIssueTap: { id, type in
-                                onNavigateToLinkedIssue?(id, type, "")
+                                onNavigateToLinkedIssue?(id, type, "", nil)
                             },
                             issueReferenceTitles: issueReferenceTitles
                         )
@@ -153,10 +158,19 @@ struct ArticleDetailView: View {
                             onDeleteComment: { comment in
                                 Task { await viewModel.deleteComment(comment.id) }
                             },
-                            onIssueTap: { id, type in
-                                onNavigateToLinkedIssue?(id, type, "")
+                            onCreateFromComment: { comment, kind in
+                                commentCreationDraft = CommentCreationDraft(
+                                    kind: kind,
+                                    origin: CommentOrigin(issueId: article.id, commentId: comment.id),
+                                    bodyMd: comment.bodyMd
+                                )
                             },
-                            issueReferenceTitles: issueReferenceTitles
+                            onIssueTap: { id, type in
+                                onNavigateToLinkedIssue?(id, type, "", nil)
+                            },
+                            issueReferenceTitles: issueReferenceTitles,
+                            issueLinks: viewModel.issueLinks,
+                            onOriginCommentTap: scrollActions.scrollToComment
                         )
                     }
 
@@ -247,11 +261,16 @@ struct ArticleDetailView: View {
             set: { if !$0 { viewModel.error = nil } }
         )) { Button("OK") { viewModel.error = nil } } message: { Text(viewModel.error ?? "") }
         .navigationBarTitleDisplayMode(.inline)
+        .commentCreationSheet(draft: $commentCreationDraft) {
+            Task { await viewModel.loadArticle() }
+        }
         .sheet(
             isPresented: $linkedIssueNavigation.isPresented,
             onDismiss: {
-                linkedIssueNavigation.performPending { target in
-                    onNavigateToLinkedIssue?(target.id, target.type, target.title)
+                linkedIssueNavigation.performPending { link in
+                    let target = link.targetIssue
+                    let commentId = link.originIssueId == target.id ? link.originCommentId : nil
+                    onNavigateToLinkedIssue?(target.id, target.type, target.title, commentId)
                 }
             }
         ) {
@@ -298,6 +317,12 @@ struct ArticleDetailView: View {
             viewModel.comments = snapshot.comments
             Task {
                 await viewModel.refreshIssueLinksAfterCommentDelivery(from: previousDelivery, to: snapshot)
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .syncEngineDidChangeData).receive(on: DispatchQueue.main)) { _ in
+            Task {
+                await viewModel.loadIssueLinks()
+                await viewModel.relationDidChange()
             }
         }
         .task {

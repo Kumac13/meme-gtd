@@ -111,6 +111,7 @@ struct CreateTaskRequest: Codable {
     let scheduledStart: String?
     let scheduledEnd: String?
     let isAllDay: Bool?
+    var commentOrigin: CommentOrigin? = nil
 }
 
 enum TaskStatus: String, CaseIterable {

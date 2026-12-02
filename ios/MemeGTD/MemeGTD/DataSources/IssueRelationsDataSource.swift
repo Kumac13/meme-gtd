@@ -26,13 +26,23 @@ struct RemoteIssueRelationsDataSource: IssueRelationsDataSource {
     // MARK: - Issue links
 
     func listLinks(issueId: Int) async throws -> [IssueLink] {
-        if let localPendingTasks {
-            let relations = try await localPendingTasks.pendingTaskRelations(id: issueId)
-            if let links = relations.links { return links }
-            guard let id = relations.serverID else { return [] }
-            return try await client.get(path: "/api/issues/\(id)/links")
+        guard let localPendingTasks else {
+            return try await client.get(path: "/api/issues/\(issueId)/links")
         }
-        return try await client.get(path: "/api/issues/\(issueId)/links")
+
+        let relations = try await localPendingTasks.pendingTaskRelations(id: issueId)
+        let local = try await localPendingTasks.listLinks(issueId: issueId)
+        guard let id = relations.serverID else {
+            let counterpartIDs = Set(local.filter { $0.direction == .outgoing }.map(\.targetIssueId))
+            return local + (relations.links ?? []).filter { !counterpartIDs.contains($0.targetIssueId) }
+        }
+        do {
+            let remote: [IssueLink] = try await client.get(path: "/api/issues/\(id)/links")
+            let remoteCounterparts = Set(remote.map { $0.targetIssue.id })
+            return remote + local.filter { $0.id < 0 && !remoteCounterparts.contains($0.targetIssue.id) }
+        } catch where OfflineFirstSupport.isNetworkError(error) {
+            return local
+        }
     }
 
     func createLink(_ request: CreateLinkRequest) async throws -> CreateLinkResponse {
@@ -70,9 +80,26 @@ struct RemoteIssueRelationsDataSource: IssueRelationsDataSource {
     // MARK: - Activity log
 
     func listActivityLog(issueId: Int) async throws -> [ActivityLogEntry] {
-        try await client.get(
-            path: "/api/activity-log/issues/\(issueId)",
-            queryItems: [URLQueryItem(name: "order", value: "asc")]
-        )
+        let relations = try await localPendingTasks?.pendingTaskRelations(id: issueId)
+        let resolvedID = relations?.serverID ?? issueId
+        let local = try await localPendingTasks?.listActivityLog(issueId: resolvedID) ?? []
+        guard resolvedID > 0 else { return local }
+
+        do {
+            let remote: [ActivityLogEntry] = try await client.get(
+                path: "/api/activity-log/issues/\(resolvedID)",
+                queryItems: [URLQueryItem(name: "order", value: "asc")]
+            )
+            let counterpartIDs = Set(remote.filter { $0.eventType == "link.created" }.map {
+                $0.payload[$0.payload["source_issue_id"]?.intValue == resolvedID
+                    ? "target_issue_id" : "source_issue_id"]?.intValue
+            })
+            return remote + local.filter {
+                !counterpartIDs.contains($0.payload[$0.payload["source_issue_id"]?.intValue == resolvedID
+                    ? "target_issue_id" : "source_issue_id"]?.intValue)
+            }
+        } catch where OfflineFirstSupport.isNetworkError(error) {
+            return local
+        }
     }
 }

@@ -60,6 +60,7 @@ nonisolated final class LocalMemoDataSource: MemoDataSource {
 
         return try await database.dbWriter.write { db in
             try LocalMemoStore.insertMemo(db, uuid: uuid, bodyMd: request.bodyMd, now: now)
+            _ = try LocalCommentOrigin.insert(db, origin: request.commentOrigin, issueUuid: uuid, now: now)
             guard let row = try LocalMemoStore.fetchMemoRow(db, uuid: uuid) else {
                 throw LocalMemoError.memoNotFound
             }

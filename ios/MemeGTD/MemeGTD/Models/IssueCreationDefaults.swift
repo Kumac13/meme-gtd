@@ -18,13 +18,15 @@ struct IssueCreationDefaults: Equatable {
     let bodyMd: String
     let labelNames: [String]
     let projectIds: [Int]
+    let commentOrigin: CommentOrigin?
 
     static let blank = IssueCreationDefaults(bodyMd: "", labelNames: [], projectIds: [])
 
-    init(bodyMd: String, labelNames: [String], projectIds: [Int]) {
+    init(bodyMd: String, labelNames: [String], projectIds: [Int], commentOrigin: CommentOrigin? = nil) {
         self.bodyMd = bodyMd
         self.labelNames = labelNames
         self.projectIds = projectIds
+        self.commentOrigin = commentOrigin
     }
 
     init(template: Template) {

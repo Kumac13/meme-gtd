@@ -53,13 +53,16 @@ nonisolated final class OfflineFirstMemoDataSource: MemoDataSource {
 
         let memo: Memo = try await database.dbWriter.write { db in
             try LocalMemoStore.insertMemo(db, uuid: uuid, bodyMd: request.bodyMd, now: now)
+            let commentOrigin = try LocalCommentOrigin.insert(
+                db, origin: request.commentOrigin, issueUuid: uuid, now: now, cacheEndpoint: self.threads.endpoint
+            )
 
             try OfflineThreadStore.saveProjects(db, ids: request.projectIds ?? [], uuid: uuid)
             try Self.enqueue(
                 db,
                 opType: "create",
                 targetUuid: uuid,
-                payload: SyncPushPayload(bodyMd: request.bodyMd, createdAt: now),
+                payload: SyncPushPayload(bodyMd: request.bodyMd, createdAt: now, commentOrigin: commentOrigin),
                 baseUpdatedAt: nil,
                 now: now
             )
