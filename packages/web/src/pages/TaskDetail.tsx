@@ -1,7 +1,9 @@
 import TaskConversionActions from '../components/TaskConversionActions';
-import { useState, useEffect, useCallback } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useState, useEffect, useCallback, useRef } from 'react';
+import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import type { IssueType } from 'meme-gtd-shared';
+import { ApiError } from '../api/core/ApiError';
+import { MemosService } from '../api/services/MemosService';
 import { TasksService } from '../api/services/TasksService';
 import ItemDetail, { type Item, type Comment } from '../components/ItemDetail';
 import { ItemDetailPanel } from '../components/ItemDetailPanel';
@@ -26,6 +28,10 @@ interface Task {
 export default function TaskDetail() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const { hash } = useLocation();
+  const hasCommentAnchor = /^#comment-\d+$/.test(hash);
+  const commentHash = useRef(hash);
+  commentHash.current = hash;
 
   const [task, setTask] = useState<Task | null>(null);
   const [loading, setLoading] = useState(true);
@@ -42,6 +48,7 @@ export default function TaskDetail() {
   useDocumentTitle(titleText);
 
   useEffect(() => {
+    let active = true;
     async function fetchTask() {
       if (!id) {
         setError('Task ID is required');
@@ -53,17 +60,28 @@ export default function TaskDetail() {
         setLoading(true);
         setError(null);
         const response = await TasksService.getTask(id);
-        setTask(response as Task);
+        if (active) setTask(response as Task);
       } catch (err) {
+        if (!active) return;
+        // Task から Memo への移行後も Issue ID とコメント ID は変わらない。
+        if (hasCommentAnchor && err instanceof ApiError && err.status === 404) {
+          const memo = await MemosService.getMemo(id).catch(() => null);
+          if (!active) return;
+          if (memo) {
+            navigate({ pathname: `/memos/${id}`, hash: commentHash.current }, { replace: true });
+            return;
+          }
+        }
         setError(err instanceof Error ? err.message : 'Failed to load task');
         console.error('Error fetching task:', err);
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     }
 
     fetchTask();
-  }, [id]);
+    return () => { active = false; };
+  }, [id, hasCommentAnchor, navigate]);
 
   const handleDelete = async () => {
     if (!id) return;

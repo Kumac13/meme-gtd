@@ -1,8 +1,11 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ActivityLogEntry } from '../../src/utils/activityLogHelpers';
 import { ActivityList } from '../../src/components/ActivityCard';
 import CommentSection from '../../src/components/CommentSection';
+import TaskDetail from '../../src/pages/TaskDetail';
+import { ApiError } from '../../src/api/core/ApiError';
 import TaskNew from '../../src/pages/TaskNew';
 import MemoNew from '../../src/pages/MemoNew';
 import ArticleNew from '../../src/pages/Articles/ArticleNew';
@@ -39,6 +42,8 @@ function renderFlow() {
   );
 }
 
+afterEach(() => vi.restoreAllMocks());
+
 describe('creating issues from a comment', () => {
   beforeEach(() => {
     vi.spyOn(TasksService, 'createTask').mockResolvedValue({ id: 99 } as Awaited<ReturnType<typeof TasksService.createTask>>);
@@ -48,7 +53,6 @@ describe('creating issues from a comment', () => {
     vi.spyOn(LabelsService, 'listLabels').mockResolvedValue([]);
   });
 
-  afterEach(() => vi.restoreAllMocks());
 
   it.each([
     { type: 'Task', prefill: 'from:\n````\nOne\n\n```\nTwo\n```\n````', method: 'createTask' },
@@ -85,18 +89,42 @@ describe('creating issues from a comment', () => {
   });
 });
 
-it('links an ordinary link creation event to the original comment when it has provenance', () => {
+it('opens the original comment after its Task has been transferred to a Memo', async () => {
+  const url = '/api/tasks/12';
+  const taskRequest = vi.spyOn(TasksService, 'getTask').mockRejectedValue(
+    new ApiError({ method: 'GET', url }, { url, ok: false, status: 404, statusText: 'Not Found', body: null }, 'Task not found'),
+  );
+  const memoRequest = vi.spyOn(MemosService, 'getMemo').mockResolvedValue(
+    { id: origin.issueId } as Awaited<ReturnType<typeof MemosService.getMemo>>,
+  );
+  const activity: ActivityLogEntry = {
+    id: 7, issueId: 99, labelId: null, projectId: null, occurredAt, eventType: 'link.created', sourceType: 'api',
+    payload: {
+      link_type: 'derived_from', source_issue_id: 99, source_issue_type: 'article',
+      target_issue_id: origin.issueId, target_issue_type: 'task',
+      origin_issue_id: origin.issueId, origin_comment_id: origin.commentId,
+    },
+  };
+  vi.spyOn(HTMLElement.prototype, 'getClientRects').mockReturnValue({ length: 1 } as DOMRectList);
+
   render(
-    <MemoryRouter>
-      <ActivityList activities={[{
-        id: 7, issueId: 99, labelId: null, projectId: null, occurredAt, eventType: 'link.created', sourceType: 'api',
-        payload: {
-          link_type: 'derived_from', source_issue_id: 99, source_issue_type: 'article',
-          target_issue_id: origin.issueId, target_issue_type: 'task',
-          origin_issue_id: origin.issueId, origin_comment_id: origin.commentId,
-        },
-      }]} />
+    <MemoryRouter initialEntries={['/activity']}>
+      <LocationOutput />
+      <Routes>
+        <Route path="/tasks/:id" element={<TaskDetail />} />
+        <Route path="/memos/:id" element={
+          <CommentSection comments={[comment]} loading={false} issueType="memo"
+            onAddComment={vi.fn()} onUpdateComment={vi.fn()} onDeleteComment={vi.fn()} />
+        } />
+        <Route path="/activity" element={<ActivityList activities={[activity]} />} />
+      </Routes>
     </MemoryRouter>,
   );
-  expect(screen.getByRole('link', { name: 'Linked from comment' })).toHaveAttribute('href', '/tasks/12#comment-34');
+  const fromComment = screen.getByRole('link', { name: 'Linked from comment' });
+  expect(fromComment).toHaveAttribute('href', '/tasks/12#comment-34');
+  fireEvent.click(fromComment);
+  await waitFor(() => expect(screen.getByLabelText('Location')).toHaveTextContent('/memos/12#comment-34'));
+  expect(taskRequest).toHaveBeenCalledWith('12');
+  expect(memoRequest).toHaveBeenCalledWith('12');
+  expect(document.activeElement).toHaveTextContent('One');
 });
