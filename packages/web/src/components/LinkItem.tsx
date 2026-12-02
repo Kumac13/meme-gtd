@@ -1,18 +1,19 @@
 /**
  * LinkItem Component
  *
- * Displays an individual link with icon, direction, target issue title, and delete button.
+ * Displays an individual link with icon, direction, target issue title, and row actions.
  * Handles deleted target issues with appropriate styling.
  * Includes inline delete confirmation.
  */
 
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import type { LinkDisplayItem } from '../types/links';
+import type { LinkDisplayItem, LinkType } from '../types/links';
 import type { IssueType } from 'meme-gtd-shared';
 import { getLinkIcon, getLinkLabel, getDirectionArrow } from '../utils/linkIcons';
 import { issueLinkDisplayTitle, isMissingIssueLinkTarget } from '../utils/issueReferenceTitles';
 import { ActionMenu, InlineDeleteConfirmation } from './ActionMenu';
+import { LinkCreationEditor } from './LinkCreationEditor';
 
 // Status badge colors (same as ItemList)
 const statusBadgeClasses: Record<string, string> = {
@@ -29,6 +30,7 @@ const statusBadgeClasses: Record<string, string> = {
 interface LinkItemProps {
   /** Link data to display */
   link: LinkDisplayItem;
+  onChangeType: (link: LinkDisplayItem, type: LinkType) => Promise<void>;
   /** Callback when delete button is clicked */
   onDelete: (linkId: number) => void;
   /** Whether a delete operation is in progress for this link */
@@ -39,9 +41,12 @@ interface LinkItemProps {
   onBeforeNavigate?: () => void;
 }
 
-export default function LinkItem({ link, onDelete, isDeleting = false, onItemClick, onBeforeNavigate }: LinkItemProps) {
+export default function LinkItem({ link, onChangeType, onDelete, isDeleting = false, onItemClick, onBeforeNavigate }: LinkItemProps) {
   const navigate = useNavigate();
   const [showConfirm, setShowConfirm] = useState(false);
+  const [isChangingType, setIsChangingType] = useState(false);
+  const [isSavingType, setIsSavingType] = useState(false);
+  const [typeError, setTypeError] = useState<string | null>(null);
   const isMissing = isMissingIssueLinkTarget(link.targetIssue);
   const targetPath = link.targetIssue.type === 'memo'
     ? `/memos/${link.targetIssue.id}`
@@ -62,6 +67,19 @@ export default function LinkItem({ link, onDelete, isDeleting = false, onItemCli
 
   const handleCancelDelete = () => {
     setShowConfirm(false);
+  };
+
+  const handleChangeType = async (type: LinkType) => {
+    setIsSavingType(true);
+    setTypeError(null);
+    try {
+      await onChangeType(link, type);
+      setIsChangingType(false);
+    } catch (error) {
+      setTypeError(error instanceof Error ? error.message : 'Failed to change link type');
+    } finally {
+      setIsSavingType(false);
+    }
   };
 
   return (
@@ -121,13 +139,30 @@ export default function LinkItem({ link, onDelete, isDeleting = false, onItemCli
         </div>
 
         {/* Three-dot menu */}
-        {!showConfirm && (
+        {!showConfirm && !isChangingType && (
           <ActionMenu
             buttonClassName="flex-shrink-0 ml-2 p-1 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded"
-            items={[{ label: 'Delete', onSelect: handleDeleteClick, destructive: true, disabled: isDeleting }]}
+            items={[
+              { label: 'Change type', onSelect: () => {
+                setTypeError(null);
+                setIsChangingType(true);
+              }, disabled: isDeleting || isMissing },
+              { label: 'Delete', onSelect: handleDeleteClick, destructive: true, disabled: isDeleting },
+            ]}
           />
         )}
       </div>
+
+      {isChangingType && (
+        <div className="mt-2">
+          <LinkCreationEditor
+            onTypeSubmit={handleChangeType}
+            onCancel={() => setIsChangingType(false)}
+            error={typeError}
+            submitting={isSavingType}
+          />
+        </div>
+      )}
 
       {/* Inline delete confirmation */}
       {showConfirm && (
