@@ -1,5 +1,7 @@
 import { useState, useEffect } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { commentDraftBody } from '../utils/commentOrigin';
+import { useCommentDraft } from '../hooks/useCommentDraft';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { MemosService } from '../api/services/MemosService';
 import { LabelsService } from '../api/services/LabelsService';
 import TaskForm from '../components/TaskForm';
@@ -11,7 +13,9 @@ import type { PendingLink } from '../types/links';
 
 export default function TaskNew() {
   const [searchParams] = useSearchParams();
-  const fromMemoId = searchParams.get('fromMemo');
+  const draft = useCommentDraft();
+  const navigate = useNavigate();
+  const fromMemoId = draft ? null : searchParams.get('fromMemo');
 
   const [memo, setMemo] = useState<any>(null);
   const [initialBody, setInitialBody] = useState<string | undefined>(undefined);
@@ -92,11 +96,19 @@ export default function TaskNew() {
   return (
     <FormPageLayout
       wide
-      backTo="/tasks"
-      backLabel="Back to tasks"
+      backTo={draft?.returnPath ?? "/tasks"}
+      backLabel={draft ? "Back to comment" : "Back to tasks"}
       title={memo ? 'Promote Memo to Task' : 'Create New Task'}
     >
-        {fromMemoId ? (
+        {draft ? (
+          <TaskForm
+            key={draft.origin.commentId}
+            mode="create"
+            initialBodyMd={commentDraftBody('task', draft.bodyMd)}
+            commentOrigin={draft.origin}
+            onCancel={() => navigate(draft.returnPath, { replace: true })}
+          />
+        ) : fromMemoId ? (
           <TaskForm
             mode="create"
             initialBodyMd={initialBody ?? memo?.bodyMd}

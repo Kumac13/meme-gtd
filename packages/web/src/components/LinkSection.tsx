@@ -53,6 +53,7 @@ interface LinkSectionProps {
   issueLinks: { links: LinkDisplayItem[]; loading: boolean; error: boolean; refresh: () => void };
   /** ID of the issue (task, memo, or article) */
   itemId: number;
+  itemType: IssueType;
   /** Optional callback when a linked item is clicked (used in page mode for modal) */
   onItemClick?: (id: number, type: IssueType) => void;
   /** Optional callback before navigation (used in panel mode to close modal first) */
@@ -63,7 +64,7 @@ interface LinkSectionProps {
   onChildTaskCreated?: () => void;
 }
 
-export default function LinkSection({ itemId, onItemClick, onBeforeNavigate, parentTask, onChildTaskCreated: _onChildTaskCreated, issueLinks, onIssueLinksChanged }: LinkSectionProps) {
+export default function LinkSection({ itemId, itemType, onItemClick, onBeforeNavigate, parentTask, onChildTaskCreated: _onChildTaskCreated, issueLinks, onIssueLinksChanged }: LinkSectionProps) {
   const links = sortLinksByStatus(issueLinks.links.map(link => {
     if (link.targetIssue) return link;
     const id = link.direction === 'incoming' ? link.sourceIssueId : link.targetIssueId;
@@ -455,6 +456,7 @@ export default function LinkSection({ itemId, onItemClick, onBeforeNavigate, par
                 <LinkItem
                   key={`issue-${itemId}-${link.id}`}
                   link={link}
+                  itemType={itemType}
                   onChangeType={handleChangeType}
                   onDelete={handleDelete}
                   isDeleting={deletingLinkId === link.id}

@@ -15,6 +15,8 @@ it.each([
     sourceIssueId: viewedId,
     targetIssueId: linkedId,
     direction,
+    originIssueId: 1,
+    originCommentId: 34,
     linkType: 'derived_from',
     targetIssue: { id: linkedId, title: linkedTitle, type: linkedType, status: null },
     createdAt: '2026-12-02T00:00:00Z',
@@ -22,11 +24,12 @@ it.each([
 
   render(
     <MemoryRouter>
-      <LinkItem link={link} onDelete={vi.fn()} onChangeType={vi.fn()} />
+      <LinkItem itemType={direction === 'outgoing' ? 'task' : 'memo'} link={link} onDelete={vi.fn()} onChangeType={vi.fn()} />
     </MemoryRouter>,
   );
 
   expect(screen.getByText(`${label} ${arrow}`)).toBeVisible();
   expect(screen.getByLabelText(label)).toBeVisible();
+  expect(screen.getByRole('link', { name: 'From comment #34' })).toHaveAttribute('href', '/memos/1#comment-34');
   expect(screen.getByRole('link', { name: `#${linkedId}: ${linkedTitle}` })).toBeVisible();
 });

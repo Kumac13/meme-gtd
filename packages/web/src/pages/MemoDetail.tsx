@@ -1,5 +1,6 @@
 import { useDetailIssueLinks } from '../hooks/useDetailIssueLinks';
 import type { IssueReferenceTitles } from '../utils/issueReferenceTitles';
+import LinkSection from '../components/LinkSection';
 import ShowLinks from '../components/ShowLinks';
 import { ActivityRow } from '../components/CommentSection';
 import type { ActivityLogEntry } from '../utils/activityLogHelpers';
@@ -24,6 +25,9 @@ import { buildCommentQuote } from '../utils/copyContent';
 import { useAutoGrow } from '../hooks/useAutoGrow';
 import { ProjectsSection } from '../components/ProjectsSection';
 import { LabelsSection } from '../components/LabelsSection';
+import type { CommentDraft } from '../utils/commentOrigin';
+import { useCommentCreationActions } from '../hooks/useCommentDraft';
+import { useCommentAnchor } from '../hooks/useCommentAnchor';
 import { ActionMenu } from '../components/ActionMenu';
 
 interface Memo {
@@ -52,6 +56,7 @@ interface MobileThreadItemProps {
   showInlineTime?: boolean;
   showMenu?: boolean;
   quoteIssueId?: number;
+  commentDraft?: CommentDraft;
   onSave: (content: string) => Promise<void>;
   onDelete: () => Promise<void>;
 }
@@ -64,6 +69,7 @@ function MobileThreadItem({
   showInlineTime = false,
   showMenu = true,
   quoteIssueId,
+  commentDraft,
   onSave,
   onDelete,
 }: MobileThreadItemProps) {
@@ -72,6 +78,9 @@ function MobileThreadItem({
   const [saving, setSaving] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const { copied, copy } = useCopyToClipboard();
+
+  const createActions = useCommentCreationActions(commentDraft);
+  const anchor = useCommentAnchor(commentDraft?.origin.commentId);
 
   useAutoGrow(textareaRef, value, isEditing);
 
@@ -98,7 +107,7 @@ function MobileThreadItem({
   };
 
   return (
-    <div className="group relative py-1">
+    <div {...anchor} className="group relative py-1">
       {showInlineTime && (
         <div className="mb-1 text-[11px] text-gray-400">{formatTimelineTime(createdAt)}</div>
       )}
@@ -115,6 +124,7 @@ function MobileThreadItem({
               label: 'Copy as quote',
               onSelect: async () => { await copy(buildCommentQuote(content, quoteIssueId)); },
             }]),
+            ...createActions,
             { label: 'Delete', onSelect: handleDelete, destructive: true },
           ]}
         />
@@ -404,6 +414,11 @@ function MemoDetailPage({ id }: { id?: string }) {
                   <MobileThreadItem
                     content={comment.bodyMd}
                     quoteIssueId={comment.issueId}
+                    commentDraft={{
+                      issueType: 'memo',
+                      origin: { issueId: comment.issueId, commentId: comment.id },
+                      bodyMd: comment.bodyMd,
+                    }}
                     issueReferenceTitles={issueLinks.titles}
                     createdAt={comment.createdAt}
                     showMenu
@@ -416,6 +431,14 @@ function MemoDetailPage({ id }: { id?: string }) {
           </div>
 
           <div className="mt-3 space-y-3">
+            {issueLinks.links.some(link => link.originIssueId != null) && (
+              <LinkSection
+                itemId={memo.id}
+                itemType="memo"
+                issueLinks={issueLinks}
+                onIssueLinksChanged={() => setThreadRevision(revision => revision + 1)}
+              />
+            )}
             <ProjectsSection itemId={memo.id} itemType="memo" />
             <LabelsSection
               itemId={memo.id}

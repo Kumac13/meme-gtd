@@ -179,7 +179,7 @@ Markdown画像のpaste / drop / upload / cursor挿入は`MarkdownTextarea`が所
 
 Issue 詳細ページのタイトルは `ItemDetail` が描き、GitHub と同じくタイトルの末尾に `#id` を続ける（PWA では URL が見えず、ID を知る手段がなくなるため）。タイトルがない Issue は代替表記（`Memo #id` など）が ID を含むので重ねて出さない。右パネルは `ItemDetailPanel` のヘッダーが `#id` を持つ。
 
-Activity一覧と詳細タイムラインは、種別アイコン・ID・タイトルを1行に収める `ActivityTarget` を共有する。メモのリンクタイトルは本文を1行に整えた先頭30文字を使う。
+Activity一覧と詳細タイムラインは、種別アイコン・ID・タイトルを1行に収める `ActivityTarget` と、リンク作成時のコメント起点を表示する `LinkedFromComment` を共有する。メモのリンクタイトルは本文を1行に整えた先頭30文字を使う。
 
 Label / Project管理欄は`ManagementSection`、Task / Projectの編集可能な日付cardは`EditableSectionCard`、Taskの作成・詳細日時入力は`ScheduleDateTimeFields`を使う。Link追加は保存済みIssueと作成待ちTaskの両方で`LinkCreationEditor`を使い、永続化と重複検証だけをadapter callbackに残す。既存リンクの編集でも `LinkCreationEditor` の種類選択を使う。
 

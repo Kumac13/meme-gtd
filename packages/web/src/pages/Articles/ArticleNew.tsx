@@ -1,3 +1,5 @@
+import { useNavigate } from 'react-router-dom';
+import { useCommentDraft } from '../../hooks/useCommentDraft';
 import ArticleForm from '../../components/ArticleForm';
 import FormPageLayout from '../../components/FormPageLayout';
 import TemplateCreationFlow from '../../components/TemplateCreationFlow';
@@ -8,8 +10,19 @@ import TemplateCreationFlow from '../../components/TemplateCreationFlow';
  * form; the title stays empty).
  */
 export default function ArticleNew() {
+  const draft = useCommentDraft();
+  const navigate = useNavigate();
+
   return (
-    <FormPageLayout wide backTo="/articles" backLabel="Back to articles" title="Create New Article">
+    <FormPageLayout wide backTo={draft?.returnPath ?? "/articles"} backLabel={draft ? "Back to comment" : "Back to articles"} title="Create New Article">
+      {draft ? (
+        <ArticleForm
+          key={draft.origin.commentId}
+          initialBodyMd={draft.bodyMd}
+          commentOrigin={draft.origin}
+          onCancel={() => navigate(draft.returnPath, { replace: true })}
+        />
+      ) : (
         <TemplateCreationFlow target="article">
           {(initialValues) => (
             <ArticleForm
@@ -19,6 +32,7 @@ export default function ArticleNew() {
             />
           )}
         </TemplateCreationFlow>
+      )}
     </FormPageLayout>
   );
 }

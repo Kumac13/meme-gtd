@@ -1,16 +1,9 @@
+import { Link } from 'react-router-dom';
+import { commentPath, issueTypePath } from '../utils/commentOrigin';
 import { ActivityTarget } from './ActivityTarget';
 import { type ActivityLogEntry } from '../utils/activityLogHelpers';
 import { LabelBadge } from './LabelBadge';
 import { formatRelativeTime } from '../utils/dates';
-
-function issueTypePath(issueType: string | null): string {
-  switch (issueType) {
-    case 'memo': return 'memos';
-    case 'article': return 'articles';
-    case 'template': return 'templates';
-    default: return 'tasks';
-  }
-}
 
 const DISPLAYED_EVENT_TYPES = new Set([
   'label.assigned',
@@ -78,15 +71,17 @@ export function getActivityIcon(eventType: string) {
 interface ActivityTimelineItemProps {
   activity: ActivityLogEntry;
   issueId?: number;
+  onBeforeNavigate?: () => void;
 }
 
-export function ActivityTimelineItem({ activity, issueId }: ActivityTimelineItemProps) {
+export function ActivityTimelineItem({ activity, issueId, onBeforeNavigate }: ActivityTimelineItemProps) {
   const { eventType, payload } = activity;
   if (eventType.startsWith('link.')) {
     return (
       <div className="min-w-0 flex-1 py-1">
         <div className="mb-1 flex justify-between text-xs text-gray-500">
-          <span>{eventType === 'link.updated' ? 'Link changed' : eventType === 'link.created' ? 'Linked' : 'Unlinked'}</span>
+          <span>{eventType === 'link.updated' ? 'Link changed' : eventType === 'link.created'
+            ? <LinkedFromComment payload={payload} fallback="Linked" onBeforeNavigate={onBeforeNavigate} /> : 'Unlinked'}</span>
           <span>{formatRelativeTime(activity.occurredAt)}</span>
         </div>
         <LinkedActivityTarget payload={payload} issueId={issueId} />
@@ -104,6 +99,21 @@ export function ActivityTimelineItem({ activity, issueId }: ActivityTimelineItem
         {formatRelativeTime(activity.occurredAt)}
       </span>
     </div>
+  );
+}
+
+export function LinkedFromComment({ payload, fallback, onBeforeNavigate }: {
+  payload: Record<string, unknown>;
+  fallback: string;
+  onBeforeNavigate?: () => void;
+}) {
+  const { origin_issue_id: issueId, origin_comment_id: commentId } = payload;
+  const type = issueId === payload.source_issue_id ? payload.source_issue_type : payload.target_issue_type;
+  if (typeof issueId !== 'number' || typeof commentId !== 'number' || typeof type !== 'string') return fallback;
+  return (
+    <Link to={commentPath(type, { issueId, commentId })} onClick={onBeforeNavigate} className="text-github-green-700 hover:underline">
+      Linked from comment
+    </Link>
   );
 }
 

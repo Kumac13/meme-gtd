@@ -1,4 +1,5 @@
 import type { IssueReferenceTitles } from '../utils/issueReferenceTitles';
+import type { CommentIssueType } from '../utils/commentOrigin';
 import { useState, useRef, useMemo } from 'react';
 import type { Actor, IssueType } from 'meme-gtd-shared';
 import EditableContent from './EditableContent';
@@ -30,6 +31,8 @@ interface CommentSectionProps {
   onDeleteComment: (commentId: number) => Promise<void>;
   activities?: ActivityLogEntry[];
   issueId?: number;
+  issueType: CommentIssueType;
+  onBeforeNavigate?: () => void;
   enableInteractiveTodos?: boolean;
   showAuthorship?: boolean;
   issueReferenceTitles?: IssueReferenceTitles;
@@ -45,6 +48,8 @@ export default function CommentSection({
   onDeleteComment,
   activities = [],
   issueId,
+  issueType,
+  onBeforeNavigate,
   enableInteractiveTodos = false,
   showAuthorship = false,
   onIssueLinkClick,
@@ -114,6 +119,11 @@ export default function CommentSection({
                     key={key}
                     content={entry.comment.bodyMd}
                     quoteIssueId={entry.comment.issueId}
+                    commentDraft={{
+                      issueType,
+                      origin: { issueId: entry.comment.issueId, commentId: entry.comment.id },
+                      bodyMd: entry.comment.bodyMd,
+                    }}
                     createdAt={entry.comment.createdAt}
                     updatedAt={entry.comment.updatedAt}
                     authorship={showAuthorship ? {
@@ -132,7 +142,7 @@ export default function CommentSection({
 
               // Activity: icon with white circle bg sits ON the line
               return (
-                <ActivityRow key={key} activity={entry.activity} issueId={issueId} />
+                <ActivityRow key={key} activity={entry.activity} issueId={issueId} onBeforeNavigate={onBeforeNavigate} />
               );
             })}
 
@@ -166,14 +176,18 @@ export default function CommentSection({
   );
 }
 
-export function ActivityRow({ activity, issueId }: { activity: ActivityLogEntry; issueId?: number }) {
+export function ActivityRow({ activity, issueId, onBeforeNavigate }: {
+  activity: ActivityLogEntry;
+  issueId?: number;
+  onBeforeNavigate?: () => void;
+}) {
   const align = activity.eventType.startsWith('link.') ? 'items-start' : 'items-center';
   return (
     <div className={`flex ${align} gap-2 py-0.5 pl-5 pr-4`}>
       <span className="relative z-10 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-gray-200 bg-white text-gray-400">
         {getActivityIcon(activity.eventType)}
       </span>
-      <ActivityTimelineItem activity={activity} issueId={issueId} />
+      <ActivityTimelineItem activity={activity} issueId={issueId} onBeforeNavigate={onBeforeNavigate} />
     </div>
   );
 }

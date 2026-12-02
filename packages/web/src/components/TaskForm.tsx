@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import type { CommentOrigin } from '../utils/commentOrigin';
 import { useNavigate } from 'react-router-dom';
 import type { TaskKind } from 'meme-gtd-shared';
 import { TasksService } from '../api/services/TasksService';
@@ -15,6 +16,7 @@ import IssueForm, { type IssueFormValues } from './IssueForm';
 type TaskStatus = 'inbox' | 'open' | 'next' | 'waiting' | 'scheduled' | 'someday' | 'done' | 'canceled';
 
 interface TaskFormProps {
+  commentOrigin?: CommentOrigin;
   initialTitle?: string;
   initialBodyMd?: string;
   initialStatus?: TaskStatus;
@@ -40,6 +42,7 @@ interface TaskFormProps {
  * assignment) via onSubmit.
  */
 export default function TaskForm({
+  commentOrigin,
   initialTitle = '',
   initialBodyMd = '',
   initialStatus = 'inbox',
@@ -79,6 +82,7 @@ export default function TaskForm({
   const handleSubmit = async (values: IssueFormValues) => {
     if (mode === 'create') {
       const task = await TasksService.createTask({
+        commentOrigin,
         title: values.title,
         bodyMd: values.bodyMd || undefined,
         status,
