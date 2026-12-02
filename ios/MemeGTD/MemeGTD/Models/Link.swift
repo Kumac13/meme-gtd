@@ -104,6 +104,14 @@ struct CreateLinkRequest: Codable {
     var isPromotion: Bool?
 }
 
+// MARK: - Update Link Request (PATCH /api/links/:id)
+
+struct UpdateLinkRequest: Codable {
+    let sourceIssueId: Int
+    let targetIssueId: Int
+    let linkType: LinkType
+}
+
 // MARK: - Create Link Response (POST /api/links returns LinkSchema without direction/targetIssue)
 
 struct CreateLinkResponse: Codable {

@@ -17,7 +17,7 @@ nonisolated struct LocalIssueRelationsError: Error, LocalizedError {
 /// active while Storage Mode is "Standalone".
 ///
 /// Issue-to-issue links and URL links live in the local `links` / `url_links`
-/// tables (AppDatabase migration 003_links); both reads and creates/deletes
+/// tables (AppDatabase migration 003_links); reads and mutations
 /// work fully locally. Links are not part of the sync change feed, so these
 /// tables only ever contain rows created in Standalone mode.
 ///
@@ -253,6 +253,66 @@ nonisolated final class LocalIssueRelationsDataSource: IssueRelationsDataSource 
                 targetIssueId: request.targetIssueId,
                 linkType: request.linkType,
                 createdAt: now
+            )
+        }
+    }
+
+    func updateLink(linkId: Int, _ request: UpdateLinkRequest) async throws -> CreateLinkResponse {
+        try await database.dbWriter.write { db in
+            let idColumn = linkId > 0 ? "server_id" : "rowid"
+            let storedID = linkId > 0 ? linkId : -linkId
+            guard let row = try Row.fetchOne(
+                db,
+                sql: "SELECT rowid AS local_rowid, * FROM links WHERE \(idColumn) = ?",
+                arguments: [storedID]
+            ) else {
+                throw LocalIssueRelationsError("Link #\(linkId) not found")
+            }
+
+            let sourceUUID: String = row["source_issue_uuid"]
+            let targetUUID: String = row["target_issue_uuid"]
+            guard let source = try Self.fetchIssue(db, id: request.sourceIssueId),
+                  let target = try Self.fetchIssue(db, id: request.targetIssueId),
+                  source.uuid != target.uuid,
+                  Set([source.uuid, target.uuid]) == Set([sourceUUID, targetUUID]) else {
+                throw LocalIssueRelationsError("The linked issues cannot be changed")
+            }
+
+            let rowID: Int64 = row["local_rowid"]
+            if request.linkType == .parent || request.linkType == .child {
+                let ancestor = request.linkType == .parent ? source : target
+                let descendant = request.linkType == .parent ? target : source
+                let closesCycle = try Bool.fetchOne(db, sql: """
+                    WITH RECURSIVE descendants(uuid) AS (
+                        SELECT ?
+                        UNION
+                        SELECT CASE WHEN links.link_type = 'parent'
+                            THEN links.target_issue_uuid ELSE links.source_issue_uuid END
+                        FROM links JOIN descendants ON
+                            (links.link_type = 'parent' AND links.source_issue_uuid = descendants.uuid) OR
+                            (links.link_type = 'child' AND links.target_issue_uuid = descendants.uuid)
+                        WHERE links.rowid != ?
+                    )
+                    SELECT EXISTS(SELECT 1 FROM descendants WHERE uuid = ?)
+                    """, arguments: [descendant.uuid, rowID, ancestor.uuid]) ?? false
+                if closesCycle {
+                    throw LocalIssueRelationsError("Circular relationship detected: This change would form a cycle in the parent-child hierarchy")
+                }
+            }
+
+            try db.execute(
+                sql: """
+                    UPDATE links SET source_issue_uuid = ?, target_issue_uuid = ?, link_type = ?
+                    WHERE \(idColumn) = ?
+                    """,
+                arguments: [source.uuid, target.uuid, request.linkType.rawValue, storedID]
+            )
+            return CreateLinkResponse(
+                id: linkId,
+                sourceIssueId: source.id,
+                targetIssueId: target.id,
+                linkType: request.linkType,
+                createdAt: row["created_at"]
             )
         }
     }

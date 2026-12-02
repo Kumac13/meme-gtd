@@ -204,14 +204,8 @@ struct IssueLinkPicker: View {
                 }
             } else {
                 Menu {
-                    Section("This \(issueTypeLabel) is:") {
-                        ForEach(LinkType.allCases, id: \.self) { type in
-                            Button {
-                                mutateTarget(item.id) { await addIssue(item, type) }
-                            } label: {
-                                Label(type.displayLabel, systemImage: type.iconName)
-                            }
-                        }
+                    IssueLinkTypeOptions(issueTypeLabel: issueTypeLabel) { type in
+                        mutateTarget(item.id) { await addIssue(item, type) }
                     }
                 } label: {
                     Image(systemName: "plus.circle")
@@ -280,5 +274,24 @@ struct IssueLinkPicker: View {
         urlText = ""
         urlTitle = ""
         showURLForm = false
+    }
+}
+
+
+struct IssueLinkTypeOptions: View {
+    let issueTypeLabel: String
+    var selection: LinkType?
+    let onSelect: (LinkType) -> Void
+
+    var body: some View {
+        Section("This \(issueTypeLabel) is:") {
+            ForEach(LinkType.allCases, id: \.self) { type in
+                Button {
+                    onSelect(type)
+                } label: {
+                    Label(type.displayLabel, systemImage: selection == type ? "checkmark" : type.iconName)
+                }
+            }
+        }
     }
 }

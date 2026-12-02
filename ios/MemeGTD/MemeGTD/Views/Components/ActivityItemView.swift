@@ -10,7 +10,7 @@ struct ActivityItemView: View {
 
     var body: some View {
         Group {
-            if activity.eventType == "link.created" || activity.eventType == "link.deleted" {
+            if ["link.created", "link.updated", "link.deleted"].contains(activity.eventType) {
                 linkRow
             } else {
                 compactRow
@@ -21,6 +21,14 @@ struct ActivityItemView: View {
                 .frame(width: 2)
                 .frame(height: isLast ? 12 : nil)
                 .padding(.leading, 24)
+        }
+    }
+
+    private var linkActivityTitle: String {
+        switch activity.eventType {
+        case "link.created": return "Linked"
+        case "link.updated": return "Changed link type"
+        default: return "Unlinked"
         }
     }
 
@@ -38,7 +46,7 @@ struct ActivityItemView: View {
                 .frame(width: 50, height: 16)
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
-                    Text(activity.eventType == "link.created" ? "Linked" : "Unlinked")
+                    Text(linkActivityTitle)
                     Spacer()
                     Text(TimelineHelpers.relativeTimeString(iso: activity.occurredAt))
                 }.font(.system(size: 11)).foregroundStyle(.secondary)

@@ -17,7 +17,7 @@ final class ComponentBoundaryTests: XCTestCase {
         }
         var files: [(String, String)] = []
         for case let url as URL in enumerator where url.pathExtension == "swift" {
-            let relative = url.path.replacingOccurrences(of: root.path + "/", with: "")
+            let relative = url.pathComponents.suffix(enumerator.level).joined(separator: "/")
             files.append((relative, try String(contentsOf: url, encoding: .utf8)))
         }
         XCTAssertGreaterThan(files.count, 50, "source scan looks broken")

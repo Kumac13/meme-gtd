@@ -62,6 +62,63 @@ final class LocalIssueRelationsDataSourceTests: XCTestCase {
         XCTAssertEqual(fromTarget[0].targetIssue.title, "source task")
     }
 
+    func testUpdateLinkFromIncomingSidePreservesIdentityAndRejectsOtherEndpoints() async throws {
+        let a = try await makeTask("a")
+        let b = try await makeTask("b")
+        let c = try await makeTask("c")
+        let original = try await relations.createLink(CreateLinkRequest(
+            sourceIssueId: a.id, targetIssueId: b.id, linkType: .relates
+        ))
+
+        let updated = try await relations.updateLink(linkId: original.id, UpdateLinkRequest(
+            sourceIssueId: b.id, targetIssueId: a.id, linkType: .parent
+        ))
+        XCTAssertEqual(updated.id, original.id)
+        XCTAssertEqual(updated.createdAt, original.createdAt)
+
+        do {
+            _ = try await relations.updateLink(linkId: original.id, UpdateLinkRequest(
+                sourceIssueId: b.id, targetIssueId: c.id, linkType: .child
+            ))
+            XCTFail("Expected the endpoint change to be rejected")
+        } catch is LocalIssueRelationsError {}
+
+        let fromA = try await relations.listLinks(issueId: a.id)
+        let fromB = try await relations.listLinks(issueId: b.id)
+        XCTAssertEqual(fromA.map(\.id), [original.id])
+        XCTAssertEqual(fromA.map(\.direction), [.incoming])
+        XCTAssertEqual(fromB.map(\.id), [original.id])
+        XCTAssertEqual(fromB.map(\.direction), [.outgoing])
+        XCTAssertEqual(fromB.map(\.linkType), [.parent])
+    }
+
+    func testUpdateLinkRejectsHierarchyCycle() async throws {
+        let a = try await makeTask("a")
+        let b = try await makeTask("b")
+        let c = try await makeTask("c")
+        _ = try await relations.createLink(CreateLinkRequest(
+            sourceIssueId: a.id, targetIssueId: b.id, linkType: .parent
+        ))
+        _ = try await relations.createLink(CreateLinkRequest(
+            sourceIssueId: c.id, targetIssueId: b.id, linkType: .child
+        ))
+        let original = try await relations.createLink(CreateLinkRequest(
+            sourceIssueId: c.id, targetIssueId: a.id, linkType: .relates
+        ))
+
+        do {
+            _ = try await relations.updateLink(linkId: original.id, UpdateLinkRequest(
+                sourceIssueId: c.id, targetIssueId: a.id, linkType: .parent
+            ))
+            XCTFail("Expected a hierarchy cycle error")
+        } catch let error as LocalIssueRelationsError {
+            XCTAssertTrue(error.localizedDescription.contains("Circular relationship"))
+        }
+
+        let links = try await relations.listLinks(issueId: a.id)
+        XCTAssertEqual(links.first(where: { $0.id == original.id })?.linkType, .relates)
+    }
+
     func testMemoTargetTitleFallsBackToBodyPrefix() async throws {
         let task = try await makeTask("task with memo link")
         let memo = try await memos.createMemo(CreateMemoRequest(bodyMd: "memo body as title"))

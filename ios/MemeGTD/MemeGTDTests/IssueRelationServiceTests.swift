@@ -25,6 +25,30 @@ final class IssueRelationServiceTests: XCTestCase {
         XCTAssertEqual(links.map(\.id), [12])
     }
 
+    func testUpdateIssueLinkUsesTheOpenIssueAsSource() async throws {
+        let other = TargetIssue(id: 8, type: "task", title: "Other issue", status: "open")
+        let incoming = IssueLink(
+            id: 3, sourceIssueId: 8, targetIssueId: 7, linkType: .derivedFrom,
+            createdAt: "2026-07-14T01:00:00Z", direction: .incoming, targetIssue: other
+        )
+        let service = makeService(issueId: 7, updateIssueLink: { id, request in
+            XCTAssertEqual(id, incoming.id)
+            XCTAssertEqual(request.sourceIssueId, 7)
+            XCTAssertEqual(request.targetIssueId, 8)
+            XCTAssertEqual(request.linkType, .parent)
+            return CreateLinkResponse(
+                id: id, sourceIssueId: 7, targetIssueId: 8, linkType: .parent,
+                createdAt: incoming.createdAt
+            )
+        })
+
+        let updated = try await service.updateIssueLink(incoming, linkType: .parent)
+
+        XCTAssertEqual(updated.direction, .outgoing)
+        XCTAssertEqual(updated.targetIssue.title, other.title)
+        XCTAssertEqual(updated.linkType, .parent)
+    }
+
     func testDeleteIssueLinkReturnsFilteredLinks() async throws {
         var deletedId: Int?
         let service = makeService(
@@ -78,6 +102,7 @@ final class IssueRelationServiceTests: XCTestCase {
         issueId: Int = 1,
         listIssueLinks: @escaping IssueRelationService.ListIssueLinks = { [] },
         createIssueLink: @escaping IssueRelationService.CreateIssueLink = { _ in },
+        updateIssueLink: @escaping (Int, UpdateLinkRequest) async throws -> CreateLinkResponse = { _, _ in throw CancellationError() },
         deleteIssueLink: @escaping IssueRelationService.DeleteIssueLink = { _ in },
         listUrlLinks: @escaping IssueRelationService.ListUrlLinks = { [] },
         createUrlLink: @escaping IssueRelationService.CreateUrlLink = { _ in },
@@ -87,6 +112,7 @@ final class IssueRelationServiceTests: XCTestCase {
             issueId: issueId,
             listIssueLinks: listIssueLinks,
             createIssueLink: createIssueLink,
+            updateIssueLink: updateIssueLink,
             deleteIssueLink: deleteIssueLink,
             listUrlLinks: listUrlLinks,
             createUrlLink: createUrlLink,
