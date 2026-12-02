@@ -1,6 +1,28 @@
 import cytoscape from 'cytoscape';
 import { afterEach, describe, expect, it } from 'vitest';
-import { createGraphSimulation, graphStyles, nearestTouchNode, zoomStep } from '../../src/components/LinksGraphCanvas';
+import { createGraphSimulation, graphElements, graphStyles, nearestTouchNode, zoomStep } from '../../src/components/LinksGraphCanvas';
+
+it('draws derivation from the original issue to the derived issue while retaining the stored direction', () => {
+  const elements = graphElements({
+    rootId: 1,
+    depth: 1,
+    nodes: [
+      { id: 1, type: 'memo', title: 'Original memo', status: null },
+      { id: 2, type: 'task', title: 'Derived task', status: 'open' },
+    ],
+    edges: [{ id: 8, sourceIssueId: 2, targetIssueId: 1, linkType: 'derived_from' }],
+    labels: [],
+    memberships: [],
+    truncated: false,
+    limits: { issueNodes: 10, issueEdges: 10, labelNodes: 10, memberships: 10 },
+  });
+
+  expect(elements.find(({ data }) => data.id === 'edge-8')?.data).toMatchObject({
+    source: 'issue-1',
+    target: 'issue-2',
+    saved: 'issue-2',
+  });
+});
 
 describe('graph force simulation', () => {
   const elements = [

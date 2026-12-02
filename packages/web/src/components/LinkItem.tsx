@@ -93,7 +93,7 @@ export default function LinkItem({ link, onChangeType, onDelete, isDeleting = fa
 
           {/* Link label and arrow */}
           <span className={`text-xs flex-shrink-0 ${isMissing ? 'text-gray-400' : 'text-gray-500'}`}>
-            {getLinkLabel(link.linkType, link.direction)} {getDirectionArrow(link.direction)}
+            {getLinkLabel(link.linkType, link.direction)} {getDirectionArrow(link.linkType, link.direction)}
           </span>
 
           {/* Target issue link */}
