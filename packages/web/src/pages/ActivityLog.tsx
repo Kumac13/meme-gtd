@@ -16,6 +16,10 @@ import {
 type ViewMode = 'timeline' | 'swimlane';
 type DateRange = '24h' | '7d' | '30d' | 'custom';
 
+const RANGE_HOURS = { '24h': 24, '7d': 7 * 24, '30d': 30 * 24 };
+const PAGE_SIZE = 1000;
+const REFRESH_INTERVAL_MS = 60_000;
+
 export default function ActivityLogPage() {
   useDocumentTitle('Activity');
 
@@ -28,74 +32,80 @@ export default function ActivityLogPage() {
   const [customStart, setCustomStart] = useState<string>(''); // YYYY-MM-DD
   const [customEnd, setCustomEnd] = useState<string>('');     // YYYY-MM-DD
 
-  const { from, to } = useMemo(() => {
-    const now = new Date();
-    switch (dateRange) {
-      case '24h':
-        return {
-          from: new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString(),
-          to: undefined,
-        };
-      case '7d':
-        return {
-          from: new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000).toISOString(),
-          to: undefined,
-        };
-      case '30d':
-        return {
-          from: new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000).toISOString(),
-          to: undefined,
-        };
-      case 'custom':
-        return {
-          from: customStart ? new Date(customStart).toISOString() : undefined,
-          to: customEnd ? new Date(customEnd + 'T23:59:59').toISOString() : undefined,
-        };
-    }
-  }, [dateRange, customStart, customEnd]);
-
   useEffect(() => {
+    let disposed = false;
+    let request: ReturnType<typeof ActivityLogService.listActivityLog> | undefined;
+
+    setLoading(true);
+    setError(null);
+
     async function fetchActivities() {
+      if (request) return;
+
+      const now = Date.now();
+      const from = dateRange === 'custom'
+        ? (customStart ? new Date(customStart + 'T00:00:00').toISOString() : undefined)
+        : new Date(now - RANGE_HOURS[dateRange] * 60 * 60 * 1000).toISOString();
+      const end = dateRange === 'custom' && customEnd
+        ? new Date(customEnd + 'T23:59:59.999').getTime()
+        : now;
+      // ページ間で期間を固定し、新しい履歴は次の更新で取得する。
+      const to = new Date(Math.min(now, end)).toISOString();
+
       try {
-        setLoading(true);
+        const entries: ActivityLogEntry[] = [];
+        let page: ActivityLogEntry[];
+        do {
+          request = ActivityLogService.listActivityLog(
+            undefined, // issueId
+            undefined, // projectId
+            undefined, // labelId
+            undefined, // eventType
+            undefined, // sourceType
+            from,
+            to,
+            PAGE_SIZE,
+            entries.length,
+            'asc',
+          );
+          page = await request;
+          if (disposed) return;
+          entries.push(...page);
+        } while (page.length === PAGE_SIZE);
+
+        setActivities(entries);
         setError(null);
-
-        const response = await ActivityLogService.listActivityLog(
-          undefined, // issueId
-          undefined, // projectId
-          undefined, // labelId
-          undefined, // eventType
-          undefined, // sourceType
-          from,      // from
-          to,        // to
-          100,       // limit
-          undefined, // offset
-          'asc'      // order - oldest first (top), newest last (bottom)
-        );
-
-        setActivities(response as ActivityLogEntry[]);
       } catch (err) {
+        if (disposed) return;
         setError(err instanceof Error ? err.message : 'Failed to load activities');
         console.error('Error fetching activities:', err);
       } finally {
-        setLoading(false);
+        request = undefined;
+        if (!disposed) setLoading(false);
       }
     }
 
-    fetchActivities();
-  }, [from, to]);
+    function refreshWhenVisible() {
+      if (!document.hidden) void fetchActivities();
+    }
+
+    void fetchActivities();
+    const timer = window.setInterval(refreshWhenVisible, REFRESH_INTERVAL_MS);
+    document.addEventListener('visibilitychange', refreshWhenVisible);
+    window.addEventListener('focus', refreshWhenVisible);
+
+    return () => {
+      disposed = true;
+      request?.cancel();
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', refreshWhenVisible);
+      window.removeEventListener('focus', refreshWhenVisible);
+    };
+  }, [dateRange, customStart, customEnd]);
 
   const filteredActivities = useMemo(() => {
     return filterByCategory(activities, category);
   }, [activities, category]);
-
-  if (loading) {
-    return <LoadingState message="Loading activities..." />;
-  }
-
-  if (error) {
-    return <ErrorState error={error} title="Error loading activities" />;
-  }
 
   return (
     <div className={viewMode === 'swimlane' ? 'max-w-7xl mx-auto px-4 py-2' : 'max-w-4xl mx-auto px-4 py-2'}>
@@ -162,7 +172,11 @@ export default function ActivityLogPage() {
         onCategoryChange={setCategory}
       />
 
-      {filteredActivities.length === 0 ? (
+      {loading ? (
+        <LoadingState message="Loading activities..." />
+      ) : error ? (
+        <ErrorState error={error} title="Error loading activities" />
+      ) : filteredActivities.length === 0 ? (
         <EmptyState
           message={category === 'all' ? 'No recent activity' : `No ${category} activity`}
           submessage={
