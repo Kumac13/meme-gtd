@@ -9,12 +9,17 @@ const LinkTypeSchema = z.enum(['parent', 'child', 'relates', 'derived_from']);
 export type LinkType = z.infer<typeof LinkTypeSchema>;
 
 /**
- * Schema for creating a new link
+ * Schema for replacing an existing relationship
  */
-export const CreateLinkRequestSchema = z.object({
+export const UpdateLinkRequestSchema = z.object({
   sourceIssueId: z.number().int().positive().describe('Source issue ID'),
   targetIssueId: z.number().int().positive().describe('Target issue ID'),
   linkType: LinkTypeSchema.describe('Type of relationship between issues'),
+});
+
+export type UpdateLinkRequest = z.infer<typeof UpdateLinkRequestSchema>;
+
+export const CreateLinkRequestSchema = UpdateLinkRequestSchema.extend({
   isPromotion: z
     .boolean()
     .optional()

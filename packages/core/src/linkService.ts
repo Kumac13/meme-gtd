@@ -5,6 +5,7 @@ import { ActivityLogger } from './activity-log/activity-logger.js';
 import {
   ensureDatabase,
   createLink as dbCreateLink,
+  updateLink as dbUpdateLink,
   listLinks as dbListLinks,
   deleteLink as dbDeleteLink,
   findLinkBetween,
@@ -100,71 +101,7 @@ export class LinkService {
     options?: { isPromotion?: boolean }
   ): Link {
     return this.db.transaction(() => {
-      // Validation 1: Self-reference check
-      if (sourceId === targetId) {
-        throw new Error(`Cannot link issue to itself (ID: ${sourceId})`);
-      }
-
-      // Validation 2: Check if source issue exists
-      const sourceStmt = this.db.prepare('SELECT id FROM issues WHERE id = ? AND is_deleted = 0');
-      const sourceExists = sourceStmt.get(sourceId);
-      if (!sourceExists) {
-        throw new Error(`Issue #${sourceId} not found`);
-      }
-
-      // Validation 3: Check if target issue exists
-      const targetStmt = this.db.prepare('SELECT id FROM issues WHERE id = ? AND is_deleted = 0');
-      const targetExists = targetStmt.get(targetId);
-      if (!targetExists) {
-        throw new Error(`Issue #${targetId} not found`);
-      }
-
-      // Validation 4: Check for inverse parent-child link (FR-014)
-      // Only applies to parent/child link types
-      // MUST run before circular check to provide more specific error for 2-node inverse cases
-      const inverseLink = findInverseParentChildLink(this.db, sourceId, targetId, type);
-      if (inverseLink) {
-        throw new Error(
-          `Cannot create inverse parent-child link: Issue #${inverseLink.targetIssueId} is already a ${inverseLink.linkType} of Issue #${inverseLink.sourceIssueId}`
-        );
-      }
-
-      // Validation 5: 2つの Issue の間の関係は1種類のみ。
-      // 種類・向きを問わず、すでにリンクがあれば作成しない。
-      const existing = findLinkBetween(this.db, sourceId, targetId);
-      if (existing) {
-        throw new Error(
-          `Link already exists (source: ${existing.sourceIssueId}, target: ${existing.targetIssueId}, type: ${existing.linkType})`
-        );
-      }
-
-      // Validation 6: Check for circular parent-child hierarchy (FR-013)
-      // Only applies to parent/child link types
-      // Runs after inverse check - catches 3+ node cycles that inverse check doesn't cover
-      if (type === 'parent' || type === 'child') {
-        // Determine which issue would become the ancestor and which the descendant
-        let newAncestorId: number;
-        let newDescendantId: number;
-
-        if (type === 'parent') {
-          // source --parent--> target means source is parent of target
-          newAncestorId = sourceId;
-          newDescendantId = targetId;
-        } else {
-          // type === 'child': source --child--> target means source is child of target
-          newAncestorId = targetId;
-          newDescendantId = sourceId;
-        }
-
-        // Check if newAncestor is already a descendant of newDescendant (would create cycle)
-        // hasAncestor(descendantId, ancestorId) checks if ancestorId is an ancestor of descendantId
-        // We want to check if newAncestorId has newDescendantId as an ancestor
-        if (hasAncestor(this.db, newAncestorId, newDescendantId)) {
-          throw new Error(
-            `Circular relationship detected: Creating this link would form a cycle in the parent-child hierarchy (Issue #${newDescendantId} is already an ancestor of Issue #${newAncestorId})`
-          );
-        }
-      }
+      this.validateRelationship(sourceId, targetId, type);
 
       // Create the link
       const input: CreateLinkInput = {
@@ -189,6 +126,96 @@ export class LinkService {
 
       return link;
     })();
+  }
+
+  update(linkId: number, input: CreateLinkInput): Link {
+    return this.db.transaction(() => {
+      const previous = dbGetLinkById(this.db, linkId);
+      const { sourceIssueId, targetIssueId, linkType } = input;
+      const sameDirection = previous.sourceIssueId === sourceIssueId && previous.targetIssueId === targetIssueId;
+      const oppositeDirection = previous.sourceIssueId === targetIssueId && previous.targetIssueId === sourceIssueId;
+      if (!sameDirection && !oppositeDirection) {
+        throw new Error('The updated relationship must link the same two issues');
+      }
+      this.validateRelationship(sourceIssueId, targetIssueId, linkType, linkId);
+      if (sameDirection && previous.linkType === linkType) return previous;
+
+      const updated = dbUpdateLink(this.db, linkId, input);
+      this.logger.logLinkUpdated(previous, updated);
+      return updated;
+    })();
+  }
+
+  private validateRelationship(
+    sourceId: number,
+    targetId: number,
+    type: Link['linkType'],
+    excludingLinkId?: number
+  ): void {
+    // Validation 1: Self-reference check
+    if (sourceId === targetId) {
+      throw new Error(`Cannot link issue to itself (ID: ${sourceId})`);
+    }
+
+    // Validation 2: Check if source issue exists
+    const activeIssue = this.db.prepare('SELECT id FROM issues WHERE id = ? AND is_deleted = 0');
+    const sourceExists = activeIssue.get(sourceId);
+    if (!sourceExists) {
+      throw new Error(`Issue #${sourceId} not found`);
+    }
+
+    // Validation 3: Check if target issue exists
+    const targetExists = activeIssue.get(targetId);
+    if (!targetExists) {
+      throw new Error(`Issue #${targetId} not found`);
+    }
+
+    // Validation 4: Check for inverse parent-child link (FR-014)
+    // Only applies to parent/child link types
+    // MUST run before circular check to provide more specific error for 2-node inverse cases
+    const inverseLink = findInverseParentChildLink(this.db, sourceId, targetId, type, excludingLinkId);
+    if (inverseLink) {
+      throw new Error(
+        `Cannot create inverse parent-child link: Issue #${inverseLink.targetIssueId} is already a ${inverseLink.linkType} of Issue #${inverseLink.sourceIssueId}`
+      );
+    }
+
+    // Validation 5: 2つの Issue の間の関係は1種類のみ。
+    // 種類・向きを問わず、すでにリンクがあれば作成しない。
+    const existing = findLinkBetween(this.db, sourceId, targetId, excludingLinkId);
+    if (existing) {
+      throw new Error(
+        `Link already exists (source: ${existing.sourceIssueId}, target: ${existing.targetIssueId}, type: ${existing.linkType})`
+      );
+    }
+
+    // Validation 6: Check for circular parent-child hierarchy (FR-013)
+    // Only applies to parent/child link types
+    // Runs after inverse check - catches 3+ node cycles that inverse check doesn't cover
+    if (type === 'parent' || type === 'child') {
+      // Determine which issue would become the ancestor and which the descendant
+      let newAncestorId: number;
+      let newDescendantId: number;
+
+      if (type === 'parent') {
+        // source --parent--> target means source is parent of target
+        newAncestorId = sourceId;
+        newDescendantId = targetId;
+      } else {
+        // type === 'child': source --child--> target means source is child of target
+        newAncestorId = targetId;
+        newDescendantId = sourceId;
+      }
+
+      // Check if newAncestor is already a descendant of newDescendant (would create cycle)
+      // hasAncestor(descendantId, ancestorId) checks if ancestorId is an ancestor of descendantId
+      // We want to check if newAncestorId has newDescendantId as an ancestor
+      if (hasAncestor(this.db, newAncestorId, newDescendantId, excludingLinkId)) {
+        throw new Error(
+          `Circular relationship detected: Creating this link would form a cycle in the parent-child hierarchy (Issue #${newDescendantId} is already an ancestor of Issue #${newAncestorId})`
+        );
+      }
+    }
   }
 
   /**

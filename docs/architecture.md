@@ -181,7 +181,7 @@ Issue 詳細ページのタイトルは `ItemDetail` が描き、GitHub と同�
 
 Activity一覧と詳細タイムラインは、種別アイコン・ID・タイトルを1行に収める `ActivityTarget` を共有する。メモのリンクタイトルは本文を1行に整えた先頭30文字を使う。
 
-Label / Project管理欄は`ManagementSection`、Task / Projectの編集可能な日付cardは`EditableSectionCard`、Taskの作成・詳細日時入力は`ScheduleDateTimeFields`を使う。Link追加は保存済みIssueと作成待ちTaskの両方で`LinkCreationEditor`を使い、永続化と重複検証だけをadapter callbackに残す。
+Label / Project管理欄は`ManagementSection`、Task / Projectの編集可能な日付cardは`EditableSectionCard`、Taskの作成・詳細日時入力は`ScheduleDateTimeFields`を使う。Link追加は保存済みIssueと作成待ちTaskの両方で`LinkCreationEditor`を使い、永続化と重複検証だけをadapter callbackに残す。既存リンクの編集でも `LinkCreationEditor` の種類選択を使う。
 
 Calendarを含むIssue詳細の右パネルは`ItemDetailPanel`を単一の正とし、リソース別の専用Detail panelを増やさない。
 
@@ -199,7 +199,7 @@ Links は `ListPageLayout` と一覧用フィルタを共有し、起点選択�
 | Memos | `/api/memos`, `/api/memos/{id}`, `/{id}/promote-preview`, `/{id}/bookmark`, `/{id}/unbookmark`, `/{memoId}/comments`, `/{memoId}/comments/{commentId}` |
 | Tasks | `/api/tasks`, `/api/tasks/{id}`, `/{id}/close`, `/{id}/cancel`, `/{id}/reopen`, `/{id}/bookmark`, `/{id}/unbookmark`, `/{id}/demote`（旧コピー互換）, `/{id}/archive-to-article`, `/{id}/transfer-to-memo`, `/{taskId}/comments`, `/{taskId}/comments/{commentId}` |
 | Labels | `/api/labels`, `/api/labels/{name}`, `/api/issues/{issueId}/labels`, `/api/issues/{issueId}/labels/{labelId}` |
-| Links | `/api/links`, `/api/links/{id}`, `/api/issues/{id}/links`, `/api/links/graph` |
+| Links | `/api/links`, `/api/links/{id}`（PATCH で種別・向きを変更、DELETE で削除）, `/api/issues/{id}/links`, `/api/links/graph` |
 | URL Links | `/api/issues/{id}/url-links`, `/api/url-links/{id}` |
 | Projects | `/api/projects`, `/api/projects/{id}`, `/{id}/items`, `/{id}/items/{issueId}`, `/api/issues/{id}/projects` |
 | Articles | `/api/articles`, `/api/articles/{id}`、`/{id}/bookmark`、`/{id}/unbookmark`、`/{articleId}/comments`、`/{articleId}/comments/{commentId}` |
@@ -233,6 +233,10 @@ Web/iOS の「Copy Results」「Copy with Comments」は、表示中のフィル
 - **上限とtruncated**: `all` は暴発防止に安全上限（`EXPORT_ALL_CAP`）を持ち、超過時は切り詰めて `truncated: true` を返す（サイレントカットにしない。クライアントは警告を表示）。個人利用規模では通常到達しない。
 - **keyword検索のスニペット**: `all` かつ keyword のときはサーバーが `searchByKeyword` の結果から `matchedComment` を再構築する（loaded と同じ情報を持たせるため）。articles の検索は一覧の LIKE 検索（`ArticleService.list`）でありkeyword検索エンドポイントを使わない点に注意。
 - 実装は `packages/api/src/handlers/searchHandlers.ts` の `searchExportHandler` / `resolveAllMatchIds`。契約の正は `openapi.yaml`。
+
+### Links の更新
+
+`LinkService.update` は変更対象の1本を検証から除外し、作成時と同じ重複・循環チェックを適用する。更新と `link.updated` の記録は同一トランザクションで確定する。
 
 ### Links の読み取り
 

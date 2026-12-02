@@ -94,7 +94,7 @@ function ActivityTimelineItem({ activity, isLast, showDate }: ActivityTimelineIt
 
   // Link events - simple text format
   if (type === 'link') {
-    const linkText = action === 'created' ? 'linked' : 'unlinked';
+    const linkText = action === 'updated' ? 'changed link' : action === 'created' ? 'linked' : 'unlinked';
     const sourceId = activity.payload.source_issue_id;
     return (
       <div className="relative px-4">

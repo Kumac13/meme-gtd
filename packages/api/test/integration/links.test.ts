@@ -18,6 +18,148 @@ describe('Link Operations', () => {
     await cleanup();
   });
 
+  async function createTaskId(title: string): Promise<number> {
+    const response = await app.inject({
+      method: 'POST', url: '/api/tasks', payload: createTaskFixture({ title }),
+    });
+    assert.equal(response.statusCode, 201, response.body);
+    return response.json().id;
+  }
+
+  async function createIssueLink(sourceIssueId: number, targetIssueId: number, linkType: string) {
+    const response = await app.inject({
+      method: 'POST', url: '/api/links', payload: { sourceIssueId, targetIssueId, linkType },
+    });
+    assert.equal(response.statusCode, 201, response.body);
+    return response.json();
+  }
+
+  it('changes type and direction on the original link and records the change once', async () => {
+    const a = await createTaskId('A');
+    const b = await createTaskId('B');
+    const original = await createIssueLink(a, b, 'parent');
+    const payload = { sourceIssueId: b, targetIssueId: a, linkType: 'parent' };
+    const url = `/api/links/${original.id}`;
+    const updated = { ...original, ...payload };
+
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const response = await app.inject({ method: 'PATCH', url, payload });
+      assert.equal(response.statusCode, 200, response.body);
+      assert.deepEqual(response.json(), updated);
+    }
+
+    const fromA = (await app.inject({ method: 'GET', url: `/api/issues/${a}/links` })).json();
+    const fromB = (await app.inject({ method: 'GET', url: `/api/issues/${b}/links` })).json();
+    assert.equal(fromA.length, 1);
+    assert.equal(fromB.length, 1);
+    assert.equal(fromA[0].direction, 'incoming');
+    assert.equal(fromB[0].direction, 'outgoing');
+    const graph = (await app.inject({ method: 'GET', url: '/api/links/graph' })).json();
+    assert.deepEqual(graph.edges, [{ id: original.id, sourceIssueId: b, targetIssueId: a, linkType: 'parent' }]);
+
+    const response = await app.inject({
+      method: 'PATCH', url, payload: { ...payload, linkType: 'derived_from' },
+    });
+    assert.equal(response.statusCode, 200, response.body);
+    assert.deepEqual(response.json(), { ...updated, linkType: 'derived_from' });
+
+    const eventResponse = await app.inject({
+      method: 'GET', url: `/api/activity-log?issueId=${a}&eventType=link.updated`,
+    });
+    assert.equal(eventResponse.statusCode, 200, eventResponse.body);
+    const events = eventResponse.json();
+    assert.equal(events.length, 2);
+    const directionChange = events.find((event: { payload: { previous_source_issue_id: number } }) =>
+      event.payload.previous_source_issue_id === a
+    );
+    assert.deepEqual(directionChange.payload, {
+      link_id: original.id,
+      source_issue_id: b,
+      source_issue_title: 'B',
+      source_issue_type: 'task',
+      target_issue_id: a,
+      target_issue_title: 'A',
+      target_issue_type: 'task',
+      link_type: 'parent',
+      previous_link_type: 'parent',
+      previous_source_issue_id: a,
+      previous_target_issue_id: b,
+    });
+  });
+
+  it('rejects a hierarchy cycle or a changed pair and preserves the original link', async () => {
+    const a = await createTaskId('A');
+    const b = await createTaskId('B');
+    const c = await createTaskId('C');
+    await createIssueLink(a, b, 'parent');
+    await createIssueLink(b, c, 'parent');
+    const original = await createIssueLink(a, c, 'relates');
+    const url = `/api/links/${original.id}`;
+
+    const cycle = await app.inject({
+      method: 'PATCH', url, payload: { sourceIssueId: c, targetIssueId: a, linkType: 'parent' },
+    });
+    assert.equal(cycle.statusCode, 400, cycle.body);
+    assert.match(cycle.body, /Circular relationship/);
+
+    const changedPair = await app.inject({
+      method: 'PATCH', url, payload: { sourceIssueId: a, targetIssueId: b, linkType: 'relates' },
+    });
+    assert.equal(changedPair.statusCode, 400, changedPair.body);
+
+    const missingLink = await app.inject({
+      method: 'PATCH', url: '/api/links/999', payload: { sourceIssueId: a, targetIssueId: c, linkType: 'child' },
+    });
+    assert.equal(missingLink.statusCode, 404, missingLink.body);
+
+    const links = (await app.inject({ method: 'GET', url: `/api/issues/${c}/links?type=relates` })).json();
+    assert.equal(links.length, 1);
+    assert.equal(links[0].id, original.id);
+    assert.equal(links[0].sourceIssueId, original.sourceIssueId);
+    const logs = (await app.inject({ method: 'GET', url: '/api/activity-log?eventType=link.updated' })).json();
+    assert.deepEqual(logs, []);
+  });
+
+  it('rejects a cycle across more than ten links', async () => {
+    const first = await createTaskId('First');
+    let last = first;
+    for (let index = 0; index < 12; index++) {
+      const next = await createTaskId(`Task ${index}`);
+      await createIssueLink(last, next, 'parent');
+      last = next;
+    }
+    const original = await createIssueLink(first, last, 'relates');
+
+    const response = await app.inject({
+      method: 'PATCH',
+      url: `/api/links/${original.id}`,
+      payload: { sourceIssueId: last, targetIssueId: first, linkType: 'parent' },
+    });
+    assert.equal(response.statusCode, 400, response.body);
+    assert.match(response.body, /Circular relationship/);
+  });
+
+  it('preserves both rows when an older database contains duplicate links', async () => {
+    const a = await createTaskId('A');
+    const b = await createTaskId('B');
+    const link = await createIssueLink(a, b, 'relates');
+    app.db.prepare(`
+      INSERT INTO links (source_issue_id, target_issue_id, link_type, created_at)
+      VALUES (?, ?, 'derived_from', ?)
+    `).run(b, a, link.createdAt);
+
+    const response = await app.inject({
+      method: 'PATCH',
+      url: `/api/links/${link.id}`,
+      payload: { sourceIssueId: a, targetIssueId: b, linkType: 'parent' },
+    });
+    assert.equal(response.statusCode, 400, response.body);
+    assert.match(response.body, /Link already exists/);
+
+    const links = (await app.inject({ method: 'GET', url: `/api/issues/${a}/links` })).json();
+    assert.deepEqual(links.map((row: { linkType: string }) => row.linkType).sort(), ['derived_from', 'relates']);
+  });
+
   it('uses a single-line memo preview in links and current and legacy activity payloads', async () => {
     const bodyMd = '短い\n' + '本'.repeat(29);
     const expected = '短い ' + '本'.repeat(27) + '…';

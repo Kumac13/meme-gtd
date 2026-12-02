@@ -10,7 +10,7 @@ export const EVENT_TYPES = [
   'article.created', 'article.updated', 'article.deleted', 'article.bookmarked',
   'label.created', 'label.deleted', 'label.assigned', 'label.removed',
   'project.created', 'project.updated', 'project.deleted', 'project.item_added', 'project.item_removed',
-  'link.created', 'link.deleted',
+  'link.created', 'link.updated', 'link.deleted',
   'comment.created', 'comment.updated', 'comment.deleted',
   'search.exported',
 ] as const;

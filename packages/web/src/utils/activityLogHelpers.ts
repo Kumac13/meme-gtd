@@ -30,6 +30,7 @@ type EventType =
   | 'project.item_added'
   | 'project.item_removed'
   | 'link.created'
+  | 'link.updated'
   | 'link.deleted'
   | 'comment.created'
   | 'comment.updated'
@@ -256,6 +257,7 @@ export function getActivityTitle(activity: ActivityLogEntry): string {
 
     // Link events
     case 'link.created':
+    case 'link.updated':
     case 'link.deleted': {
       const sourceTitle =
         extractString(payload.source_issue_title) ||
@@ -340,6 +342,10 @@ export function getActivityDetails(activity: ActivityLogEntry): string | null {
     // Link events
     case 'link.created':
       return extractString(payload.link_type);
+    case 'link.updated':
+      return payload.previous_link_type === payload.link_type
+        ? 'Link direction changed'
+        : `${extractString(payload.previous_link_type)} → ${extractString(payload.link_type)}`;
     case 'link.deleted':
       return 'Link removed';
 
@@ -416,7 +422,8 @@ export function getActivityLink(activity: ActivityLogEntry): string | null {
       return null;
 
     // Link events
-    case 'link.created': {
+    case 'link.created':
+    case 'link.updated': {
       const sourceIssueType = payload.source_issue_type as 'task' | 'memo' | undefined;
       const sourceIssueId = payload.source_issue_id as number | undefined;
       if (!sourceIssueType || !sourceIssueId) return null;
@@ -731,6 +738,8 @@ export function getShortActionLabel(activity: ActivityLogEntry): string {
       return 'promoted';
     case 'link.created':
       return 'linked';
+    case 'link.updated':
+      return 'link changed';
     case 'link.deleted':
       return 'unlinked';
     case 'comment.created':

@@ -4,6 +4,7 @@ import { memoPreviewTitle, type IssueType } from 'meme-gtd-shared';
 import { NotFoundError, ValidationError } from '../errors/index.js';
 import type {
   CreateLinkRequest,
+  UpdateLinkRequest,
   ListLinksQuery,
   LinksGraphQuery,
   LinkWithDirection,
@@ -68,6 +69,29 @@ export async function createLinkHandler(
       }
       // Duplicate link
       if (error.message.includes('Link already exists')) {
+        throw new ValidationError(error.message);
+      }
+    }
+    throw error;
+  }
+}
+
+export async function updateLinkHandler(
+  request: FastifyRequest<{ Params: { id: string }; Body: UpdateLinkRequest }>,
+  reply: FastifyReply
+) {
+  const linkId = Number(request.params.id);
+  if (!Number.isSafeInteger(linkId) || linkId <= 0) {
+    throw new ValidationError('Link ID must be a positive integer');
+  }
+  const linkService = new LinkService({ db: request.server.db });
+  try {
+    return reply.send(linkService.update(linkId, request.body));
+  } catch (error) {
+    if (error instanceof Error) {
+      const missing = /^(Issue|Link) #(\d+) not found$/.exec(error.message);
+      if (missing) throw new NotFoundError(missing[1], Number(missing[2]));
+      if (/^(The updated relationship|Cannot link issue to itself|Cannot create inverse parent-child link|Link already exists|Circular relationship detected)/.test(error.message)) {
         throw new ValidationError(error.message);
       }
     }

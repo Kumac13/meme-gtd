@@ -239,6 +239,10 @@ curl "http://localhost:3001/api/memos?search=important&bookmarked=true"
 
 ## Links エンドポイント
 
+### PATCH /api/links/{id}
+
+`sourceIssueId`、`targetIssueId`、`linkType` を指定して、既存の2 Issue 間の関係を更新する。作成時と同じ向きで指定する。両端の Issue を入れ替えると向きが変わる。成功時は元の ID と作成日時を持つリンクを 200 で返す。不正な関係は 400、リンクまたは両端の Issue が存在しない場合は 404 を返す。
+
 ### GET /api/links/graph
 
 非削除の Task・Memo・Article と保存済みの Issue 間リンクを、同じ読み取り時点の1レスポンスで返す。起点を省略すると、孤立 Issue を含む全体から検索・フィルタを適用する。

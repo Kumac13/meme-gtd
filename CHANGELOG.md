@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.69.0 - 2026-12-02
+
+### New Features
+
+- Web・iOS の Task・Memo・Article 詳細で、Links の既存リンクの種類と向きを変更できる。変更してもリンクの ID と作成日時は維持される。
+
 ## 0.68.2 - 2026-12-02
 
 ### Bug Fixes

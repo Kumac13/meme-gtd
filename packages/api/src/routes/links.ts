@@ -3,12 +3,14 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import {
   createLinkHandler,
+  updateLinkHandler,
   getLinksGraphHandler,
   listLinksHandler,
   deleteLinkHandler,
 } from '../handlers/linkHandlers.js';
 import {
   CreateLinkRequestSchema,
+  UpdateLinkRequestSchema,
   LinkSchema,
   LinkWithDirectionSchema,
   LinkIdParamsSchema,
@@ -87,6 +89,27 @@ export async function linkRoutes(app: FastifyInstance) {
       },
     },
     listLinksHandler
+  );
+
+  server.patch(
+    '/api/links/:id',
+    {
+      schema: {
+        tags: ['Links'],
+        summary: 'Change link type',
+        description: 'Update the relationship and its direction between the same two issues. Preserves the link ID and creation time.',
+        operationId: 'updateLink',
+        params: LinkIdParamsSchema,
+        body: UpdateLinkRequestSchema,
+        response: {
+          200: LinkSchema,
+          400: ErrorResponseSchema,
+          404: ErrorResponseSchema,
+          500: ErrorResponseSchema,
+        },
+      },
+    },
+    updateLinkHandler
   );
 
   // DELETE /api/links/:id - Delete a link
