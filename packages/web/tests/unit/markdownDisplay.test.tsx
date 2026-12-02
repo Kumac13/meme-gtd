@@ -3,6 +3,7 @@ import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@te
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { LinksService } from '../../src/api/services/LinksService';
 import { useDetailIssueLinks } from '../../src/hooks/useDetailIssueLinks';
+import ItemList from '../../src/components/ItemList';
 import MemoDetail from '../../src/pages/MemoDetail';
 import type { LinkDisplayItem } from '../../src/types/links';
 import { getIssueReferenceTitles } from '../../src/utils/issueReferenceTitles';
@@ -251,6 +252,50 @@ const makeLink = (id: number, type: LinkDisplayItem['targetIssue']['type'], titl
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+});
+
+describe('Memo list issue reference titles', () => {
+  it('updates search highlighting and reference titles together in the timeline', () => {
+    const content = 'before [#12](/tasks/12) after';
+    const titles = getIssueReferenceTitles([makeLink(12, 'task', 'A task')]);
+    const { rerender } = render(
+      <MemoryRouter><MarkdownRenderer content={content} searchQuery="before" /></MemoryRouter>,
+    );
+
+    expect(screen.getByText('before')).toHaveAttribute('data-search-highlight');
+    const fallback = screen.getByRole('link', { name: '#12' });
+    expect(fallback).toHaveAttribute('href', '/tasks/12');
+
+    rerender(
+      <MemoryRouter><MarkdownRenderer content={content} issueReferenceTitles={titles} searchQuery="task" /></MemoryRouter>,
+    );
+
+    const reference = screen.getByRole('link', { name: '#12: A task' });
+    expect(within(reference).getByText('task')).toHaveAttribute('data-search-highlight');
+    expect(screen.getByText(/before/)).not.toHaveAttribute('data-search-highlight');
+  });
+
+  it('preserves a numeric reference crossing the search preview limit and keeps it separately navigable', () => {
+    const content = `keyword ${'x'.repeat(133)} [#12](/tasks/12) trailing text`;
+    const titles = getIssueReferenceTitles([makeLink(12, 'task', 'A task')]);
+    const item = {
+      id: 1, title: null, bodyMd: content, isBookmarked: false,
+      createdAt: '2026-12-02', updatedAt: '2026-12-02',
+    };
+    render(
+      <MemoryRouter>
+        <ItemList items={[item]} itemType="memo" basePath="/memos"
+          memoReferenceTitles={new Map([[item.id, titles]])} searchQuery="keyword" />
+      </MemoryRouter>,
+    );
+
+    const row = screen.getByRole('link', { name: 'Open memo #1' });
+    const reference = screen.getByRole('link', { name: '#12: A task' });
+    expect(row).toHaveAttribute('href', '/memos/1');
+    expect(row).not.toContainElement(reference);
+    expect(reference).toHaveAttribute('href', '/tasks/12');
+    expect(screen.getByText('keyword')).toHaveAttribute('data-search-highlight');
+  });
 });
 
 describe('Detail issue reference titles', () => {

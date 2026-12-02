@@ -43,6 +43,13 @@ struct MemoListView: View {
         return memoStore.memos.reversed()
     }
 
+    private var referenceLoad: MemoListViewModel.ReferenceLoad {
+        .init(
+            revision: viewModel.referenceRevision,
+            sources: memoStore.memos.map(MemoListViewModel.ReferenceSource.init).filter(\.hasReference)
+        )
+    }
+
     var body: some View {
         ScrollViewReader { proxy in
                 ScrollView {
@@ -84,6 +91,10 @@ struct MemoListView: View {
                             pending: pendingThreads.contains(memo.id),
                             snippet: viewModel.searchMatchInfos[memo.id],
                             searchQuery: !viewModel.searchQuery.isEmpty ? viewModel.searchQuery : nil,
+                            issueReferenceTitles: viewModel.referenceTitles[.init(memo)] ?? .init(),
+                            onIssueTap: { id, type in
+                                IssueRouteDestination(id: id, type: type, title: "")?.append(to: &navigationPath)
+                            },
                             onOpen: openMemo
                         )
                         .padding(.horizontal, 16)
@@ -222,6 +233,9 @@ struct MemoListView: View {
                     }
                 }
             }
+        }
+        .task(id: referenceLoad) { [referenceLoad] in
+            await viewModel.loadReferenceTitles(referenceLoad, using: dataSources.issueRelations)
         }
         .observePendingThreads(kind: "memo") { pendingThreads = $0 }
         .toolbar {
