@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.68.0 - 2026-12-02
+
+### New Features
+
+- Web・iOS の Task・Memo・Article 詳細で、コメントのメニューから `Copy as quote` を選べるようにした。コメントを Markdown の引用としてコピーし、末尾に所属アイテムの `#id` を付ける。
+
 ## 0.67.0 - 2026-12-01
 
 ### New Features

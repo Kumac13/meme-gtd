@@ -2,6 +2,7 @@ import SwiftUI
 
 struct IssueItemMenu: View {
     var onCopy: (() -> Void)?
+    var commentQuote: CommentQuote?
     var onEdit: (() -> Void)?
     var onDelete: (() -> Void)?
     var mutationsDisabled = false
@@ -12,6 +13,14 @@ struct IssueItemMenu: View {
             if let onCopy {
                 Button(action: onCopy) {
                     Label("Copy", systemImage: "doc.on.doc")
+                }
+            }
+            if let commentQuote, commentQuote.issueId > 0 {
+                Button {
+                    UIPasteboard.general.string = commentQuote.markdown
+                    HapticManager.notification(.success)
+                } label: {
+                    Label("Copy as quote", systemImage: "quote.bubble")
                 }
             }
             if let onEdit {
@@ -36,6 +45,20 @@ struct IssueItemMenu: View {
     }
 }
 
+struct CommentQuote {
+    let bodyMd: String
+    let issueId: Int
+
+    var markdown: String {
+        let lines = bodyMd
+            .replacingOccurrences(of: "\r\n", with: "\n")
+            .replacingOccurrences(of: "\r", with: "\n")
+            .components(separatedBy: "\n")
+
+        return lines.map { "> " + $0 }.joined(separator: "\n") + " #\(issueId)"
+    }
+}
+
 struct IssueContentCard: View {
     let bodyMd: String
     let createdAt: String
@@ -44,6 +67,7 @@ struct IssueContentCard: View {
     let emptyText: String
     var authorship: ContentAuthorship?
     var copyText: String? = nil
+    var commentQuote: CommentQuote?
     var mutationsDisabled = false
     var deletionDisabled = false
     var onEdit: (() -> Void)?
@@ -63,6 +87,7 @@ struct IssueContentCard: View {
                             UIPasteboard.general.string = copyText ?? bodyMd
                             HapticManager.notification(.success)
                         },
+                        commentQuote: commentQuote,
                         onEdit: onEdit,
                         onDelete: onDelete,
                         mutationsDisabled: mutationsDisabled,
@@ -124,6 +149,7 @@ struct IssueTimeline: View {
                     authorship: ContentAuthorship(
                         createdBy: comment.createdBy, lastEditedBy: comment.lastEditedBy, isComment: true
                     ),
+                    commentQuote: CommentQuote(bodyMd: comment.bodyMd, issueId: issueId),
                     deletionDisabled: deletionDisabled,
                     onEdit: { onEditComment(comment) },
                     onDelete: { onDeleteComment(comment) },

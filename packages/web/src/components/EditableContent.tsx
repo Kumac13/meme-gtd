@@ -7,6 +7,7 @@ import { MarkdownRenderer } from '../utils/markdown';
 import { useKeyboardShortcut } from '../hooks/useKeyboardShortcut';
 import { getShortcutHint } from '../utils/keyboard';
 import { useCopyToClipboard } from '../hooks/useCopyToClipboard';
+import { buildCommentQuote } from '../utils/copyContent';
 import { useTodoMutation } from '../hooks/useTodoMutation';
 import { MarkdownTextarea } from './MarkdownTextarea';
 import { ActionMenu } from './ActionMenu';
@@ -20,6 +21,7 @@ interface EditableContentProps {
   onDelete: () => Promise<void>;
   title?: string | null;
   showTitleEdit?: boolean;
+  quoteIssueId?: number;
   enableInteractiveTodos?: boolean;
   /**
    * Hide the Edit action (Copy/Delete stay available). Used for web-saved
@@ -43,6 +45,7 @@ export default function EditableContent({
   onDelete,
   title,
   showTitleEdit = false,
+  quoteIssueId,
   enableInteractiveTodos = false,
   readOnly = false,
   onIssueLinkClick,
@@ -131,6 +134,10 @@ export default function EditableContent({
             items={[
               ...(!readOnly ? [{ label: 'Edit', onSelect: handleStartEdit }] : []),
               { label: copied ? 'Copied!' : 'Copy', onSelect: handleCopy },
+              ...(quoteIssueId === undefined ? [] : [{
+                label: 'Copy as quote',
+                onSelect: async () => { await copy(buildCommentQuote(content, quoteIssueId)); },
+              }]),
               { label: 'Delete', onSelect: handleDelete, destructive: true },
             ]}
           />

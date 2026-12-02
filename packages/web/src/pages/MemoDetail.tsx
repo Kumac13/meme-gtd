@@ -19,6 +19,7 @@ import { LabelBadge } from '../components/LabelBadge';
 import MobileFloatingComposer from '../components/MobileFloatingComposer';
 import { formatTimelineTime, shouldShowGapTimestamp } from '../utils/memoTimeline';
 import { useCopyToClipboard } from '../hooks/useCopyToClipboard';
+import { buildCommentQuote } from '../utils/copyContent';
 import { useAutoGrow } from '../hooks/useAutoGrow';
 import { ProjectsSection } from '../components/ProjectsSection';
 import { LabelsSection } from '../components/LabelsSection';
@@ -49,6 +50,7 @@ interface MobileThreadItemProps {
   labels?: string[];
   showInlineTime?: boolean;
   showMenu?: boolean;
+  quoteIssueId?: number;
   onSave: (content: string) => Promise<void>;
   onDelete: () => Promise<void>;
 }
@@ -60,6 +62,7 @@ function MobileThreadItem({
   labels,
   showInlineTime = false,
   showMenu = true,
+  quoteIssueId,
   onSave,
   onDelete,
 }: MobileThreadItemProps) {
@@ -107,6 +110,10 @@ function MobileThreadItem({
           items={[
             { label: 'Edit', onSelect: () => setIsEditing(true) },
             { label: copied ? 'Copied!' : 'Copy', onSelect: () => copy(content) },
+            ...(quoteIssueId === undefined ? [] : [{
+              label: 'Copy as quote',
+              onSelect: async () => { await copy(buildCommentQuote(content, quoteIssueId)); },
+            }]),
             { label: 'Delete', onSelect: handleDelete, destructive: true },
           ]}
         />
@@ -393,6 +400,7 @@ function MemoDetailPage({ id }: { id?: string }) {
                   )}
                   <MobileThreadItem
                     content={comment.bodyMd}
+                    quoteIssueId={comment.issueId}
                     issueReferenceTitles={issueLinks.titles}
                     createdAt={comment.createdAt}
                     showMenu
