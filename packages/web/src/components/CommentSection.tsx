@@ -113,6 +113,7 @@ export default function CommentSection({
                   <EditableContent
                     key={key}
                     content={entry.comment.bodyMd}
+                    quoteIssueId={entry.comment.issueId}
                     createdAt={entry.comment.createdAt}
                     updatedAt={entry.comment.updatedAt}
                     authorship={showAuthorship ? {

@@ -15,6 +15,10 @@ async function writeToClipboard(text: string): Promise<void> {
   await navigator.clipboard.writeText(text);
 }
 
+export function buildCommentQuote(body: string, issueId: number): string {
+  return `> ${body.replace(/\r\n|\r|\n/g, '\n> ')} #${issueId}`;
+}
+
 export interface CopyContentOptions {
   title: string | null;
   body: string;

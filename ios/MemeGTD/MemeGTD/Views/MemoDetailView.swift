@@ -91,6 +91,9 @@ struct MemoDetailView: View {
                                         UIPasteboard.general.string = item.bodyMd
                                         HapticManager.notification(.success)
                                     },
+                                    commentQuote: item.commentId.map { _ in
+                                        CommentQuote(bodyMd: item.bodyMd, issueId: memo.id)
+                                    },
                                     onIssueTap: { id, type in
                                         onNavigateToLinkedIssue?(id, type, "")
                                     },
