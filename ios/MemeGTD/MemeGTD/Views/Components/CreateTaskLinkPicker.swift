@@ -12,7 +12,8 @@ struct CreateTaskLinkPicker: View {
                 targetIssueId: $0.targetIssueId,
                 title: $0.title,
                 item: nil,
-                linkType: $0.linkType
+                iconName: $0.linkType.iconName,
+                displayLabel: $0.linkType.displayLabel
             )
         }
     }

@@ -276,10 +276,11 @@ struct IssueInfoSheet<VM: IssueMetadataProvider>: View {
                                             }
                                         }) {
                                             HStack(spacing: 6) {
-                                                Image(systemName: link.linkType.iconName)
+                                                Image(systemName: link.iconName)
                                                     .font(.system(size: 11, weight: .medium))
                                                     .foregroundColor(.textPrimary)
                                                     .frame(width: 12)
+                                                    .accessibilityHidden(true)
 
                                                 IssueTypeBadge(type: link.targetIssue.type)
 
@@ -289,6 +290,7 @@ struct IssueInfoSheet<VM: IssueMetadataProvider>: View {
                                                     .lineLimit(1)
                                             }
                                         }
+                                        .accessibilityValue(link.displayLabel)
                                         Spacer()
                                         if !isReadOnly && !connectivity.isOfflineReadOnly {
                                             linkActions(link, provider: linkProvider)
@@ -506,7 +508,7 @@ struct IssueInfoSheet<VM: IssueMetadataProvider>: View {
             Menu("Change type", systemImage: "arrow.trianglehead.clockwise.rotate.90") {
                 IssueLinkTypeOptions(
                     issueTypeLabel: provider.issueTypeLabel,
-                    selection: link.direction == .outgoing ? link.linkType : nil
+                    selection: link.typeFromCurrentIssue
                 ) { type in
                     guard changingLinkIDs.insert(link.id).inserted else { return }
                     Task {
@@ -542,7 +544,8 @@ struct IssueInfoSheet<VM: IssueMetadataProvider>: View {
                 targetIssueId: link.targetIssue.id,
                 title: link.targetIssue.displayTitle,
                 item: provider.linkedPickerItems.first { $0.id == link.targetIssue.id },
-                linkType: link.linkType
+                iconName: link.iconName,
+                displayLabel: link.displayLabel
             )
         }
     }
