@@ -1,6 +1,6 @@
 import type { FastifyRequest, FastifyReply } from 'fastify';
-import { MemoService } from 'meme-gtd-core';
-import { NotFoundError } from '../errors/index.js';
+import { LinkOriginError, MemoService } from 'meme-gtd-core';
+import { NotFoundError, ValidationError } from '../errors/index.js';
 import type {
   CreateMemoRequest,
   UpdateMemoRequest,
@@ -17,10 +17,11 @@ export async function createMemoHandler(
   const memoService = new MemoService({ db: request.server.db });
 
   try {
-    const memo = memoService.create({ bodyMd });
+    const memo = memoService.create({ bodyMd }, request.body.commentOrigin);
     const labels = memoService.listLabels(memo.id);
     return reply.status(201).send({ ...memo, labels });
   } catch (error) {
+    if (error instanceof LinkOriginError) throw new ValidationError(error.message);
     throw error;
   }
 }

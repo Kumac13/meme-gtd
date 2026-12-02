@@ -16,6 +16,19 @@ export class MemosService {
     public static createMemo(
         requestBody: {
             /**
+             * Create a derived_from link to the source issue and its comment in the same transaction
+             */
+            commentOrigin?: {
+                /**
+                 * Issue that owns the source comment
+                 */
+                issueId: number;
+                /**
+                 * Source comment
+                 */
+                commentId: number;
+            };
+            /**
              * Memo content in Markdown format
              */
             bodyMd: string;

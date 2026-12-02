@@ -340,14 +340,16 @@ export class ActivityLogger {
     linkId: number,
     linkType: string,
     sourceIssueId: number,
-    targetIssueId: number
+    targetIssueId: number,
+    origin?: Pick<Link, 'originIssueId' | 'originCommentId'>
   ): void {
     const payload = buildLinkCreatedPayload(
       this.db,
       linkId,
       linkType,
       sourceIssueId,
-      targetIssueId
+      targetIssueId,
+      origin
     );
     createActivityLog(this.db, {
       eventType: 'link.created',
@@ -358,7 +360,7 @@ export class ActivityLogger {
 
   logLinkUpdated(previous: Link, updated: Link): void {
     const payload = buildLinkCreatedPayload(
-      this.db, updated.id, updated.linkType, updated.sourceIssueId, updated.targetIssueId
+      this.db, updated.id, updated.linkType, updated.sourceIssueId, updated.targetIssueId, updated
     );
     createActivityLog(this.db, {
       eventType: 'link.updated',

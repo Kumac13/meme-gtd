@@ -5,6 +5,8 @@ import { iso8601DatetimeRegex } from './taskSchemas.js';
  * Query schema for GET /api/sync/changes — pull the change feed after a cursor.
  */
 export const SyncChangesQuerySchema = z.object({
+  includeLinks: z.enum(['true', 'false']).optional()
+    .describe('Include links with recorded origins and their deletion records when true'),
   since: z.coerce
     .number()
     .int()
@@ -40,7 +42,7 @@ export type SyncChangesQuery = z.infer<typeof SyncChangesQuerySchema>;
  */
 export const SyncChangeSchema = z.object({
   serverSeq: z.number().int().positive().describe('Global monotonic sequence number of this change'),
-  entity: z.enum(['issue', 'comment', 'label', 'issue_label']).describe('Entity kind this change applies to'),
+  entity: z.enum(['issue', 'comment', 'label', 'issue_label', 'link']).describe('Entity kind this change applies to'),
   op: z.enum(['upsert', 'delete']).describe('upsert: apply the row in data; delete: remove the entity identified by data'),
   data: z.record(z.any()).describe('Entity payload; shape depends on entity and op (see endpoint description)'),
 });
@@ -85,6 +87,13 @@ export const SyncPushOperationSchema = z
       .describe('The server updatedAt this edit was based on. Compared for equality only; mismatch triggers conflict handling.'),
     payload: z
       .object({
+        commentOrigin: z.object({
+          issueUuid: z.string().min(1).max(128),
+          commentUuid: z.string().min(1).max(128),
+        }).optional().describe('Source comment for memo, task, article or link creation'),
+        originIssueUuid: z.string().min(1).max(128).optional().describe('Source issue for replaying a whole-issue provenance link'),
+        restoreLinksSeparately: z.literal(true).optional()
+          .describe('During bulk migration, omit automatic mention links because the client replays saved links separately'),
         bodyMd: z.string().optional().describe('Body content (required for memo/comment/article create; optional for task)'),
         isBookmarked: z.boolean().optional().describe('Bookmark state (memo only)'),
         createdAt: z.string().optional().describe('Offline authoring time to preserve (create only)'),
@@ -137,6 +146,16 @@ export const SyncPushOperationSchema = z
       .describe('Operation payload; omitted for delete. Which fields apply depends on entity.'),
   })
   .superRefine((op, ctx) => {
+    const { commentOrigin, originIssueUuid, restoreLinksSeparately } = op.payload ?? {};
+    if (commentOrigin && (op.type !== 'create' || !['memo', 'task', 'article', 'link'].includes(op.entity))) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['payload', 'commentOrigin'], message: 'Comment origin is only supported for memo, task, article and link creates' });
+    }
+    if (originIssueUuid && (op.entity !== 'link' || op.type !== 'create' || commentOrigin)) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['payload', 'originIssueUuid'], message: 'Issue-only origin is only supported for link creates without a comment origin' });
+    }
+    if (restoreLinksSeparately && (op.type !== 'create' || !['memo', 'task', 'article'].includes(op.entity))) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['payload', 'restoreLinksSeparately'], message: 'Restoring links separately is supported for memo, task and article creates' });
+    }
     if (op.entity === 'task' && op.type === 'update') {
       const status = op.payload?.status;
       const allowed = new Set(['status']);

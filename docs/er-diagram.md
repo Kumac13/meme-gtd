@@ -84,6 +84,9 @@ erDiagram
         INTEGER  source_issue_id FK
         INTEGER  target_issue_id FK
         TEXT     link_type "parent|child|relates|derived_from"
+        INTEGER  origin_issue_id "nullable"
+        INTEGER  origin_comment_id "nullable"
+        INTEGER  server_seq "nullable"
         TEXT     created_at
     }
 
@@ -214,7 +217,8 @@ erDiagram
 
 - `link_type`: `parent` / `child` / `relates` / `derived_from`
 - 2つの Issue の間に持てるリンクは1本だけ（種類・向きを問わない）。DB 制約ではなくサービス層で検証する（詳細: `docs/architecture.md` 設計意図）
-- `derived_from` は memo→task 昇格時に張られ、元メモとの追跡に使う
+- 作成元を記録するリンクは `origin_issue_id`（元 Issue）と、コメント起点なら `origin_comment_id`（元 Issue に属するコメント）を保持する。リンクの方向・種別の変更や、元コメントの論理削除後も ID は保持する。既存リンクの作成元は推測しない
+- `server_seq` は作成元を記録したリンクに差分同期用トリガーで付ける。物理削除は `sync_link_tombstones` に記録する
 - `relates` は本文・コメント内の `#id` メンションから自動作成される（詳細: `docs/architecture.md` 設計意図）
 
 ### projects

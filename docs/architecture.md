@@ -236,7 +236,9 @@ Web/iOS の「Copy Results」「Copy with Comments」は、表示中のフィル
 
 ### Links の更新
 
-`LinkService.update` は変更対象の1本を検証から除外し、作成時と同じ重複・循環チェックを適用する。更新と `link.updated` の記録は同一トランザクションで確定する。
+`LinkService.update` は変更対象の1本を検証から除外し、作成時と同じ重複・循環チェックを適用する。更新と `link.updated` の記録は同一トランザクションで確定する。作成元の Issue・コメント ID はリンクの方向・種別とは独立して保存する。
+
+Task・Memo・Article の作成 API は任意の `commentOrigin` を受け取る。非削除の Issue に指定コメントが属することを検証し、派生先を source、元 Issue を target とする `derived_from` を作成と同じトランザクションで保存する。リンク作成アクティビティにも元 Issue と元コメントの ID を記録する。
 
 ### Links の読み取り
 
@@ -246,8 +248,8 @@ Web/iOS の「Copy Results」「Copy with Comments」は、表示中のフィル
 
 iOSのオフライン対応（Phase 2で導入）。iOS側はローカルDB + 保留書き込みキュー（Outbox）を持ち、**push→pull** の順で同期する。データモデル側の基盤（uuid / server_seq / tombstone、SQLiteトリガによる打刻）は `docs/er-diagram.md` の「同期基盤」を参照。
 
-- **差分プル**: `GET /api/sync/changes?since=<server_seq>` が issues / comments / labels / issue_labels の変更を serverSeq 昇順で返す。論理削除行（`isDeleted=true`）も含めて返すためクライアントは削除を検知できる（既存の一覧エンドポイントは従来どおり `is_deleted=0` のみ）。ハード削除される labels / issue_labels は `op:'delete'` のトンボストーンとして届く。issue は type 不問で全件返す（task/article の閲覧キャッシュも同じフィードで成立）
-- **push**: `POST /api/sync/push` がクライアントの保留操作（memo / comment の create / update / delete、Task の作成・status のみの更新、手動 Article の作成）をFIFOで適用する。op ごとに個別トランザクション（部分成功）。`opId` による冪等化（再送は記録済み結果を返す）。実装は `packages/core/src/syncService.ts`（`SyncService`）で、mutation は対象のドメインサービスを経由するため activity log は通常どおり記録される
+- **差分プル**: `GET /api/sync/changes?since=<server_seq>` が issues / comments / labels / issue_labels の変更を serverSeq 昇順で返す。論理削除行（`isDeleted=true`）も含めて返すためクライアントは削除を検知できる（既存の一覧エンドポイントは従来どおり `is_deleted=0` のみ）。ハード削除される labels / issue_labels は `op:'delete'` のトンボストーンとして届く。issue は type 不問で全件返す（task/article の閲覧キャッシュも同じフィードで成立）。`includeLinks=true` では作成元を記録したリンクの upsert・delete も返す
+- **push**: `POST /api/sync/push` がクライアントの保留操作（memo / comment の create / update / delete、Task の作成・status のみの更新、手動 Article の作成）をFIFOで適用する。op ごとに個別トランザクション（部分成功）。`opId` による冪等化（再送は記録済み結果を返す）。実装は `packages/core/src/syncService.ts`（`SyncService`）で、mutation は対象のドメインサービスを経由するため activity log は通常どおり記録される。コメント起点の作成では、元 Issue と元コメントを UUID で解決して派生リンクも同じ op で保存する
 - **移行用 create entity**: push は `task` / `article` / `label` / `issue_label` / `link` の作成も受け付ける（iOS Standalone→Server の一方向移行用）。冪等: opId 台帳 + 自然キー（uuid / name / 組）で `alreadyApplied`、参照未解決は `skipped` + `reason`。iOS 側は `Shared/Sync/MigrationService.swift` が依存順（labels → issues → issue_labels → comments → links）・500件ページ分割・**決定的 opId**（`migrate-<entity>-<キー>`）で全件送信し、成功時のみ `appMode=server` + カーソル設定に切り替える（失敗時は Standalone のまま、再実行で重複しない）
 - **競合ルール**:
   - 順序の正は `server_seq` のみ。`updatedAt` は**等値比較のみ**（大小比較禁止 — クロックスキューと秒/ミリ秒精度差を回避）
@@ -280,7 +282,7 @@ iOS Standalone では共通の `IssueRecord` を受け取る `LocalIssueConversi
 ## 設計意図（変更前に理解すべき判断）
 
 - **activity_logはappend-only**: SQLiteトリガー（`schema/009_activity_log_immutability.sql`）でUPDATE/DELETEを禁止。イベントソーシングの監査ログとして設計。
-- **promote-previewはサーバ側で生成（例外: iOS Standalone）**: memo→task昇格時の本文整形（メモ本文 + `## コメント` セクション inline）は `GET /api/memos/{id}/promote-preview` が正。Web/iOS（Serverモード）/CLIすべてこれを使ってフォーム/エディタの初期値を埋める。昇格の実行は、Web/iOSでは preview を初期値にしたタスク作成 + `derived_from` リンク作成で構成し、CLIは `mgtd memo promote`（core直接）で行う。**唯一の例外は iOS Standalone モード**: サーバーが存在しないため `ios/MemeGTD/Shared/Promote/PromoteEngine.swift` に同一仕様の Swift 実装を持つ（TS 実行出力とのパリティを XCTest で固定）。**promote 整形の仕様（`buildPromoteBody` 等）を変更するときは TS と Swift の両実装 + パリティテストを同時に更新すること。** `memo.promoted` イベントは `LinkService.create` の `isPromotion` オプション（`POST /api/links` の同名フィールド）で記録する。昇格経路だけがこれを渡し、手動リンク作成や sync 移行時のリンク再作成は渡さない（リンクの形状で判定すると手動 task→memo `derived_from` を昇格と誤検出するため、呼び出し元の意図で判定する）。
+- **promote-previewはサーバ側で生成（例外: iOS Standalone）**: memo→task昇格時の本文整形（メモ本文 + `## コメント` セクション inline）は `GET /api/memos/{id}/promote-preview` が正。Web/iOS（Serverモード）/CLIすべてこれを使ってフォーム/エディタの初期値を埋める。昇格の実行は、Web/iOSでは preview を初期値にしたタスク作成 + `derived_from` リンク作成で構成し、CLIは `mgtd memo promote`（core直接）で行う。**唯一の例外は iOS Standalone モード**: サーバーが存在しないため `ios/MemeGTD/Shared/Promote/PromoteEngine.swift` に同一仕様の Swift 実装を持つ（TS 実行出力とのパリティを XCTest で固定）。**promote 整形の仕様（`buildPromoteBody` 等）を変更するときは TS と Swift の両実装 + パリティテストを同時に更新すること。** `memo.promoted` イベントは `LinkService.create` の `isPromotion` オプション（`POST /api/links` の同名フィールド）で記録し、元メモをリンクの作成元に保存する。昇格経路だけがこれを渡し、手動リンク作成や sync 移行時のリンク再作成は渡さない（リンクの形状で判定すると手動 task→memo `derived_from` を昇格と誤検出するため、呼び出し元の意図で判定する）。
 - **スケジュールフィールドは新形式を使う**: `scheduledStart`/`scheduledEnd`/`isAllDay`/`actualStart`/`actualEnd` が現行。`scheduledOn`/`startTime`/`endTime`/`endDate`/`duration` は非推奨（後方互換のため残存）。新規コードで旧形式を使わない。
 - **Zodスキーマとsharedの型は意図的に別物**: sharedはドメイン型（純粋なinterface）、apiのZodはHTTP契約（バリデーションルール・ページネーション等を含む）。統合しないこと。
 - **2つの Issue の間のリンクは1本だけ**: 種類（parent / child / relates / derived_from）・向きを問わず、すでにリンクがある2者への作成は `LinkService.create` がエラーにする。手動（Web / iOS / CLI）・MCP・同期のリンク作成はすべてここを通る。iOS Standalone はサーバーを通らないため `LocalIssueRelationsDataSource.createLink` に同じ検証を持つ。**この決まりを変えるときは両方を同時に更新すること。** DB の一意制約は持たない。

@@ -55,6 +55,7 @@ export async function healthRoutes(app: FastifyInstance) {
         status: dbStatus,
         version: VERSION,
         supportsTaskSyncWrites: true,
+        supportsCommentOriginSyncWrites: true,
         uptimeSeconds: Math.round(process.uptime()),
         timestamp: new Date().toISOString(),
         db: { status: dbStatus, schemaVersion },

@@ -20,7 +20,7 @@ import {
 } from 'meme-gtd-db';
 import { ArticleService, LabelService, MemoService, TaskService } from './index.js';
 import { ProvenancePermissionError, requireTaskCommentOwnership } from './provenance.js';
-import { LinkService } from './linkService.js';
+import { LinkOriginError, LinkService } from './linkService.js';
 import { ProjectService } from './projectService.js';
 import { UrlLinkService } from './urlLinkService.js';
 
@@ -52,6 +52,9 @@ export interface SyncPushOperation {
   /** The server updatedAt this edit was based on; null when unknown. */
   baseUpdatedAt?: string | null;
   payload?: {
+    commentOrigin?: { issueUuid: string; commentUuid: string };
+    originIssueUuid?: string;
+    restoreLinksSeparately?: boolean;
     bodyMd?: string;
     isBookmarked?: boolean;
     createdAt?: string;
@@ -169,8 +172,8 @@ export class SyncService {
     this.urlLinkService = new UrlLinkService({ db: this.db, sourceType: options.sourceType });
   }
 
-  public listChanges(since: number, limit: number): SyncChangesPage {
-    return listSyncChanges(this.db, since, limit);
+  public listChanges(since: number, limit: number, includeLinks = false): SyncChangesPage {
+    return listSyncChanges(this.db, since, limit, includeLinks);
   }
 
   public applyPush(deviceId: string, operations: SyncPushOperation[]): SyncPushResult {
@@ -195,7 +198,7 @@ export class SyncService {
       try {
         result = this.db.transaction(() => this.applyEntityOp(deviceId, op))();
       } catch (error) {
-        if (!(error instanceof ProvenancePermissionError)) throw error;
+        if (!(error instanceof ProvenancePermissionError) && !(error instanceof LinkOriginError)) throw error;
         result = { opId: op.opId, status: 'skipped', uuid: op.uuid, reason: error.message };
       }
       recordAppliedOp(this.db, op.opId, deviceId, JSON.stringify(result));
@@ -269,6 +272,7 @@ export class SyncService {
       return this.db.transaction(() => {
         const task = this.taskService.createFromSync({
           uuid: op.uuid,
+          restoreLinksSeparately: payload.restoreLinksSeparately,
           title: payload.title!,
           bodyMd: payload.bodyMd,
           status: payload.status,
@@ -281,7 +285,7 @@ export class SyncService {
           actualEnd: payload.actualEnd,
           createdAt: payload.createdAt,
           updatedAt: payload.updatedAt
-        });
+        }, this.resolveCommentOrigin(payload.commentOrigin));
         for (const name of new Set(payload.labels)) {
           const label = getLabelByName(this.db, name);
           if (!label) throw new Error(`Label '${name}' was not found`);
@@ -368,6 +372,7 @@ export class SyncService {
 
     const article = this.articleService.createFromSync({
       uuid: op.uuid,
+      restoreLinksSeparately: op.payload.restoreLinksSeparately,
       title: op.payload.title,
       bodyMd: op.payload.bodyMd,
       origin: op.payload.origin ?? 'web',
@@ -375,7 +380,7 @@ export class SyncService {
       siteName: op.payload.meta?.siteName,
       archivedAt: op.payload.meta?.archivedAt,
       createdAt: op.payload.createdAt
-    });
+    }, this.resolveCommentOrigin(op.payload.commentOrigin));
     return {
       opId: op.opId,
       status: 'applied',
@@ -498,6 +503,16 @@ export class SyncService {
       };
     }
 
+    const commentOrigin = this.resolveCommentOrigin(op.payload.commentOrigin, true);
+    const originIssue = op.payload.originIssueUuid ? this.resolveIssue(op.payload.originIssueUuid) : undefined;
+    if (op.payload.originIssueUuid && !originIssue) {
+      throw new LinkOriginError(`Origin issue not found for uuid ${op.payload.originIssueUuid}`);
+    }
+    const linkOrigin = {
+      originIssueId: commentOrigin?.issueId ?? originIssue?.id,
+      originCommentId: commentOrigin?.commentId,
+      allowDeletedComment: true,
+    };
     const existing = findLink(this.db, {
       sourceIssueId: source.id,
       targetIssueId: target.id,
@@ -529,7 +544,7 @@ export class SyncService {
     }
 
     try {
-      const link = this.linkService.create(source.id, target.id, op.payload.linkType);
+      const link = this.linkService.create(source.id, target.id, op.payload.linkType, linkOrigin);
       return {
         opId: op.opId,
         status: 'applied',
@@ -546,6 +561,16 @@ export class SyncService {
         reason: e instanceof Error ? e.message : 'link validation failed'
       };
     }
+  }
+
+  private resolveCommentOrigin(origin: NonNullable<SyncPushOperation['payload']>['commentOrigin'], allowDeletedComment = false) {
+    if (!origin) return undefined;
+    const issue = this.resolveIssue(origin.issueUuid);
+    const comment = findCommentByUuid(this.db, origin.commentUuid);
+    if (!issue || !comment || (!allowDeletedComment && comment.isDeleted) || comment.issueId !== issue.id) {
+      throw new LinkOriginError('Source comment was not found on the origin issue');
+    }
+    return { issueId: issue.id, commentId: comment.id };
   }
 
   /** Resolve an issue reference by uuid; soft-deleted rows do not qualify. */
@@ -582,10 +607,11 @@ export class SyncService {
 
     const memo = this.memoService.createFromSync({
       uuid: op.uuid,
+      restoreLinksSeparately: op.payload?.restoreLinksSeparately,
       bodyMd: op.payload?.bodyMd ?? '',
       createdAt: op.payload?.createdAt,
       isBookmarked: op.payload?.isBookmarked
-    });
+    }, this.resolveCommentOrigin(op.payload?.commentOrigin));
     return {
       opId: op.opId,
       status: 'applied',

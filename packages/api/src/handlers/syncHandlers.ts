@@ -12,9 +12,9 @@ export async function getSyncChangesHandler(
   request: FastifyRequest<{ Querystring: SyncChangesQuery }>,
   reply: FastifyReply
 ) {
-  const { since, limit } = request.query;
+  const { since, limit, includeLinks } = request.query;
   const syncService = new SyncService({ db: request.server.db, actor: requestActor(request) });
-  const page = syncService.listChanges(since, limit ?? DEFAULT_CHANGES_LIMIT);
+  const page = syncService.listChanges(since, limit ?? DEFAULT_CHANGES_LIMIT, includeLinks === 'true');
   return reply.send(page);
 }
 

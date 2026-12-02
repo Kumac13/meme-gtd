@@ -1,9 +1,11 @@
 import { z } from 'zod';
+import { CommentOriginSchema } from './commentOriginSchemas.js';
 
 /**
  * Schema for creating a new article
  */
 export const CreateArticleRequestSchema = z.object({
+  commentOrigin: CommentOriginSchema.optional(),
   title: z.string().min(1, 'Article title is required').describe('Article title'),
   bodyMd: z.string().describe('Article content in Markdown format'),
   originalUrl: z.string().url('Must be a valid URL').optional().describe('Original URL (present for web-saved articles; omit for manual creation)'),

@@ -24,7 +24,7 @@ export async function syncRoutes(app: FastifyInstance) {
         tags: ['Sync'],
         summary: 'List changes after a cursor',
         description:
-          'Return all changes (issues, comments, labels, issue_labels) with serverSeq greater than the cursor, ordered by serverSeq ascending. Soft-deleted issues/comments are included as upserts with isDeleted=true; hard-deleted labels/issue_labels arrive as op:delete tombstones. Pull with since=0 to bootstrap, then repeat with since=<last serverSeq> while hasMore is true.',
+          'Return all changes (issues, comments, labels, issue_labels) with serverSeq greater than the cursor, ordered by serverSeq ascending. Soft-deleted issues/comments are included as upserts with isDeleted=true; hard-deleted labels/issue_labels arrive as op:delete tombstones. Set includeLinks=true to also receive upserts and delete tombstones for links with recorded origins. Pull with since=0 to bootstrap, then repeat with since=<last serverSeq> while hasMore is true.',
         operationId: 'listSyncChanges',
         querystring: SyncChangesQuerySchema,
         response: {

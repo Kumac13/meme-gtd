@@ -241,7 +241,7 @@ curl "http://localhost:3001/api/memos?search=important&bookmarked=true"
 
 ### PATCH /api/links/{id}
 
-`sourceIssueId`、`targetIssueId`、`linkType` を指定して、既存の2 Issue 間の関係を更新する。作成時と同じ向きで指定する。両端の Issue を入れ替えると向きが変わる。成功時は元の ID と作成日時を持つリンクを 200 で返す。不正な関係は 400、リンクまたは両端の Issue が存在しない場合は 404 を返す。
+`sourceIssueId`、`targetIssueId`、`linkType` を指定して、既存の2 Issue 間の関係を更新する。作成時と同じ向きで指定する。両端の Issue を入れ替えると向きが変わる。成功時は元の ID・作成日時・作成元を持つリンクを 200 で返す。作成元がある場合は `originIssueId`、コメント起点の場合は `originCommentId` も含める。不正な関係は 400、リンクまたは両端の Issue が存在しない場合は 404 を返す。
 
 ### GET /api/links/graph
 
@@ -257,7 +257,7 @@ curl "http://localhost:3001/api/memos?search=important&bookmarked=true"
 | `bookmarked` | `true` でブックマーク済みに絞る。省略または `false` で全件 |
 | `includeLabels` | `true` で返す Issue のラベル付与を含める。既定は `false` |
 
-検索・ラベル・プロジェクト・ブックマークは条件間を AND とする。起点ありでは到達範囲を確定した後に条件を適用し、起点は条件に合わなくても返す。途中の点が表示条件で落ちても、その先に到達していれば表示対象になる。辺は保存時の source・target と種別を保ち、返却する Issue を両端に持つ辺を含める。
+検索・ラベル・プロジェクト・ブックマークは条件間を AND とする。起点ありでは到達範囲を確定した後に条件を適用し、起点は条件に合わなくても返す。途中の点が表示条件で落ちても、その先に到達していれば表示対象になる。辺は保存時の source・target、種別、作成元を保ち、返却する Issue を両端に持つ辺を含める。
 
 `rootId`・`depth` の省略値はレスポンスで `null`。空結果は 200 と空配列、不正な値や起点なしの `depth` は 400、存在しない・削除済み・対象外種別の起点は 404。成功レスポンスは `Cache-Control: no-store`。
 
@@ -277,6 +277,7 @@ curl "http://localhost:3001/api/memos?search=important&bookmarked=true"
 |---|---|---|
 | `since` | number（必須） | このserverSeqより後の変更を返す。初回フルプルは `0` |
 | `limit` | number | 1ページの最大件数（デフォルト500、最大1000） |
+| `includeLinks` | `true` / `false` | `true` で作成元を記録したリンクの更新と削除を含める |
 
 ```bash
 # 初回フルプル

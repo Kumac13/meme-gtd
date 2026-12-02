@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { CommentOriginSchema } from './commentOriginSchemas.js';
 import { ActorSchema } from './actorSchema.js';
 import { TASK_KINDS } from 'meme-gtd-shared';
 
@@ -26,6 +27,7 @@ export const iso8601DatetimeRegex = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/;
  * Schema for creating a new task
  */
 export const CreateTaskRequestSchema = z.object({
+  commentOrigin: CommentOriginSchema.optional(),
   title: z.string().min(1, 'Task title is required').describe('Task title'),
   bodyMd: z.string().optional().describe('Task description in Markdown format'),
   status: TaskStatusSchema.optional().describe('Task status (defaults to "inbox")'),
