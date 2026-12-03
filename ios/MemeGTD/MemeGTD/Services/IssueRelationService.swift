@@ -85,7 +85,9 @@ struct IssueRelationService {
             linkType: updated.linkType,
             createdAt: updated.createdAt,
             direction: updated.sourceIssueId == issueId ? .outgoing : .incoming,
-            targetIssue: link.targetIssue
+            targetIssue: link.targetIssue,
+            originIssueId: updated.originIssueId ?? link.originIssueId,
+            originCommentId: updated.originCommentId ?? link.originCommentId
         )
     }
 
