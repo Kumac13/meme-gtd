@@ -5,7 +5,7 @@
  * for displaying and managing links between issues.
  */
 
-import type { IssueType } from 'meme-gtd-shared';
+import type { IssueType, Link } from 'meme-gtd-shared';
 
 /**
  * Link type - defines the relationship between issues
@@ -37,7 +37,7 @@ interface TargetIssue {
  * This is the primary model for rendering links in the LinkItem component.
  * The targetIssue object eliminates the need for additional API calls.
  */
-export interface LinkDisplayItem {
+export interface LinkDisplayItem extends Pick<Link, 'originIssueId' | 'originCommentId'> {
   /** Unique link ID from database */
   id: number;
   /** Source issue ID (the issue being viewed) */

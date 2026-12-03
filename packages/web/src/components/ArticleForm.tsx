@@ -1,3 +1,4 @@
+import type { CommentOrigin } from '../utils/commentOrigin';
 import { useNavigate } from 'react-router-dom';
 import { ArticlesService } from '../api/services/ArticlesService';
 import { ProjectsService } from '../api/services/ProjectsService';
@@ -8,6 +9,8 @@ import type { PendingLink } from '../types/links';
 import IssueForm, { type IssueFormValues } from './IssueForm';
 
 interface ArticleFormProps {
+  commentOrigin?: CommentOrigin;
+  onCancel?: () => void;
   initialTitle?: string;
   initialBodyMd?: string;
   initialLabelIds?: number[];
@@ -22,6 +25,8 @@ interface ArticleFormProps {
  * created article gets origin='manual' server-side (no originalUrl).
  */
 export default function ArticleForm({
+  commentOrigin,
+  onCancel,
   initialTitle = '',
   initialBodyMd = '',
   initialLabelIds = [],
@@ -32,6 +37,7 @@ export default function ArticleForm({
 
   const handleSubmit = async (values: IssueFormValues) => {
     const article = await ArticlesService.createArticle({
+      commentOrigin,
       title: values.title,
       bodyMd: values.bodyMd,
       labels: values.labelNames,
@@ -67,6 +73,7 @@ export default function ArticleForm({
 
   return (
     <IssueForm
+      commentOrigin={commentOrigin}
       initialTitle={initialTitle}
       initialBodyMd={initialBodyMd}
       initialLabelIds={initialLabelIds}
@@ -79,7 +86,7 @@ export default function ArticleForm({
       submitLabel="Create Article"
       errorTitle="Error saving article"
       onSubmit={handleSubmit}
-      onCancel={() => navigate('/articles')}
+      onCancel={onCancel ?? (() => navigate('/articles'))}
     />
   );
 }

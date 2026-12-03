@@ -464,7 +464,10 @@ test('provenance migration rolls back on a failed ledger write and retries with 
   assert.equal(db.prepare("SELECT name FROM pragma_table_info('comments') WHERE name = 'created_by'").get(), undefined);
   db.exec('DROP TRIGGER simulate_migration_interruption');
 
-  assert.deepEqual(applyMigrations(dbPath).applied, ['019_add_task_provenance', '020_sync_task_provenance']);
+  assert.deepEqual(applyMigrations(dbPath).applied, [
+    '019_add_task_provenance', '020_sync_task_provenance',
+    '021_link_origin_issue', '022_link_origin_comment', '023_link_server_seq', '024_sync_link_origins',
+  ]);
   assert.deepEqual(applyMigrations(dbPath).applied, []);
   assert.deepEqual(db.prepare('SELECT created_by, body_last_edited_by, title_last_edited_by FROM issues').get(), {
     created_by: 'human',

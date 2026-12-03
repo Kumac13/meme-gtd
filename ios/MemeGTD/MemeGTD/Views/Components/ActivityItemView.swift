@@ -5,8 +5,11 @@ struct ActivityItemView: View {
     var issueId: Int?
 
     var isLast = false
+    var issueLinks: [IssueLink] = []
+    var onOriginCommentTap: ((Int) -> Void)?
     @EnvironmentObject private var dataSources: DataSourceProvider
     @State private var memoPreview: String?
+    @State private var transferredMemo: TargetIssue?
 
     var body: some View {
         Group {
@@ -26,7 +29,8 @@ struct ActivityItemView: View {
 
     private var linkActivityTitle: String {
         switch activity.eventType {
-        case "link.created": return "Linked"
+        case "link.created":
+            return activity.payload["origin_comment_id"]?.intValue == nil ? "Linked" : "Linked from comment"
         case "link.updated": return "Changed link type"
         default: return "Unlinked"
         }
@@ -35,10 +39,20 @@ struct ActivityItemView: View {
     private var linkRow: some View {
         let payload = activity.payload
         let side = payload["source_issue_id"]?.intValue == issueId ? "target_issue_" : "source_issue_"
-        let type = payload[side + "type"]?.stringValue
         let id = payload[side + "id"]?.intValue
-        let snapshot = payload[side + "title"]?.stringValue
+        let originIssueId = payload["origin_issue_id"]?.intValue
+        let originCommentId = payload["origin_comment_id"]?.intValue
+        let linkedIssue = originCommentId.flatMap { _ in
+            issueLinks.first(where: { $0.targetIssue.id == id })?.targetIssue
+        }
+        let currentIssue = linkedIssue ?? transferredMemo
+        let type = currentIssue?.type ?? payload[side + "type"]?.stringValue
+        let snapshot = currentIssue?.displayTitle ?? payload[side + "title"]?.stringValue
         let title = snapshot ?? memoPreview ?? ""
+        let destination = id.flatMap {
+            IssueRouteDestination(id: $0, type: type, title: title,
+                                  commentId: $0 == originIssueId ? originCommentId : nil)
+        }
         return HStack(alignment: .top, spacing: 0) {
             Image(systemName: "link")
                 .font(.system(size: 11)).foregroundStyle(.secondary)
@@ -46,19 +60,21 @@ struct ActivityItemView: View {
                 .frame(width: 50, height: 16)
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
-                    Text(linkActivityTitle)
+                    if let originIssueId, originIssueId == issueId, let originCommentId, let onOriginCommentTap {
+                        Button(linkActivityTitle) { onOriginCommentTap(originCommentId) }
+                            .foregroundStyle(Color.accentDark)
+                    } else if originCommentId != nil, id == originIssueId {
+                        issueLink(destination) {
+                            Text(linkActivityTitle).foregroundStyle(Color.accentDark)
+                        }
+                    } else {
+                        Text(linkActivityTitle)
+                    }
                     Spacer()
                     Text(TimelineHelpers.relativeTimeString(iso: activity.occurredAt))
                 }.font(.system(size: 11)).foregroundStyle(.secondary)
                 if let id {
-                    let target = targetLabel(id: id, type: type, title: title)
-                    switch IssueRouteDestination(id: id, type: type, title: title) {
-                    case .memo(let route): NavigationLink(value: route) { target }
-                    case .task(let route): NavigationLink(value: route) { target }
-                    case .article(let route): NavigationLink(value: route) { target }
-                    case .template(let route): NavigationLink(value: route) { target }
-                    case nil: target
-                    }
+                    issueLink(destination) { targetLabel(id: id, type: type, title: title) }
                 }
             }.padding(.trailing, 16)
         }
@@ -66,10 +82,26 @@ struct ActivityItemView: View {
         .padding(.vertical, 4)
         .task(id: id) {
             memoPreview = nil
-            if type == "memo", snapshot == nil, let id,
+            transferredMemo = nil
+            guard let id else { return }
+            if type == "memo", snapshot == nil,
                let memo = try? await dataSources.memos.getMemo(id: id), !Task.isCancelled {
                 memoPreview = TargetIssue.memoPreview(memo.bodyMd)
+            } else if id == originIssueId, originCommentId != nil, linkedIssue == nil, type == "task",
+                      let memo = try? await dataSources.memos.getMemo(id: id), !Task.isCancelled {
+                transferredMemo = TargetIssue(id: id, type: "memo", title: memo.bodyMd, status: nil)
             }
+        }
+    }
+
+    @ViewBuilder
+    private func issueLink<Label: View>(_ destination: IssueRouteDestination?, @ViewBuilder label: () -> Label) -> some View {
+        switch destination {
+        case .memo(let route): NavigationLink(value: route, label: label)
+        case .task(let route): NavigationLink(value: route, label: label)
+        case .article(let route): NavigationLink(value: route, label: label)
+        case .template(let route): NavigationLink(value: route, label: label)
+        case nil: label()
         }
     }
 

@@ -23,6 +23,20 @@ import {
   type ListLinksFilters
 } from 'meme-gtd-db';
 
+export interface CommentOrigin {
+  issueId: number;
+  commentId: number;
+}
+
+export class LinkOriginError extends Error {}
+
+interface CreateLinkOptions {
+  isPromotion?: boolean;
+  originIssueId?: number;
+  originCommentId?: number;
+  allowDeletedComment?: boolean;
+}
+
 export interface LinkServiceOptions {
   config?: MgtdConfig;
   db?: Database.Database;
@@ -98,20 +112,36 @@ export class LinkService {
     sourceId: number,
     targetId: number,
     type: 'parent' | 'child' | 'relates' | 'derived_from',
-    options?: { isPromotion?: boolean }
+    options?: CreateLinkOptions
   ): Link {
     return this.db.transaction(() => {
       this.validateRelationship(sourceId, targetId, type);
 
-      // Create the link
+      const isMemoPromotion = options?.isPromotion === true && type === 'derived_from'
+        && this.db.prepare(`SELECT 1 FROM issues source, issues target
+          WHERE source.id = ? AND source.type = 'task' AND target.id = ? AND target.type = 'memo'`)
+          .get(sourceId, targetId) !== undefined;
+      const originIssueId = isMemoPromotion ? targetId : options?.originIssueId;
+      const originCommentId = options?.originCommentId;
+      if (originIssueId !== undefined && originIssueId !== sourceId && originIssueId !== targetId) {
+        throw new LinkOriginError('Origin issue must be a link endpoint');
+      }
+      if (originCommentId !== undefined && !this.db.prepare(`SELECT 1 FROM comments
+        WHERE id = ? AND issue_id = ? AND (? = 1 OR is_deleted = 0)`)
+        .get(originCommentId, originIssueId ?? null, options?.allowDeletedComment ? 1 : 0)) {
+        throw new LinkOriginError(`Comment #${originCommentId} was not found on the origin issue`);
+      }
+
       const input: CreateLinkInput = {
         sourceIssueId: sourceId,
         targetIssueId: targetId,
-        linkType: type
+        linkType: type,
+        originIssueId,
+        originCommentId,
       };
 
       const link = dbCreateLink(this.db, input);
-      this.logger.logLinkCreated(link.id, type, sourceId, targetId);
+      this.logger.logLinkCreated(link.id, type, sourceId, targetId, link);
 
       // Record memo.promoted only when the caller declares this to be a
       // memo→task promotion (Issue #245). A task→memo `derived_from` link is
@@ -120,12 +150,22 @@ export class LinkService {
       // shape alone cannot distinguish a promotion — the intent must come from
       // the caller. Both promote flows (CLI `memo promote`, Web promote) pass
       // `isPromotion: true`; every other path leaves it unset.
-      if (options?.isPromotion && type === 'derived_from') {
+      if (isMemoPromotion) {
         this.maybeLogMemoPromoted(sourceId, targetId, link.id);
       }
 
       return link;
     })();
+  }
+
+  createFromComment(issueId: number, origin?: CommentOrigin): void {
+    if (!origin) return;
+    const activeOrigin = this.db.prepare('SELECT 1 FROM issues WHERE id = ? AND is_deleted = 0').get(origin.issueId);
+    if (!activeOrigin) throw new LinkOriginError(`Issue #${origin.issueId} not found`);
+    this.create(issueId, origin.issueId, 'derived_from', {
+      originIssueId: origin.issueId,
+      originCommentId: origin.commentId,
+    });
   }
 
   update(linkId: number, input: CreateLinkInput): Link {

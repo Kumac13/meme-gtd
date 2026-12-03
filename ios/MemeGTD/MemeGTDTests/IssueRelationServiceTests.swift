@@ -49,6 +49,29 @@ final class IssueRelationServiceTests: XCTestCase {
         XCTAssertEqual(updated.linkType, .parent)
     }
 
+    func testChangingDerivedLinkToChildPreservesCommentOrigin() async throws {
+        let origin = TargetIssue(id: 8, type: "task", title: "Source issue", status: "open")
+        let link = IssueLink(
+            id: 3, sourceIssueId: 7, targetIssueId: 8, linkType: .derivedFrom,
+            createdAt: "2026-07-14T01:00:00Z", direction: .outgoing, targetIssue: origin,
+            originIssueId: 8, originCommentId: 21
+        )
+        let service = makeService(issueId: 7, updateIssueLink: { id, request in
+            XCTAssertEqual(id, link.id)
+            XCTAssertEqual(request.linkType, .child)
+            return CreateLinkResponse(
+                id: id, sourceIssueId: 7, targetIssueId: 8, linkType: .child,
+                createdAt: link.createdAt
+            )
+        })
+
+        let updated = try await service.updateIssueLink(link, linkType: .child)
+
+        XCTAssertEqual(updated.linkType, .child)
+        XCTAssertEqual(updated.originIssueId, 8)
+        XCTAssertEqual(updated.originCommentId, 21)
+    }
+
     func testLinkPresentationUsesTheDirectionFromTheOpenIssue() {
         let target = TargetIssue(id: 8, type: "memo", title: "Linked memo", status: nil)
         let expectedIncoming: [LinkType: LinkType] = [

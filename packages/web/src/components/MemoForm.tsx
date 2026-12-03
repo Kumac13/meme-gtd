@@ -1,3 +1,4 @@
+import type { CommentOrigin } from '../utils/commentOrigin';
 import { useNavigate } from 'react-router-dom';
 import { MemosService } from '../api/services/MemosService';
 import { ProjectsService } from '../api/services/ProjectsService';
@@ -9,6 +10,8 @@ const EMPTY_LABELS: string[] = [];
 const EMPTY_PROJECT_IDS: number[] = [];
 
 interface MemoFormProps {
+  commentOrigin?: CommentOrigin;
+  onCancel?: () => void;
   initialBodyMd?: string;
   memoId?: number;
   mode: 'create' | 'edit';
@@ -18,6 +21,8 @@ interface MemoFormProps {
 
 /** Memo-specific persistence bound to the shared issue form. */
 export default function MemoForm({
+  commentOrigin,
+  onCancel,
   initialBodyMd = '',
   memoId,
   mode,
@@ -32,7 +37,7 @@ export default function MemoForm({
       return;
     }
 
-    const memo = await MemosService.createMemo({ bodyMd: values.bodyMd });
+    const memo = await MemosService.createMemo({ bodyMd: values.bodyMd, commentOrigin });
 
     const mutations: Promise<unknown>[] = [
       ...values.labelIds.map((labelId) =>
@@ -70,7 +75,7 @@ export default function MemoForm({
         return validation.isValid ? null : validation.error || 'Invalid memo body';
       }}
       onSubmit={handleSubmit}
-      onCancel={() => navigate(mode === 'edit' && memoId ? `/memos/${memoId}` : '/memos')}
+      onCancel={onCancel ?? (() => navigate(mode === 'edit' && memoId ? `/memos/${memoId}` : '/memos'))}
 
     />
   );

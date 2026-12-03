@@ -33,7 +33,11 @@ const migrations = [
   { version: '017_backfill_article_origin', file: path.join(schemaDir, '017_backfill_article_origin.sql') },
   { version: '018_drop_issue_embeddings', file: path.join(schemaDir, '018_drop_issue_embeddings.sql') },
   { version: '019_add_task_provenance', file: path.join(schemaDir, '019_add_task_provenance.sql'), atomic: true },
-  { version: '020_sync_task_provenance', file: path.join(schemaDir, '020_sync_task_provenance.sql'), atomic: true }
+  { version: '020_sync_task_provenance', file: path.join(schemaDir, '020_sync_task_provenance.sql'), atomic: true },
+  { version: '021_link_origin_issue', file: path.join(schemaDir, '021_link_origin_issue.sql'), atomic: true },
+  { version: '022_link_origin_comment', file: path.join(schemaDir, '022_link_origin_comment.sql'), atomic: true },
+  { version: '023_link_server_seq', file: path.join(schemaDir, '023_link_server_seq.sql'), atomic: true },
+  { version: '024_sync_link_origins', file: path.join(schemaDir, '024_sync_link_origins.sql'), atomic: true }
 ] as const;
 
 const prepareDatabase = (db: Database.Database): void => {

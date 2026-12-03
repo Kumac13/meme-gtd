@@ -1,7 +1,7 @@
 import type { FastifyRequest, FastifyReply } from 'fastify';
 import { requireCommentParent } from './commentParent.js';
 import { requestActor } from '../actor.js';
-import { ArticleService } from 'meme-gtd-core';
+import { LinkOriginError, ArticleService } from 'meme-gtd-core';
 import { NotFoundError, ValidationError } from '../errors/index.js';
 import type {
   CreateArticleRequest,
@@ -27,9 +27,10 @@ export async function createArticleHandler(
       originalUrl,
       siteName: siteName ?? undefined,
       labels,
-    });
+    }, request.body.commentOrigin);
     return reply.status(201).send(article);
   } catch (error) {
+    if (error instanceof LinkOriginError) throw new ValidationError(error.message);
     throw error;
   }
 }

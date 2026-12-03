@@ -10,6 +10,7 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import type { LinkDisplayItem, LinkType } from '../types/links';
 import type { IssueType } from 'meme-gtd-shared';
+import { commentPath, issuePath } from '../utils/commentOrigin';
 import { getLinkIcon, getLinkLabel, getDirectionArrow } from '../utils/linkIcons';
 import { issueLinkDisplayTitle, isMissingIssueLinkTarget } from '../utils/issueReferenceTitles';
 import { ActionMenu, InlineDeleteConfirmation } from './ActionMenu';
@@ -30,6 +31,7 @@ const statusBadgeClasses: Record<string, string> = {
 interface LinkItemProps {
   /** Link data to display */
   link: LinkDisplayItem;
+  itemType: IssueType;
   onChangeType: (link: LinkDisplayItem, type: LinkType) => Promise<void>;
   /** Callback when delete button is clicked */
   onDelete: (linkId: number) => void;
@@ -41,7 +43,7 @@ interface LinkItemProps {
   onBeforeNavigate?: () => void;
 }
 
-export default function LinkItem({ link, onChangeType, onDelete, isDeleting = false, onItemClick, onBeforeNavigate }: LinkItemProps) {
+export default function LinkItem({ link, itemType, onChangeType, onDelete, isDeleting = false, onItemClick, onBeforeNavigate }: LinkItemProps) {
   const navigate = useNavigate();
   const [showConfirm, setShowConfirm] = useState(false);
   const [isChangingType, setIsChangingType] = useState(false);
@@ -53,6 +55,12 @@ export default function LinkItem({ link, onChangeType, onDelete, isDeleting = fa
     : link.targetIssue.type === 'article'
     ? `/articles/${link.targetIssue.id}`
     : `/tasks/${link.targetIssue.id}`;
+
+  const { originIssueId, originCommentId } = link;
+  const originType = originIssueId === link.targetIssue.id ? link.targetIssue.type : itemType;
+  const originPath = originIssueId == null ? null : originCommentId == null
+    ? issuePath(originType, originIssueId)
+    : commentPath(originType, { issueId: originIssueId, commentId: originCommentId });
 
   const displayTitle = issueLinkDisplayTitle(link.targetIssue.title);
 
@@ -127,6 +135,13 @@ export default function LinkItem({ link, onChangeType, onDelete, isDeleting = fa
               title={link.targetIssue.title}
             >
               #{link.targetIssue.id}: {displayTitle}
+            </Link>
+          )}
+
+          {originPath && (
+            <Link to={originPath} onClick={onBeforeNavigate}
+              className="shrink-0 text-xs text-github-green-700 hover:underline">
+              {originCommentId == null ? `From issue #${originIssueId}` : `From comment #${originCommentId}`}
             </Link>
           )}
 

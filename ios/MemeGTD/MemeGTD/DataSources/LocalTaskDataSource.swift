@@ -79,6 +79,7 @@ nonisolated final class LocalTaskDataSource: TaskDataSource {
 
         return try await database.dbWriter.write { db in
             try LocalTaskStore.insertTask(db, uuid: uuid, request: request, now: now)
+            _ = try LocalCommentOrigin.insert(db, origin: request.commentOrigin, issueUuid: uuid, now: now)
             guard let row = try LocalTaskStore.fetchTaskRow(db, uuid: uuid) else {
                 throw LocalTaskError.taskNotFound
             }

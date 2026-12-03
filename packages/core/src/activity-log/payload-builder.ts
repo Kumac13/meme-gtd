@@ -265,6 +265,8 @@ export const buildCommentCreatedPayload = (
  */
 interface LinkCreatedPayload {
   link_id: number;
+  origin_issue_id?: number;
+  origin_comment_id?: number;
   link_type: string;
   source_issue_id: number;
   source_issue_type: IssueType | null;
@@ -286,10 +288,13 @@ export const buildLinkCreatedPayload = (
   linkId: number,
   linkType: string,
   sourceIssueId: number,
-  targetIssueId: number
+  targetIssueId: number,
+  origin?: { originIssueId?: number; originCommentId?: number }
 ): LinkCreatedPayload => {
   return {
     link_id: linkId,
+    ...(origin?.originIssueId !== undefined && { origin_issue_id: origin.originIssueId }),
+    ...(origin?.originCommentId !== undefined && { origin_comment_id: origin.originCommentId }),
     link_type: linkType,
     source_issue_id: sourceIssueId,
     source_issue_type: getIssueType(db, sourceIssueId),

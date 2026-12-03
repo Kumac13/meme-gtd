@@ -169,6 +169,8 @@ export interface Label {
 }
 
 export interface Link {
+  originIssueId?: number;
+  originCommentId?: number;
   id: number;
   sourceIssueId: number;
   targetIssueId: number;

@@ -1,9 +1,11 @@
 import { z } from 'zod';
+import { CommentOriginSchema } from './commentOriginSchemas.js';
 
 /**
  * Schema for creating a new memo
  */
 export const CreateMemoRequestSchema = z.object({
+  commentOrigin: CommentOriginSchema.optional(),
   bodyMd: z.string().min(1, 'Memo body cannot be empty').describe('Memo content in Markdown format'),
 });
 

@@ -26,6 +26,10 @@ export class SystemService {
          */
         supportsTaskSyncWrites: boolean;
         /**
+         * Supports creating issues and links with comment provenance in sync push
+         */
+        supportsCommentOriginSyncWrites: boolean;
+        /**
          * Process uptime in seconds
          */
         uptimeSeconds: number;

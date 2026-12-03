@@ -10,6 +10,9 @@ import { useCopyToClipboard } from '../hooks/useCopyToClipboard';
 import { buildCommentQuote } from '../utils/copyContent';
 import { useTodoMutation } from '../hooks/useTodoMutation';
 import { MarkdownTextarea } from './MarkdownTextarea';
+import type { CommentDraft } from '../utils/commentOrigin';
+import { useCommentCreationActions } from '../hooks/useCommentDraft';
+import { useCommentAnchor } from '../hooks/useCommentAnchor';
 import { ActionMenu } from './ActionMenu';
 
 interface EditableContentProps {
@@ -22,6 +25,7 @@ interface EditableContentProps {
   title?: string | null;
   showTitleEdit?: boolean;
   quoteIssueId?: number;
+  commentDraft?: CommentDraft;
   enableInteractiveTodos?: boolean;
   /**
    * Hide the Edit action (Copy/Delete stay available). Used for web-saved
@@ -46,6 +50,7 @@ export default function EditableContent({
   title,
   showTitleEdit = false,
   quoteIssueId,
+  commentDraft,
   enableInteractiveTodos = false,
   readOnly = false,
   onIssueLinkClick,
@@ -120,10 +125,12 @@ export default function EditableContent({
     disabled: isSaveDisabled,
   });
 
+  const createActions = useCommentCreationActions(commentDraft);
+  const anchor = useCommentAnchor(commentDraft?.origin.commentId);
   const { timestamp, label } = contentTimestamp(createdAt, updatedAt, authorship);
 
   return (
-    <div className="min-w-0 bg-white border border-gray-200 rounded-lg py-1 px-4">
+    <div {...anchor} className="min-w-0 bg-white border border-gray-200 rounded-lg py-1 px-4">
       <div className="flex items-center justify-between py-1 border-b border-gray-200">
         <div className="text-xs text-gray-500">
           <span title={timestamp}>{formatRelativeTime(timestamp)}</span>
@@ -138,6 +145,7 @@ export default function EditableContent({
                 label: 'Copy as quote',
                 onSelect: async () => { await copy(buildCommentQuote(content, quoteIssueId)); },
               }]),
+              ...createActions,
               { label: 'Delete', onSelect: handleDelete, destructive: true },
             ]}
           />

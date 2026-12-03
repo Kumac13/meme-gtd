@@ -16,6 +16,19 @@ export class TasksService {
     public static createTask(
         requestBody: {
             /**
+             * Create a derived_from link to the source issue and its comment in the same transaction
+             */
+            commentOrigin?: {
+                /**
+                 * Issue that owns the source comment
+                 */
+                issueId: number;
+                /**
+                 * Source comment
+                 */
+                commentId: number;
+            };
+            /**
              * Task title
              */
             title: string;

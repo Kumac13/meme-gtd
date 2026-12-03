@@ -154,8 +154,9 @@ nonisolated final class LocalIssueRelationsDataSource: IssueRelationsDataSource 
             let rows = try Row.fetchAll(
                 db,
                 sql: """
-                    SELECT l.rowid AS local_rowid, l.*
-                    FROM links l
+                    SELECT l.rowid AS local_rowid, l.*,
+                           COALESCE(c.server_id, -c.rowid, l.origin_comment_id) AS resolved_origin_comment_id
+                    FROM links l LEFT JOIN comments c ON c.uuid = l.origin_comment_uuid
                     WHERE l.source_issue_uuid = ? OR l.target_issue_uuid = ?
                     ORDER BY l.created_at ASC
                     """,
@@ -177,6 +178,9 @@ nonisolated final class LocalIssueRelationsDataSource: IssueRelationsDataSource 
                 let rawType: String = row["link_type"]
                 guard let linkType = LinkType(rawValue: rawType) else { return nil }
 
+                let originIssueUuid: String? = row["origin_issue_uuid"]
+                let originIssue = try originIssueUuid.flatMap { try Self.fetchIssue(db, uuid: $0) }
+
                 return IssueLink(
                     id: serverId ?? -Int(rowid),
                     sourceIssueId: direction == .outgoing ? issue.id : other.id,
@@ -189,7 +193,9 @@ nonisolated final class LocalIssueRelationsDataSource: IssueRelationsDataSource 
                         type: other.type,
                         title: other.title,
                         status: other.status
-                    )
+                    ),
+                    originIssueId: originIssue?.id,
+                    originCommentId: row["resolved_origin_comment_id"]
                 )
             }
         }
@@ -407,5 +413,26 @@ nonisolated final class LocalIssueRelationsDataSource: IssueRelationsDataSource 
 
     // MARK: - Activity log (server-only)
 
-    func listActivityLog(issueId: Int) async throws -> [ActivityLogEntry] { [] }
+    func listActivityLog(issueId: Int) async throws -> [ActivityLogEntry] {
+        try await listLinks(issueId: issueId).compactMap { link in
+            guard let originIssueId = link.originIssueId, let originCommentId = link.originCommentId else {
+                return nil
+            }
+            let side = link.direction == .outgoing ? "target" : "source"
+            return ActivityLogEntry(
+                id: link.id > 0 ? -link.id : Int.min - link.id,
+                eventType: "link.created", occurredAt: link.createdAt, sourceType: "sync",
+                payload: [
+                    "source_issue_id": .int(link.sourceIssueId),
+                    "target_issue_id": .int(link.targetIssueId),
+                    "\(side)_issue_type": .string(link.targetIssue.type),
+                    "\(side)_issue_title": .string(link.targetIssue.title),
+                    "origin_issue_id": .int(originIssueId),
+                    "origin_comment_id": .int(originCommentId),
+                    "link_id": .int(link.id)
+                ],
+                issueId: issueId, projectId: nil, labelId: nil
+            )
+        }
+    }
 }

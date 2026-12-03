@@ -355,6 +355,7 @@ export default function ItemDetail({
           {/* Links section (not for templates — scaffolds have no links) */}
           {itemType !== 'template' && (
             <LinkSection
+              itemType={itemType}
               itemId={item.id}
               key={`${itemType}:${item.id}`}
               issueLinks={issueLinks}
@@ -373,6 +374,8 @@ export default function ItemDetail({
           {/* Comments section (memo/task/article) */}
           {itemType !== 'template' && (
             <CommentSection
+              issueType={itemType}
+              onBeforeNavigate={onBeforeNavigate}
               comments={comments}
               loading={commentsLoading}
               onAddComment={handleAddComment}

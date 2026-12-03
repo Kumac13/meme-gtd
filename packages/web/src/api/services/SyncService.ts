@@ -8,14 +8,16 @@ import { request as __request } from '../core/request';
 export class SyncService {
     /**
      * List changes after a cursor
-     * Return all changes (issues, comments, labels, issue_labels) with serverSeq greater than the cursor, ordered by serverSeq ascending. Soft-deleted issues/comments are included as upserts with isDeleted=true; hard-deleted labels/issue_labels arrive as op:delete tombstones. Pull with since=0 to bootstrap, then repeat with since=<last serverSeq> while hasMore is true.
+     * Return all changes (issues, comments, labels, issue_labels) with serverSeq greater than the cursor, ordered by serverSeq ascending. Soft-deleted issues/comments are included as upserts with isDeleted=true; hard-deleted labels/issue_labels arrive as op:delete tombstones. Set includeLinks=true to also receive upserts and delete tombstones for links with recorded origins. Pull with since=0 to bootstrap, then repeat with since=<last serverSeq> while hasMore is true.
      * @param since Pull cursor: return changes with serverSeq greater than this value. Use 0 for the initial full pull.
+     * @param includeLinks Include links with recorded origins and their deletion records when true
      * @param limit Maximum number of changes to return (default: 500, max: 1000)
      * @returns any Default Response
      * @throws ApiError
      */
     public static listSyncChanges(
         since: number,
+        includeLinks?: 'true' | 'false',
         limit?: number,
     ): CancelablePromise<{
         /**
@@ -29,7 +31,7 @@ export class SyncService {
             /**
              * Entity kind this change applies to
              */
-            entity: 'issue' | 'comment' | 'label' | 'issue_label';
+            entity: 'issue' | 'comment' | 'label' | 'issue_label' | 'link';
             /**
              * upsert: apply the row in data; delete: remove the entity identified by data
              */
@@ -52,6 +54,7 @@ export class SyncService {
             method: 'GET',
             url: '/api/sync/changes',
             query: {
+                'includeLinks': includeLinks,
                 'since': since,
                 'limit': limit,
             },
@@ -105,6 +108,21 @@ export class SyncService {
                  * Operation payload; omitted for delete. Which fields apply depends on entity.
                  */
                 payload?: {
+                    /**
+                     * Source comment for memo, task, article or link creation
+                     */
+                    commentOrigin?: {
+                        issueUuid: string;
+                        commentUuid: string;
+                    };
+                    /**
+                     * Source issue for replaying a whole-issue provenance link
+                     */
+                    originIssueUuid?: string;
+                    /**
+                     * During bulk migration, omit automatic mention links because the client replays saved links separately
+                     */
+                    restoreLinksSeparately?: boolean;
                     /**
                      * Body content (required for memo/comment/article create; optional for task)
                      */

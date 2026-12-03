@@ -257,6 +257,13 @@ nonisolated enum LocalMemoStore {
     /// Hard delete for rows that never need to reach a server: drops the memo
     /// row and every comment row under it.
     static func hardDeleteMemoWithComments(_ db: Database, uuid: String) throws {
+        try db.execute(
+            sql: """
+                DELETE FROM links WHERE origin_issue_uuid IS NOT NULL AND
+                    (source_issue_uuid = ? OR target_issue_uuid = ?)
+                """,
+            arguments: [uuid, uuid]
+        )
         try db.execute(sql: "DELETE FROM comments WHERE issue_uuid = ?", arguments: [uuid])
         try db.execute(sql: "DELETE FROM issues WHERE uuid = ?", arguments: [uuid])
     }

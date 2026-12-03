@@ -3,6 +3,8 @@ import { nowIso, type Link } from 'meme-gtd-shared';
 import { keywordCommentMatch, keywordIssueMatch } from './searchRepository.js';
 
 export interface CreateLinkInput {
+  originIssueId?: number;
+  originCommentId?: number;
   sourceIssueId: number;
   targetIssueId: number;
   linkType: 'parent' | 'child' | 'relates' | 'derived_from';
@@ -17,6 +19,8 @@ export interface ListLinksFilters {
  */
 const linkRowToLink = (row: any): Link => ({
   id: row.id,
+  ...(row.origin_issue_id != null && { originIssueId: row.origin_issue_id }),
+  ...(row.origin_comment_id != null && { originCommentId: row.origin_comment_id }),
   sourceIssueId: row.source_issue_id,
   targetIssueId: row.target_issue_id,
   linkType: row.link_type as 'parent' | 'child' | 'relates' | 'derived_from',
@@ -32,8 +36,8 @@ const linkRowToLink = (row: any): Link => ({
 export const createLink = (db: Database.Database, input: CreateLinkInput): Link => {
   const now = nowIso();
   const stmt = db.prepare(`
-    INSERT INTO links (source_issue_id, target_issue_id, link_type, created_at)
-    VALUES (@sourceIssueId, @targetIssueId, @linkType, @createdAt)
+    INSERT INTO links (source_issue_id, target_issue_id, link_type, created_at, origin_issue_id, origin_comment_id)
+    VALUES (@sourceIssueId, @targetIssueId, @linkType, @createdAt, @originIssueId, @originCommentId)
   `);
 
   const result = stmt.run({
@@ -41,15 +45,11 @@ export const createLink = (db: Database.Database, input: CreateLinkInput): Link 
     targetIssueId: input.targetIssueId,
     linkType: input.linkType,
     createdAt: now,
+    originIssueId: input.originIssueId ?? null,
+    originCommentId: input.originCommentId ?? null,
   });
 
-  return {
-    id: result.lastInsertRowid as number,
-    sourceIssueId: input.sourceIssueId,
-    targetIssueId: input.targetIssueId,
-    linkType: input.linkType,
-    createdAt: now,
-  };
+  return getLinkById(db, result.lastInsertRowid as number);
 };
 
 /**
@@ -300,7 +300,7 @@ interface GraphNodeRow {
   status: string | null;
 }
 
-type GraphEdge = Pick<Link, 'id' | 'sourceIssueId' | 'targetIssueId' | 'linkType'>;
+type GraphEdge = Omit<Link, 'createdAt'>;
 
 const activeGraphIssue = (alias: 'i' | 'source' | 'target') =>
   `${alias}.is_deleted = 0 AND ${alias}.type IN ('task', 'memo', 'article')`;
@@ -383,12 +383,14 @@ export function getGraphNodes(
 export function getGraphEdges(db: Database.Database, issueIds: string, limit: number): GraphEdge[] {
   return db.prepare(`
     WITH selected(id) AS MATERIALIZED (SELECT value FROM json_each(@issueIds))
-    SELECT id, source_issue_id AS sourceIssueId, target_issue_id AS targetIssueId, link_type AS linkType
-    FROM links
+    SELECT * FROM links
     WHERE source_issue_id IN (SELECT id FROM selected) AND target_issue_id IN (SELECT id FROM selected)
     ORDER BY id
     LIMIT @limit
-  `).all({ issueIds, limit }) as GraphEdge[];
+  `).all({ issueIds, limit }).map(row => {
+    const { createdAt: _createdAt, ...edge } = linkRowToLink(row);
+    return edge;
+  });
 }
 
 export function getGraphLabels(db: Database.Database, issueIds: string, limit: number) {

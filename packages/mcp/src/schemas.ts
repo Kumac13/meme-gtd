@@ -151,7 +151,12 @@ export const ProjectDetail = z.object({
   })),
 });
 
+const linkOriginShape = {
+  originIssueId: z.number().int().optional(),
+  originCommentId: z.number().int().optional(),
+};
 const linkShape = {
+  ...linkOriginShape,
   id: z.number().int(),
   sourceIssueId: z.number().int(),
   targetIssueId: z.number().int(),
@@ -179,6 +184,7 @@ export const linksGraphShape = {
     status: z.string().nullable(),
   })),
   edges: z.array(z.object({
+    ...linkOriginShape,
     id: z.number().int(),
     sourceIssueId: z.number().int(),
     targetIssueId: z.number().int(),

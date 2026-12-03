@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactElement } from 'react';
+import { Link } from 'react-router-dom';
+import { commentPath, issuePath } from '../utils/commentOrigin';
 import cytoscape, { type Core, type ElementDefinition, type NodeSingular, type Position, type StylesheetStyle } from 'cytoscape';
 import {
   forceCollide, forceLink, forceManyBody, forceSimulation, forceX, forceY,
@@ -90,7 +92,8 @@ export function graphElements(graph: LinksGraphData): ElementDefinition[] {
         ? [edge.targetIssueId, edge.sourceIssueId] : [edge.sourceIssueId, edge.targetIssueId];
       return {
         data: { id: `edge-${edge.id}`, source: issueId(tail), target: issueId(head), saved: issueId(edge.sourceIssueId),
-          color: relationships[edge.linkType].color, relation: edge.linkType },
+          color: relationships[edge.linkType].color, relation: edge.linkType,
+          originIssueId: edge.originIssueId, originCommentId: edge.originCommentId },
       };
     }),
     ...graph.labels.map(label => ({
@@ -298,7 +301,7 @@ export function nearestTouchNode(cy: Core, point: Position) {
   return closest;
 }
 
-type Neighbor = { name: string; icon?: ReactElement; relation?: string; label?: boolean };
+type Neighbor = { name: string; icon?: ReactElement; relation?: string; label?: boolean; origin?: { to: string; text: string } };
 const emptyInspection = { name: '', neighbors: [] as Neighbor[], count: 0, issueId: undefined as number | undefined };
 
 export default function LinksGraphCanvas({ graph, selectedId, onSelect, onSetRoot }: {
@@ -406,7 +409,14 @@ export default function LinksGraphCanvas({ graph, selectedId, onSelect, onSetRoo
       if (!type) return { name, label: other.hasClass('label') };
       // 既存の Links 欄と同じアイコンで、保存された向きから見た関係を示す。
       const direction = edge.data('saved') === node.id() ? 'outgoing' : 'incoming';
-      return { name, icon: getLinkIcon(type, direction), relation: getLinkLabel(type, direction) };
+      const originIssueId = edge.data('originIssueId') as number | undefined;
+      const commentId = edge.data('originCommentId') as number | undefined;
+      const originIssue = originIssueId == null
+        ? undefined : cy.getElementById(issueId(originIssueId)).data('issue') as IssueNode | undefined;
+      const origin = originIssue && (commentId == null
+        ? { to: issuePath(originIssue.type, originIssue.id), text: `From issue #${originIssue.id}` }
+        : { to: commentPath(originIssue.type, { issueId: originIssue.id, commentId }), text: `From comment #${commentId}` });
+      return { name, icon: getLinkIcon(type, direction), relation: getLinkLabel(type, direction), origin };
     });
     setInspection({ name: String(node.data('name')), neighbors, count: connected.length,
       issueId: (node.data('issue') as IssueNode | undefined)?.id });
@@ -608,7 +618,11 @@ export default function LinksGraphCanvas({ graph, selectedId, onSelect, onSetRoo
               {inspection.neighbors.map((neighbor, index) => (
                 <li key={index} className="flex items-start gap-1.5">
                   {neighbor.icon && <span className="shrink-0 text-gray-500" title={neighbor.relation}>{neighbor.icon}</span>}
+                  {neighbor.origin && <span className="shrink-0">{neighbor.relation}</span>}
                   {neighbor.label ? <LabelBadge name={neighbor.name} /> : <span className="min-w-0">{neighbor.name}</span>}
+                  {neighbor.origin && (pinned
+                    ? <Link to={neighbor.origin.to} className="pointer-events-auto shrink-0 text-github-green-700 hover:underline">{neighbor.origin.text}</Link>
+                    : <span className="shrink-0">{neighbor.origin.text}</span>)}
                 </li>
               ))}
               {inspection.count > inspection.neighbors.length && <li>+{inspection.count - inspection.neighbors.length} more</li>}

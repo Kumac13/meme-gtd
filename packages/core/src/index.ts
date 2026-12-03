@@ -5,7 +5,7 @@ import type { MgtdConfig } from 'meme-gtd-config';
 import { requireTaskCommentOwnership, requireTaskOwnership } from './provenance.js';
 import type { Actor, TaskStatus, TaskKind, SourceType } from 'meme-gtd-shared';
 import { ActivityLogger } from './activity-log/activity-logger.js';
-import { LinkService } from './linkService.js';
+import { LinkService, type CommentOrigin } from './linkService.js';
 import { rewriteIssueMentions } from './issueMentions.js';
 import { isInteractiveTodoChange } from './checkboxDiff.js';
 import {
@@ -108,11 +108,12 @@ export class MemoService {
     this.linkService = new LinkService({ db: this.db, sourceType: options.sourceType });
   }
 
-  public create(input: CreateMemoInput) {
+  public create(input: CreateMemoInput, commentOrigin?: CommentOrigin) {
     return this.db.transaction(() => {
       const { rewritten, mentionedIssueIds } = rewriteIssueMentions(this.db, input.bodyMd);
       const memo = createMemo(this.db, { ...input, bodyMd: rewritten });
       this.logger.logMemoCreated(memo.id, rewritten);
+      this.linkService.createFromComment(memo.id, commentOrigin);
       for (const targetId of mentionedIssueIds) {
         if (targetId === memo.id) continue;
         this.linkService.createOrIgnore(memo.id, targetId, 'relates');
@@ -127,11 +128,12 @@ export class MemoService {
    * create() — mention rewriting, links, and activity log all apply.
    */
   public createFromSync(input: {
+    restoreLinksSeparately?: boolean;
     uuid: string;
     bodyMd: string;
     createdAt?: string;
     isBookmarked?: boolean;
-  }) {
+  }, commentOrigin?: CommentOrigin) {
     return this.db.transaction(() => {
       const { rewritten, mentionedIssueIds } = rewriteIssueMentions(this.db, input.bodyMd);
       const memo = createMemo(this.db, {
@@ -140,7 +142,8 @@ export class MemoService {
         createdAt: input.createdAt
       });
       this.logger.logMemoCreated(memo.id, rewritten);
-      for (const targetId of mentionedIssueIds) {
+      this.linkService.createFromComment(memo.id, commentOrigin);
+      for (const targetId of input.restoreLinksSeparately ? [] : mentionedIssueIds) {
         if (targetId === memo.id) continue;
         this.linkService.createOrIgnore(memo.id, targetId, 'relates');
       }
@@ -319,7 +322,7 @@ export class TaskService {
     this.linkService = new LinkService({ db: this.db, sourceType: options.sourceType });
   }
 
-  public create(input: CreateTaskInput) {
+  public create(input: CreateTaskInput, commentOrigin?: CommentOrigin) {
     return this.db.transaction(() => {
       const { rewritten, mentionedIssueIds } = rewriteIssueMentions(this.db, input.bodyMd);
       const task = createTask(this.db, { ...input, bodyMd: rewritten }, this.options.actor);
@@ -330,6 +333,7 @@ export class TaskService {
         input.scheduledStart,
         input.isAllDay
       );
+      this.linkService.createFromComment(task.id, commentOrigin);
       for (const targetId of mentionedIssueIds) {
         if (targetId === task.id) continue;
         this.linkService.createOrIgnore(task.id, targetId, 'relates');
@@ -345,6 +349,7 @@ export class TaskService {
    * apply.
    */
   public createFromSync(input: {
+    restoreLinksSeparately?: boolean;
     uuid: string;
     title: string;
     bodyMd?: string;
@@ -358,7 +363,7 @@ export class TaskService {
     actualEnd?: string;
     createdAt?: string;
     updatedAt?: string;
-  }) {
+  }, commentOrigin?: CommentOrigin) {
     return this.db.transaction(() => {
       const { rewritten, mentionedIssueIds } = rewriteIssueMentions(this.db, input.bodyMd ?? '');
       const task = createTask(this.db, { ...input, bodyMd: rewritten }, this.options.actor);
@@ -369,7 +374,8 @@ export class TaskService {
         input.scheduledStart,
         input.isAllDay
       );
-      for (const targetId of mentionedIssueIds) {
+      this.linkService.createFromComment(task.id, commentOrigin);
+      for (const targetId of input.restoreLinksSeparately ? [] : mentionedIssueIds) {
         if (targetId === task.id) continue;
         this.linkService.createOrIgnore(task.id, targetId, 'relates');
       }
@@ -677,7 +683,7 @@ export class ArticleService {
     this.linkService = new LinkService({ db: this.db, sourceType: options.sourceType });
   }
 
-  public create(input: Omit<CreateArticleInput, 'origin'>) {
+  public create(input: Omit<CreateArticleInput, 'origin'>, commentOrigin?: CommentOrigin) {
     return this.db.transaction(() => {
       const { rewritten, mentionedIssueIds } = rewriteIssueMentions(this.db, input.bodyMd);
       // origin は作成経路で決まる: Web保存（拡張/Share Extension）は必ず
@@ -690,6 +696,7 @@ export class ArticleService {
         rewritten,
         input.originalUrl
       );
+      this.linkService.createFromComment(article.id, commentOrigin);
       for (const targetId of mentionedIssueIds) {
         if (targetId === article.id) continue;
         this.linkService.createOrIgnore(article.id, targetId, 'relates');
@@ -704,6 +711,7 @@ export class ArticleService {
    * meta.archivedAt). Same domain semantics as create().
    */
   public createFromSync(input: {
+    restoreLinksSeparately?: boolean;
     uuid: string;
     title: string;
     bodyMd: string;
@@ -712,7 +720,7 @@ export class ArticleService {
     siteName?: string;
     archivedAt?: string;
     createdAt?: string;
-  }) {
+  }, commentOrigin?: CommentOrigin) {
     return this.db.transaction(() => {
       const { rewritten, mentionedIssueIds } = rewriteIssueMentions(this.db, input.bodyMd);
       const article = createArticle(this.db, { ...input, origin: input.origin ?? 'web', bodyMd: rewritten });
@@ -722,7 +730,8 @@ export class ArticleService {
         rewritten,
         input.originalUrl
       );
-      for (const targetId of mentionedIssueIds) {
+      this.linkService.createFromComment(article.id, commentOrigin);
+      for (const targetId of input.restoreLinksSeparately ? [] : mentionedIssueIds) {
         if (targetId === article.id) continue;
         this.linkService.createOrIgnore(article.id, targetId, 'relates');
       }
@@ -912,7 +921,7 @@ export class TemplateService {
 }
 
 // Link Service
-export { LinkService, type LinkServiceOptions } from './linkService.js';
+export { LinkService, LinkOriginError, type CommentOrigin, type LinkServiceOptions } from './linkService.js';
 
 // Sync Service (iOS offline sync)
 export {

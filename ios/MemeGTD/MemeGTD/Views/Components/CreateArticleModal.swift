@@ -101,7 +101,8 @@ struct CreateArticleModal: View {
                         projectIds: Array(selectedProjectIds),
                         title: trimmedTitle,
                         bodyMd: bodyMd,
-                        labels: selectedLabelNames.isEmpty ? nil : Array(selectedLabelNames).sorted()
+                        labels: selectedLabelNames.isEmpty ? nil : Array(selectedLabelNames).sorted(),
+                        commentOrigin: initialValues.commentOrigin
                     )
                 )
 

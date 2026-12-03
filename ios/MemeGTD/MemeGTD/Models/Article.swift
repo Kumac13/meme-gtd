@@ -25,6 +25,7 @@ struct CreateManualArticleRequest: Codable {
     let title: String
     let bodyMd: String
     let labels: [String]?
+    var commentOrigin: CommentOrigin? = nil
 }
 
 struct UpdateArticleRequest: Codable {

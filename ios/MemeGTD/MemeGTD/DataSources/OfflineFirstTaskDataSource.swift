@@ -77,10 +77,13 @@ nonisolated final class OfflineFirstTaskDataSource: TaskDataSource {
             let uuid = UUIDv7.generate()
             let now = ISO8601Millis.now()
             try LocalTaskStore.insertTask(db, uuid: uuid, request: request, now: now)
+            let commentOrigin = try LocalCommentOrigin.insert(
+                db, origin: request.commentOrigin, issueUuid: uuid, now: now, cacheEndpoint: self.threads.endpoint
+            )
             for label in Set(labels).sorted() {
                 try db.execute(sql: "INSERT INTO issue_labels(issue_uuid, label_name) VALUES (?, ?)", arguments: [uuid, label])
             }
-            let pendingLinks = try links.map { link in
+            let pendingLinks = try links.filter { $0.targetIssueId != request.commentOrigin?.issueId }.map { link in
                 if link.targetIssueId > 0 {
                     return SyncPushTaskLink(targetId: link.targetIssueId, linkType: link.linkType.rawValue,
                         targetTitle: link.title, targetType: link.targetType)
@@ -93,7 +96,7 @@ nonisolated final class OfflineFirstTaskDataSource: TaskDataSource {
             guard let row = try LocalTaskStore.fetchTaskRow(db, uuid: uuid) else { throw LocalTaskError.taskNotFound }
             try OfflineThreadStore.enqueue(db, entity: .task, uuid: uuid,
                 payload: SyncPushPayload(bodyMd: request.bodyMd, createdAt: now, updatedAt: now,
-                    title: request.title, status: request.status, taskKind: request.taskKind,
+                    title: request.title, commentOrigin: commentOrigin, status: request.status, taskKind: request.taskKind,
                     scheduledStart: request.scheduledStart, scheduledEnd: request.scheduledEnd, isAllDay: request.isAllDay,
                     actualStart: row["actual_start"], labels: labels, projectIds: projectIDs,
                     links: pendingLinks, urlLinks: urls.map { SyncPushTaskURL(url: $0.url, title: $0.title) }), now: now)

@@ -24,7 +24,7 @@ export const CreateLinkRequestSchema = UpdateLinkRequestSchema.extend({
     .boolean()
     .optional()
     .describe(
-      'Set to true only by the memo→task promotion flow so a memo.promoted activity event is recorded. Manual link creation must leave this unset.'
+      'Set to true only by the memo→task promotion flow so link provenance and a memo.promoted activity event are recorded. Manual link creation must leave this unset.'
     ),
 });
 
@@ -38,6 +38,8 @@ export const LinkSchema = z.object({
   sourceIssueId: z.number().int().positive().describe('Source issue ID'),
   targetIssueId: z.number().int().positive().describe('Target issue ID'),
   linkType: LinkTypeSchema.describe('Type of relationship'),
+  originIssueId: z.number().int().positive().optional().describe('Issue the item was created from'),
+  originCommentId: z.number().int().positive().optional().describe('Comment on the origin issue the item was created from'),
   createdAt: z.string().datetime().describe('Creation timestamp'),
 });
 

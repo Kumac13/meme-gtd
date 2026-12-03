@@ -28,6 +28,13 @@ class CreateTaskViewModel: ObservableObject {
     /// the environment before calling `loadData()`.
     var dataSources = DataSourceProvider()
 
+    let commentOriginLink: PendingLink?
+    var displayedLinks: [PendingLink] {
+        (commentOriginLink.map { [$0] } ?? []) + pendingLinks
+    }
+
+    private let commentOrigin: CommentOrigin?
+
     private static let isoFormatter: DateFormatter = {
         let f = DateFormatter()
         f.dateFormat = "yyyy-MM-dd'T'HH:mm:ss"
@@ -39,10 +46,12 @@ class CreateTaskViewModel: ObservableObject {
         self.mode = mode
         switch mode {
         case .standard(let initialValues), .linkedTo(_, let initialValues):
+            self.commentOrigin = initialValues.commentOrigin
             self.bodyMd = initialValues.bodyMd
             self.selectedLabelNames = Set(initialValues.labelNames)
             self.selectedProjectIds = Set(initialValues.projectIds)
         case .quickChild(let parent, let parentProjects, let parentLabels):
+            self.commentOrigin = nil
             if let parentStatus = TaskStatus(rawValue: parent.status) {
                 self.status = parentStatus
             }
@@ -50,10 +59,15 @@ class CreateTaskViewModel: ObservableObject {
             self.selectedProjectIds = Set(parentProjects.map(\.id))
             self.allProjects = parentProjects
         case .promoteFromMemo(_, let body, let labelNames, let projectIds, let links):
+            self.commentOrigin = nil
             self.bodyMd = body
             self.selectedLabelNames = Set(labelNames)
             self.selectedProjectIds = Set(projectIds)
             self.pendingLinks = links
+        }
+        self.commentOriginLink = commentOrigin.map { origin in
+            PendingLink(targetIssueId: origin.issueId, linkType: .derivedFrom,
+                        title: "Issue #\(origin.issueId) · Comment #\(origin.commentId)")
         }
     }
 
@@ -115,7 +129,8 @@ class CreateTaskViewModel: ObservableObject {
                 taskKind: taskKind.rawValue,
                 scheduledStart: scheduledStart.map { Self.isoFormatter.string(from: $0) },
                 scheduledEnd: scheduledEnd.map { Self.isoFormatter.string(from: $0) },
-                isAllDay: isAllDay ? true : nil
+                isAllDay: isAllDay ? true : nil,
+                commentOrigin: commentOrigin
             )
             let task: TaskItem
             if case .standard = mode, let source = dataSources.tasks as? OfflineFirstTaskDataSource {
@@ -193,7 +208,8 @@ class CreateTaskViewModel: ObservableObject {
 
     func addPendingLink(targetIssueId: Int, linkType: LinkType, title: String, targetType: String) {
         // Avoid duplicates
-        guard !pendingLinks.contains(where: { $0.targetIssueId == targetIssueId }) else { return }
+        guard targetIssueId != commentOrigin?.issueId,
+              !pendingLinks.contains(where: { $0.targetIssueId == targetIssueId }) else { return }
         pendingLinks.append(PendingLink(
             targetIssueId: targetIssueId,
             linkType: linkType,
@@ -219,7 +235,7 @@ class CreateTaskViewModel: ObservableObject {
         let linkedIds = Set(pendingLinks.map(\.targetIssueId))
         return await IssuePickerSearchService(dataSources: dataSources).search(
             query: query,
-            excludingIDs: linkedIds
+            excludingIDs: commentOrigin.map { linkedIds.union([$0.issueId]) } ?? linkedIds
         )
     }
 }

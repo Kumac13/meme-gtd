@@ -27,6 +27,7 @@ it('changes an incoming issue link relative to the open issue and refreshes afte
   render(
     <MemoryRouter>
       <LinkSection
+        itemType="task"
         itemId={5}
         onIssueLinksChanged={saved}
         issueLinks={{ links: [link], loading: false, error: false, refresh: vi.fn() }}

@@ -252,6 +252,8 @@ describe('Link Operations', () => {
       },
     });
     assert.strictEqual(linkResponse.statusCode, 201);
+    assert.equal(linkResponse.json().originIssueId, memo.id);
+    assert.equal(linkResponse.json().originCommentId, undefined);
 
     const logResponse = await app.inject({
       method: 'GET',

@@ -61,6 +61,25 @@ nonisolated final class LocalArticleDataSource: ArticleDataSource {
         }
     }
 
+    func createArticle(_ request: CreateManualArticleRequest) async throws -> Article {
+        try await database.dbWriter.write { db in
+            let uuid = UUIDv7.generate()
+            let now = ISO8601Millis.now()
+            try LocalArticleStore.insertArticle(db, uuid: uuid, title: request.title, bodyMd: request.bodyMd,
+                                               originalUrl: nil, siteName: nil, now: now)
+            _ = try LocalCommentOrigin.insert(db, origin: request.commentOrigin, issueUuid: uuid, now: now)
+            for name in Set(request.labels ?? []).sorted() {
+                try db.execute(sql: "INSERT OR IGNORE INTO issue_labels(issue_uuid, label_name) VALUES (?, ?)",
+                               arguments: [uuid, name])
+            }
+            guard let row = try Row.fetchOne(db, sql: LocalArticleStore.rowSelect + " WHERE i.uuid = ?",
+                                             arguments: [uuid]) else {
+                throw LocalArticleError.articleNotFound
+            }
+            return try LocalArticleStore.article(from: row, db: db)
+        }
+    }
+
     func listComments(articleId: Int) async throws -> [Comment] {
         try await database.dbWriter.read { db in
             guard let row = try LocalArticleStore.fetchArticleRow(db, id: articleId) else {

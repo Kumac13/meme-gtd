@@ -38,6 +38,15 @@ nonisolated enum SyncChangeApplier {
         for change in changes {
             let applied: Bool
             switch (change.entity, change.op) {
+            case (.link, .upsert):
+                applied = try applyLinkUpsert(change, db: db)
+            case (.link, .delete):
+                if let id = int(change.data, "id") {
+                    try db.execute(sql: "DELETE FROM links WHERE server_id = ?", arguments: [id])
+                    applied = true
+                } else {
+                    applied = false
+                }
             case (.issue, .upsert):
                 applied = try applyIssueUpsert(change, pendingUuids: pendingUuids,
                                                pendingTaskStatus: pendingTaskStatuses[string(change.data, "uuid") ?? ""], db: db)
@@ -64,6 +73,41 @@ nonisolated enum SyncChangeApplier {
     }
 
     // MARK: - Upserts
+
+    private static func applyLinkUpsert(_ change: SyncChange, db: Database) throws -> Bool {
+        let data = change.data
+        guard let id = int(data, "id"),
+              let source = string(data, "sourceIssueUuid"),
+              let target = string(data, "targetIssueUuid"),
+              let type = string(data, "linkType"),
+              let createdAt = string(data, "createdAt") else { return false }
+
+        let originIssue = string(data, "originIssueUuid")
+        let originComment = string(data, "originCommentUuid")
+        try db.execute(
+            sql: """
+                DELETE FROM links WHERE server_id IS NULL AND origin_issue_uuid = ?
+                AND ((source_issue_uuid = ? AND target_issue_uuid = ?)
+                     OR (source_issue_uuid = ? AND target_issue_uuid = ?))
+                """,
+            arguments: [originIssue, source, target, target, source]
+        )
+        try db.execute(
+            sql: """
+                INSERT INTO links (uuid, server_id, source_issue_uuid, target_issue_uuid, link_type, created_at,
+                                   origin_issue_uuid, origin_comment_uuid, origin_comment_id)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(server_id) DO UPDATE SET
+                    source_issue_uuid = excluded.source_issue_uuid, target_issue_uuid = excluded.target_issue_uuid,
+                    link_type = excluded.link_type, created_at = excluded.created_at,
+                    origin_issue_uuid = excluded.origin_issue_uuid, origin_comment_uuid = excluded.origin_comment_uuid,
+                    origin_comment_id = excluded.origin_comment_id
+                """,
+            arguments: [UUIDv7.generate(), id, source, target, type, createdAt,
+                        originIssue, originComment, int(data, "originCommentId")]
+        )
+        return true
+    }
 
     private static func applyIssueUpsert(
         _ change: SyncChange,

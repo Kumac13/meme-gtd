@@ -60,6 +60,8 @@ struct IssueLink: Identifiable, Codable {
     let createdAt: String
     let direction: LinkDirection
     let targetIssue: TargetIssue
+    var originIssueId: Int? = nil
+    var originCommentId: Int? = nil
 
     var typeFromCurrentIssue: LinkType? {
         guard direction == .incoming else { return linkType }
@@ -133,6 +135,8 @@ struct CreateLinkResponse: Codable {
     let targetIssueId: Int
     let linkType: LinkType
     let createdAt: String
+    var originIssueId: Int? = nil
+    var originCommentId: Int? = nil
 }
 
 // MARK: - Issue Picker Item (unified search result)

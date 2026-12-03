@@ -1,5 +1,5 @@
 import { ActivityTarget } from './ActivityTarget';
-import { LinkedActivityTarget } from './ActivityTimelineItem';
+import { LinkedActivityTarget, LinkedFromComment } from './ActivityTimelineItem';
 import { Link } from 'react-router-dom';
 import { formatTimeOnly, formatDateTime, formatDateOnly, getDateKey } from '../utils/dates';
 import {
@@ -105,7 +105,7 @@ function ActivityTimelineItem({ activity, isLast, showDate }: ActivityTimelineIt
           <div className="min-w-0 flex-1 pb-4">
             <p className="mb-1 text-xs text-gray-500" title={getLinkDescription(activity)}>
               {typeof sourceId === 'number' && (link ? <Link to={link}>#{sourceId} </Link> : `#${sourceId} `)}
-              {linkText}
+              {action === 'created' ? <LinkedFromComment payload={activity.payload} fallback={linkText} /> : linkText}
             </p>
             <LinkedActivityTarget payload={activity.payload} />
           </div>

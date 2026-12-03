@@ -33,6 +33,9 @@ paths:
                   supportsTaskSyncWrites:
                     type: boolean
                     description: Supports status-only updates and metadata-bearing Task creates in sync push
+                  supportsCommentOriginSyncWrites:
+                    type: boolean
+                    description: Supports creating issues and links with comment provenance in sync push
                   uptimeSeconds:
                     type: number
                     description: Process uptime in seconds
@@ -61,6 +64,7 @@ paths:
                   - status
                   - version
                   - supportsTaskSyncWrites
+                  - supportsCommentOriginSyncWrites
                   - uptimeSeconds
                   - timestamp
                   - db
@@ -84,6 +88,9 @@ paths:
                   supportsTaskSyncWrites:
                     type: boolean
                     description: Supports status-only updates and metadata-bearing Task creates in sync push
+                  supportsCommentOriginSyncWrites:
+                    type: boolean
+                    description: Supports creating issues and links with comment provenance in sync push
                   uptimeSeconds:
                     type: number
                     description: Process uptime in seconds
@@ -112,6 +119,7 @@ paths:
                   - status
                   - version
                   - supportsTaskSyncWrites
+                  - supportsCommentOriginSyncWrites
                   - uptimeSeconds
                   - timestamp
                   - db
@@ -129,6 +137,24 @@ paths:
             schema:
               type: object
               properties:
+                commentOrigin:
+                  type: object
+                  properties:
+                    issueId:
+                      type: integer
+                      exclusiveMinimum: true
+                      minimum: 0
+                      description: Issue that owns the source comment
+                    commentId:
+                      type: integer
+                      exclusiveMinimum: true
+                      minimum: 0
+                      description: Source comment
+                  required:
+                    - issueId
+                    - commentId
+                  additionalProperties: false
+                  description: Create a derived_from link to the source issue and its comment in the same transaction
                 bodyMd:
                   type: string
                   minLength: 1
@@ -1438,6 +1464,24 @@ paths:
             schema:
               type: object
               properties:
+                commentOrigin:
+                  type: object
+                  properties:
+                    issueId:
+                      type: integer
+                      exclusiveMinimum: true
+                      minimum: 0
+                      description: Issue that owns the source comment
+                    commentId:
+                      type: integer
+                      exclusiveMinimum: true
+                      minimum: 0
+                      description: Source comment
+                  required:
+                    - issueId
+                    - commentId
+                  additionalProperties: false
+                  description: Create a derived_from link to the source issue and its comment in the same transaction
                 title:
                   type: string
                   minLength: 1
@@ -4953,6 +4997,16 @@ paths:
                             - relates
                             - derived_from
                           description: Type of relationship
+                        originIssueId:
+                          type: integer
+                          exclusiveMinimum: true
+                          minimum: 0
+                          description: Issue the item was created from
+                        originCommentId:
+                          type: integer
+                          exclusiveMinimum: true
+                          minimum: 0
+                          description: Comment on the origin issue the item was created from
                       required:
                         - id
                         - sourceIssueId
@@ -5130,7 +5184,7 @@ paths:
                   description: Type of relationship between issues
                 isPromotion:
                   type: boolean
-                  description: Set to true only by the memo→task promotion flow so a memo.promoted activity event is recorded. Manual link creation must leave this unset.
+                  description: Set to true only by the memo→task promotion flow so link provenance and a memo.promoted activity event are recorded. Manual link creation must leave this unset.
               required:
                 - sourceIssueId
                 - targetIssueId
@@ -5168,6 +5222,16 @@ paths:
                       - relates
                       - derived_from
                     description: Type of relationship
+                  originIssueId:
+                    type: integer
+                    exclusiveMinimum: true
+                    minimum: 0
+                    description: Issue the item was created from
+                  originCommentId:
+                    type: integer
+                    exclusiveMinimum: true
+                    minimum: 0
+                    description: Comment on the origin issue the item was created from
                   createdAt:
                     type: string
                     format: date-time
@@ -5307,6 +5371,16 @@ paths:
                         - relates
                         - derived_from
                       description: Type of relationship
+                    originIssueId:
+                      type: integer
+                      exclusiveMinimum: true
+                      minimum: 0
+                      description: Issue the item was created from
+                    originCommentId:
+                      type: integer
+                      exclusiveMinimum: true
+                      minimum: 0
+                      description: Comment on the origin issue the item was created from
                     createdAt:
                       type: string
                       format: date-time
@@ -5500,6 +5574,16 @@ paths:
                       - relates
                       - derived_from
                     description: Type of relationship
+                  originIssueId:
+                    type: integer
+                    exclusiveMinimum: true
+                    minimum: 0
+                    description: Issue the item was created from
+                  originCommentId:
+                    type: integer
+                    exclusiveMinimum: true
+                    minimum: 0
+                    description: Comment on the origin issue the item was created from
                   createdAt:
                     type: string
                     format: date-time
@@ -8425,8 +8509,17 @@ paths:
       summary: List changes after a cursor
       tags:
         - Sync
-      description: Return all changes (issues, comments, labels, issue_labels) with serverSeq greater than the cursor, ordered by serverSeq ascending. Soft-deleted issues/comments are included as upserts with isDeleted=true; hard-deleted labels/issue_labels arrive as op:delete tombstones. Pull with since=0 to bootstrap, then repeat with since=<last serverSeq> while hasMore is true.
+      description: Return all changes (issues, comments, labels, issue_labels) with serverSeq greater than the cursor, ordered by serverSeq ascending. Soft-deleted issues/comments are included as upserts with isDeleted=true; hard-deleted labels/issue_labels arrive as op:delete tombstones. Set includeLinks=true to also receive upserts and delete tombstones for links with recorded origins. Pull with since=0 to bootstrap, then repeat with since=<last serverSeq> while hasMore is true.
       parameters:
+        - schema:
+            type: string
+            enum:
+              - "true"
+              - "false"
+          in: query
+          name: includeLinks
+          required: false
+          description: Include links with recorded origins and their deletion records when true
         - schema:
             type: integer
             minimum: 0
@@ -8467,6 +8560,7 @@ paths:
                             - comment
                             - label
                             - issue_label
+                            - link
                           description: Entity kind this change applies to
                         op:
                           type: string
@@ -8583,6 +8677,32 @@ paths:
                       payload:
                         type: object
                         properties:
+                          commentOrigin:
+                            type: object
+                            properties:
+                              issueUuid:
+                                type: string
+                                minLength: 1
+                                maxLength: 128
+                              commentUuid:
+                                type: string
+                                minLength: 1
+                                maxLength: 128
+                            required:
+                              - issueUuid
+                              - commentUuid
+                            additionalProperties: false
+                            description: Source comment for memo, task, article or link creation
+                          originIssueUuid:
+                            type: string
+                            minLength: 1
+                            maxLength: 128
+                            description: Source issue for replaying a whole-issue provenance link
+                          restoreLinksSeparately:
+                            type: boolean
+                            enum:
+                              - true
+                            description: During bulk migration, omit automatic mention links because the client replays saved links separately
                           bodyMd:
                             type: string
                             description: Body content (required for memo/comment/article create; optional for task)
@@ -8849,6 +8969,24 @@ paths:
             schema:
               type: object
               properties:
+                commentOrigin:
+                  type: object
+                  properties:
+                    issueId:
+                      type: integer
+                      exclusiveMinimum: true
+                      minimum: 0
+                      description: Issue that owns the source comment
+                    commentId:
+                      type: integer
+                      exclusiveMinimum: true
+                      minimum: 0
+                      description: Source comment
+                  required:
+                    - issueId
+                    - commentId
+                  additionalProperties: false
+                  description: Create a derived_from link to the source issue and its comment in the same transaction
                 title:
                   type: string
                   minLength: 1

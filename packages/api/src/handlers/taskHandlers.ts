@@ -1,7 +1,7 @@
 import type { FastifyRequest, FastifyReply } from 'fastify';
 import { requestActor } from '../actor.js';
-import { TaskService } from 'meme-gtd-core';
-import { NotFoundError } from '../errors/index.js';
+import { LinkOriginError, TaskService } from 'meme-gtd-core';
+import { AppError, NotFoundError, ValidationError } from '../errors/index.js';
 import type {
   CreateTaskRequest,
   UpdateTaskRequest,
@@ -49,10 +49,11 @@ export async function createTaskHandler(
       endDate,
       endTime,
       duration
-    });
+    }, request.body.commentOrigin);
     const labels = taskService.listLabels(task.id);
     return reply.status(201).send({ ...task, labels });
   } catch (error) {
+    if (error instanceof LinkOriginError) throw new ValidationError(error.message);
     throw error;
   }
 }
@@ -157,6 +158,9 @@ export async function getTaskHandler(
     const labels = taskService.listLabels(taskId);
     return reply.status(200).send({ ...task, labels });
   } catch (error) {
+    if (error instanceof Error && error.message.includes('different type')) {
+      throw new AppError(error.message, 404, 'NOT_FOUND');
+    }
     if (error instanceof Error && error.message.includes('not found')) {
       throw new NotFoundError('Task', taskId);
     }

@@ -3,16 +3,19 @@ import SwiftUI
 struct MemoRoute: Hashable {
     let memoId: Int
     let initialTitle: String
+    var commentId: Int? = nil
 }
 
 struct TaskRoute: Hashable {
     let taskId: Int
     let initialTitle: String
+    var commentId: Int? = nil
 }
 
 struct ArticleRoute: Hashable {
     let articleId: Int
     let initialTitle: String
+    var commentId: Int? = nil
 }
 
 struct TemplateRoute: Hashable {
@@ -26,14 +29,14 @@ enum IssueRouteDestination: Equatable {
     case article(ArticleRoute)
     case template(TemplateRoute)
 
-    init?(id: Int, type: String?, title: String) {
+    init?(id: Int, type: String?, title: String, commentId: Int? = nil) {
         switch type {
         case "memo":
-            self = .memo(MemoRoute(memoId: id, initialTitle: Memo.detailTitle(from: title)))
+            self = .memo(MemoRoute(memoId: id, initialTitle: Memo.detailTitle(from: title), commentId: commentId))
         case "task":
-            self = .task(TaskRoute(taskId: id, initialTitle: title))
+            self = .task(TaskRoute(taskId: id, initialTitle: title, commentId: commentId))
         case "article":
-            self = .article(ArticleRoute(articleId: id, initialTitle: title))
+            self = .article(ArticleRoute(articleId: id, initialTitle: title, commentId: commentId))
         case "template":
             self = .template(TemplateRoute(templateId: id, initialTitle: title))
         default:
@@ -106,9 +109,10 @@ struct RootView: View {
                     MemoDetailView(
                         memoId: route.memoId,
                         initialTitle: route.initialTitle,
+                        commentId: route.commentId,
                         onMenuTap: { openMenu() },
-                        onNavigateToLinkedIssue: { id, type, title in
-                            navigateToIssue(id: id, type: type, title: title)
+                        onNavigateToLinkedIssue: { id, type, title, commentId in
+                            navigateToIssue(id: id, type: type, title: title, commentId: commentId)
                         }
                     )
                 }
@@ -116,9 +120,10 @@ struct RootView: View {
                     TaskDetailView(
                         taskId: route.taskId,
                         initialTitle: route.initialTitle,
+                        commentId: route.commentId,
                         onMenuTap: { openMenu() },
-                        onNavigateToLinkedIssue: { id, type, title in
-                            navigateToIssue(id: id, type: type, title: title)
+                        onNavigateToLinkedIssue: { id, type, title, commentId in
+                            navigateToIssue(id: id, type: type, title: title, commentId: commentId)
                         },
                         onTransferredToMemo: { id in
                             if !navigationPath.isEmpty { navigationPath.removeLast() }
@@ -130,9 +135,10 @@ struct RootView: View {
                     ArticleDetailView(
                         articleId: route.articleId,
                         initialTitle: route.initialTitle,
+                        commentId: route.commentId,
                         onMenuTap: { openMenu() },
-                        onNavigateToLinkedIssue: { id, type, title in
-                            navigateToIssue(id: id, type: type, title: title)
+                        onNavigateToLinkedIssue: { id, type, title, commentId in
+                            navigateToIssue(id: id, type: type, title: title, commentId: commentId)
                         }
                     )
                 }
@@ -187,8 +193,8 @@ struct RootView: View {
         isMenuOpen = false
     }
 
-    private func navigateToIssue(id: Int, type: String, title: String) {
-        guard let destination = IssueRouteDestination(id: id, type: type, title: title) else { return }
+    private func navigateToIssue(id: Int, type: String, title: String, commentId: Int? = nil) {
+        guard let destination = IssueRouteDestination(id: id, type: type, title: title, commentId: commentId) else { return }
         destination.append(to: &navigationPath)
     }
 }

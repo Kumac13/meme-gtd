@@ -87,8 +87,13 @@ actor SyncEngine {
             // Default to the legacy-safe subset when the queue only contains
             // compatible operations, including if a new Task arrives mid-sync.
             let supportsTaskWrites = needsTaskSupport ? try await transport.supportsTaskSyncWrites() : false
+            let needsOriginSupport = try await database.dbWriter.read { db in
+                try Bool.fetchOne(db, sql: "SELECT EXISTS (SELECT 1 FROM pending_operations WHERE state != 'review' AND (\(Self.commentOriginWrite)))") ?? false
+            }
+            let supportsCommentOrigin = needsOriginSupport ? try await transport.supportsCommentOriginSyncWrites() : false
             while true {
-                let push = try await pushOutbox(supportsTaskWrites: supportsTaskWrites)
+                let push = try await pushOutbox(supportsTaskWrites: supportsTaskWrites,
+                                                supportsCommentOrigin: supportsCommentOrigin)
                 summary.pushedCount += push.resolved
                 summary.conflictCopiedCount += push.conflictCopied
                 if push.resolved < 500 { break }
@@ -132,10 +137,17 @@ actor SyncEngine {
         )
         """
 
+    private static let unresolvedCommentOrigin = """
+        (coalesce(json_extract(payload, '$.commentOrigin.issueUuid'), '') LIKE 'server-id:%'
+         OR coalesce(json_extract(payload, '$.commentOrigin.commentUuid'), '') LIKE 'server-id:%')
+        """
+
+    private static let commentOriginWrite = "json_type(payload, '$.commentOrigin') = 'object'"
+
     /// Sends up to 500 operations in FIFO order. Returns the
     /// number of operations the server resolved (they leave the outbox) and
     /// how many of them produced a conflicted copy.
-    private func pushOutbox(supportsTaskWrites: Bool) async throws -> (resolved: Int, conflictCopied: Int) {
+    private func pushOutbox(supportsTaskWrites: Bool, supportsCommentOrigin: Bool) async throws -> (resolved: Int, conflictCopied: Int) {
         // Load every state: 'queued' is the normal case, 'failed' rows are
         // the ones this trigger retries, and 'inflight' rows are stale
         // leftovers from a crash mid-push — resending any of them is safe
@@ -144,21 +156,29 @@ actor SyncEngine {
             let records = try PendingOperationRecord.fetchAll(
                 db,
                 sql: """
-                        WITH blocked_tasks AS (
+                        WITH blocked_creates AS (
                             SELECT target_uuid FROM pending_operations
-                            WHERE NOT ? AND state != 'review' AND (\(Self.extendedTaskWrite))
-                              AND op_type = 'create'
+                            WHERE state != 'review' AND op_type = 'create'
+                              AND ((NOT ? AND (\(Self.extendedTaskWrite)))
+                                   OR (NOT ? AND (\(Self.commentOriginWrite)))
+                                   OR \(Self.unresolvedCommentOrigin))
                         )
                         SELECT * FROM pending_operations
                         WHERE state != 'review' AND target_uuid NOT LIKE 'server-id:%'
                           AND (issue_uuid IS NULL OR issue_uuid NOT LIKE 'server-id:%')
-                          AND (? OR (NOT (\(Self.extendedTaskWrite)) AND NOT EXISTS (
-                              SELECT 1 FROM blocked_tasks
-                              WHERE blocked_tasks.target_uuid = pending_operations.issue_uuid
-                          )))
+                          AND (? OR NOT (\(Self.extendedTaskWrite)))
+                          AND (? OR NOT coalesce(\(Self.commentOriginWrite), 0))
+                          AND NOT \(Self.unresolvedCommentOrigin)
+                          AND NOT EXISTS (
+                              SELECT 1 FROM blocked_creates
+                              WHERE blocked_creates.target_uuid = pending_operations.target_uuid
+                                 OR blocked_creates.target_uuid = coalesce(
+                                     pending_operations.issue_uuid, json_extract(pending_operations.payload, '$.issueUuid')
+                                 )
+                          )
                         ORDER BY id LIMIT 500
                         """,
-                arguments: [supportsTaskWrites, supportsTaskWrites]
+                arguments: [supportsTaskWrites, supportsCommentOrigin, supportsTaskWrites, supportsCommentOrigin]
             )
             for op in records {
                 try db.execute(sql: "UPDATE pending_operations SET state = 'inflight' WHERE id = ?", arguments: [op.id])
@@ -246,7 +266,8 @@ actor SyncEngine {
                 case .skipped:
                     // Server state wins; the pull that follows restores the
                     // server row.
-                    let needsReview = op.entity == "task"
+                    let hasCommentOrigin = try Self.pushOperation(from: op).payload?.commentOrigin != nil
+                    let needsReview = hasCommentOrigin || op.entity == "task"
                         || (op.entity == "comment" && op.opType != "delete")
                         || (op.opType == "create" && (op.entity == "issue_label" || op.entity == "article"))
                     if needsReview {
@@ -361,13 +382,21 @@ actor SyncEngine {
             guard case let .number(value) = change.data["id"], let id = Int(exactly: value),
                   case let .string(uuid) = change.data["uuid"] else { continue }
             let placeholder = "server-id:\(id)"
+            let originKey = change.entity == .issue ? "$.commentOrigin.issueUuid" : "$.commentOrigin.commentUuid"
+            try db.execute(sql: """
+                UPDATE pending_operations SET payload = json_set(payload, ?, ?)
+                WHERE json_extract(payload, ?) = ?
+                """, arguments: [originKey, uuid, originKey, placeholder])
             if change.entity == .issue {
+                try db.execute(sql: "UPDATE links SET origin_issue_uuid = ? WHERE origin_issue_uuid = ?", arguments: [uuid, placeholder])
+                try db.execute(sql: "UPDATE links SET target_issue_uuid = ? WHERE target_issue_uuid = ?", arguments: [uuid, placeholder])
                 try db.execute(sql: "UPDATE issues SET uuid = ? WHERE uuid = ?", arguments: [uuid, placeholder])
                 try db.execute(sql: "UPDATE issue_labels SET issue_uuid = ? WHERE issue_uuid = ?", arguments: [uuid, placeholder])
                 try db.execute(sql: "UPDATE comments SET issue_uuid = ? WHERE issue_uuid = ?", arguments: [uuid, placeholder])
                 try db.execute(sql: "UPDATE pending_operations SET issue_uuid = ? WHERE issue_uuid = ?", arguments: [uuid, placeholder])
                 try db.execute(sql: "UPDATE pending_operations SET target_uuid = ? WHERE entity = 'task' AND target_uuid = ?", arguments: [uuid, placeholder])
             } else {
+                try db.execute(sql: "UPDATE links SET origin_comment_uuid = ? WHERE origin_comment_uuid = ?", arguments: [uuid, placeholder])
                 try db.execute(sql: "UPDATE comments SET uuid = ? WHERE uuid = ?", arguments: [uuid, placeholder])
                 try db.execute(sql: "UPDATE pending_operations SET target_uuid = ? WHERE entity = 'comment' AND target_uuid = ?", arguments: [uuid, placeholder])
             }

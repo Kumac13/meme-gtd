@@ -5,7 +5,7 @@ import { nowIso, toBoolean } from 'meme-gtd-shared';
 // Unlike the other repositories, reads here include soft-deleted rows —
 // is_deleted=1 rows are the tombstones for issues/comments.
 
-export type SyncEntity = 'issue' | 'comment' | 'label' | 'issue_label';
+export type SyncEntity = 'issue' | 'comment' | 'label' | 'issue_label' | 'link';
 
 export interface SyncChange {
   serverSeq: number;
@@ -94,7 +94,8 @@ const issueRowToChangeData = (row: any): Record<string, unknown> => ({
 export const listSyncChanges = (
   db: Database.Database,
   since: number,
-  limit: number
+  limit: number,
+  includeLinks = false
 ): SyncChangesPage => {
   const fetch = limit + 1;
 
@@ -129,7 +130,47 @@ export const listSyncChanges = (
     )
     .all({ since, fetch }) as any[];
 
+  const linkChanges: SyncChange[] = includeLinks ? [
+    ...db.prepare(`
+      SELECT l.*, source.uuid AS source_uuid, target.uuid AS target_uuid,
+             origin.uuid AS origin_uuid, comment.uuid AS comment_uuid
+      FROM links l
+      JOIN issues source ON source.id = l.source_issue_id
+      JOIN issues target ON target.id = l.target_issue_id
+      LEFT JOIN issues origin ON origin.id = l.origin_issue_id
+      LEFT JOIN comments comment ON comment.id = l.origin_comment_id
+      WHERE l.server_seq > @since ORDER BY l.server_seq LIMIT @fetch
+    `).all({ since, fetch }).map((row: any): SyncChange => ({
+      serverSeq: row.server_seq,
+      entity: 'link',
+      op: 'upsert',
+      data: {
+        id: row.id,
+        sourceIssueId: row.source_issue_id,
+        targetIssueId: row.target_issue_id,
+        sourceIssueUuid: row.source_uuid,
+        targetIssueUuid: row.target_uuid,
+        linkType: row.link_type,
+        createdAt: row.created_at,
+        originIssueId: row.origin_issue_id,
+        originIssueUuid: row.origin_uuid,
+        ...(row.origin_comment_id != null && { originCommentId: row.origin_comment_id }),
+        ...(row.comment_uuid != null && { originCommentUuid: row.comment_uuid }),
+      },
+    })),
+    ...db.prepare(`
+      SELECT id, server_seq, deleted_at FROM sync_link_tombstones
+      WHERE server_seq > @since ORDER BY server_seq LIMIT @fetch
+    `).all({ since, fetch }).map((row: any): SyncChange => ({
+      serverSeq: row.server_seq,
+      entity: 'link',
+      op: 'delete',
+      data: { id: row.id, deletedAt: row.deleted_at },
+    })),
+  ] : [];
+
   const changes: SyncChange[] = [
+    ...linkChanges,
     ...issueRows.map((row): SyncChange => ({
       serverSeq: row.server_seq,
       entity: 'issue',

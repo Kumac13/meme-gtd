@@ -16,6 +16,19 @@ export class ArticlesService {
     public static createArticle(
         requestBody: {
             /**
+             * Create a derived_from link to the source issue and its comment in the same transaction
+             */
+            commentOrigin?: {
+                /**
+                 * Issue that owns the source comment
+                 */
+                issueId: number;
+                /**
+                 * Source comment
+                 */
+                commentId: number;
+            };
+            /**
              * Article title
              */
             title: string;

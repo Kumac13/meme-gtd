@@ -12,6 +12,7 @@ struct LinkPickerIssueSelection: Identifiable {
     let item: IssuePickerItem?
     let iconName: String
     let displayLabel: String
+    var canRemove = true
 }
 
 struct LinkPickerURLSelection: Identifiable {
@@ -159,8 +160,10 @@ struct IssueLinkPicker: View {
             }
 
             Spacer()
-            mutationButton(id: selection.id) {
-                await removeIssue(selection)
+            if selection.canRemove {
+                mutationButton(id: selection.id) {
+                    await removeIssue(selection)
+                }
             }
         }
         .accessibilityElement(children: .contain)

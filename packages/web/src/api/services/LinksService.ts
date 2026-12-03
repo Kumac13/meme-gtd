@@ -53,6 +53,14 @@ export class LinksService {
              * Type of relationship
              */
             linkType: 'parent' | 'child' | 'relates' | 'derived_from';
+            /**
+             * Issue the item was created from
+             */
+            originIssueId?: number;
+            /**
+             * Comment on the origin issue the item was created from
+             */
+            originCommentId?: number;
         }>;
         labels: Array<{
             id: number;
@@ -111,7 +119,7 @@ export class LinksService {
              */
             linkType: 'parent' | 'child' | 'relates' | 'derived_from';
             /**
-             * Set to true only by the memo→task promotion flow so a memo.promoted activity event is recorded. Manual link creation must leave this unset.
+             * Set to true only by the memo→task promotion flow so link provenance and a memo.promoted activity event are recorded. Manual link creation must leave this unset.
              */
             isPromotion?: boolean;
         },
@@ -132,6 +140,14 @@ export class LinksService {
          * Type of relationship
          */
         linkType: 'parent' | 'child' | 'relates' | 'derived_from';
+        /**
+         * Issue the item was created from
+         */
+        originIssueId?: number;
+        /**
+         * Comment on the origin issue the item was created from
+         */
+        originCommentId?: number;
         /**
          * Creation timestamp
          */
@@ -177,6 +193,14 @@ export class LinksService {
          * Type of relationship
          */
         linkType: 'parent' | 'child' | 'relates' | 'derived_from';
+        /**
+         * Issue the item was created from
+         */
+        originIssueId?: number;
+        /**
+         * Comment on the origin issue the item was created from
+         */
+        originCommentId?: number;
         /**
          * Creation timestamp
          */
@@ -264,6 +288,14 @@ export class LinksService {
          * Type of relationship
          */
         linkType: 'parent' | 'child' | 'relates' | 'derived_from';
+        /**
+         * Issue the item was created from
+         */
+        originIssueId?: number;
+        /**
+         * Comment on the origin issue the item was created from
+         */
+        originCommentId?: number;
         /**
          * Creation timestamp
          */
