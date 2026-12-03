@@ -32,14 +32,46 @@ struct MarkdownBody: View {
         self.onTodoToggle = onTodoToggle
     }
 
-    private var blocks: [MarkdownBlock] {
-        parseBlocks(text)
+    enum Segment {
+        case text(NSAttributedString)
+        case block(MarkdownBlock)
+    }
+
+    func segments() -> [Segment] {
+        var segments: [Segment] = []
+        var text = NSMutableAttributedString()
+
+        // 連続した本文を一つの UITextView に入れ、段落をまたいで選択できるようにする。
+        for block in parseBlocks(self.text) {
+            guard let rendered = selectableBlock(block) else {
+                if text.length > 0 {
+                    segments.append(.text(text))
+                    text = NSMutableAttributedString()
+                }
+                segments.append(.block(block))
+                continue
+            }
+            guard rendered.length > 0 else { continue }
+            if text.length > 0 {
+                appendBlockSeparator(to: text)
+            }
+            text.append(rendered)
+        }
+        if text.length > 0 {
+            segments.append(.text(text))
+        }
+        return segments
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
-                renderBlock(block)
+            ForEach(Array(segments().enumerated()), id: \.offset) { _, segment in
+                switch segment {
+                case .text(let content):
+                    selectableTextView(content)
+                case .block(let block):
+                    renderBlock(block)
+                }
             }
         }
         .environment(\.openURL, OpenURLAction { url in
@@ -56,32 +88,85 @@ struct MarkdownBody: View {
     @ViewBuilder
     private func renderBlock(_ block: MarkdownBlock) -> some View {
         switch block {
-        case .heading(let level, let content):
-            headingView(level: level, content: content)
         case .codeBlock(let lang, let code):
             codeBlockView(language: lang, code: code)
         case .mermaidBlock(let code):
             MermaidContainerView(code: code)
-        case .blockquote(let content):
-            blockquoteView(content: content)
-        case .listItem(let content, let indent):
-            listItemView(content: content, indent: indent)
         case .todoItem(let checked, let content, let indent, let todoIndex):
-            todoItemView(checked: checked, content: content, indent: indent, todoIndex: todoIndex)
+            if let onTodoToggle {
+                HStack(alignment: .top, spacing: 6) {
+                    todoButton(checked: checked, index: todoIndex, onToggle: onTodoToggle)
+                    SelectableText(content: inlineMarkdownText(content))
+                }
+                .padding(.leading, CGFloat(indent) * 16)
+            }
         case .image(let alt, let url):
             imageView(alt: alt, url: url)
         case .table(let table, let placement, let todo):
             tableView(table, placement: placement, todo: todo)
-        case .text(let content):
-            if !content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                inlineMarkdownText(content)
-            }
+        case .text, .heading, .blockquote, .listItem:
+            EmptyView()
         }
     }
 
-    // MARK: - Heading
+    // MARK: - Selectable blocks
 
-    private func headingView(level: Int, content: String) -> some View {
+    private func selectableTextView(_ content: NSAttributedString) -> some View {
+        var drawsQuotes = false
+        content.enumerateAttribute(.markdownQuote, in: NSRange(location: 0, length: content.length)) { value, _, stop in
+            if value != nil {
+                drawsQuotes = true
+                stop.pointee = true
+            }
+        }
+        return SelectableText(content: content, drawsMarkdownQuotes: drawsQuotes)
+            .id(drawsQuotes)
+    }
+
+    private func selectableBlock(_ block: MarkdownBlock) -> NSAttributedString? {
+        switch block {
+        case .text(let content):
+            guard !content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                return NSAttributedString()
+            }
+            return inlineMarkdownText(content)
+        case .heading(let level, let content):
+            return headingText(level: level, content: content)
+        case .blockquote(let content):
+            let paragraph = NSMutableParagraphStyle()
+            paragraph.lineSpacing = 4
+            paragraph.firstLineHeadIndent = 10
+            paragraph.headIndent = 10
+            paragraph.paragraphSpacingBefore = 2
+            let quote = NSMutableAttributedString(attributedString: inlineMarkdownText(content, paragraph: paragraph))
+            quote.addAttribute(.markdownQuote, value: true, range: NSRange(location: 0, length: quote.length))
+            return quote
+        case .listItem(let content, let indent):
+            return listItemText(content: content, indent: indent)
+        case .todoItem(let checked, let content, let indent, _) where onTodoToggle == nil:
+            return listItemText(content: "[\(checked ? "x" : " ")] \(content)", indent: indent)
+        case .todoItem, .codeBlock, .mermaidBlock, .image, .table:
+            return nil
+        }
+    }
+
+    private func appendBlockSeparator(to text: NSMutableAttributedString) {
+        let end = text.length - 1
+        let source = text.string as NSString
+        let paragraphRange = source.paragraphRange(for: NSRange(location: end, length: 1))
+        var attributes = text.attributes(at: end, effectiveRange: nil)
+        let paragraph = (attributes[.paragraphStyle] as? NSParagraphStyle)?.mutableCopy()
+            as? NSMutableParagraphStyle ?? NSMutableParagraphStyle()
+        paragraph.paragraphSpacing += attributes[.markdownQuote] == nil ? 4 : 6
+        text.addAttribute(.paragraphStyle, value: paragraph, range: paragraphRange)
+
+        // 改行はリンクに含めず、段落の書式だけを引き継ぐ。
+        attributes[.link] = nil
+        attributes[.paragraphStyle] = paragraph
+        text.append(NSAttributedString(string: "\n", attributes: attributes))
+    }
+
+    private func headingText(level: Int, content: String) -> NSAttributedString {
         let size: CGFloat
         let weight: UIFont.Weight
         switch level {
@@ -99,10 +184,27 @@ struct MarkdownBody: View {
             weight = .semibold
         }
 
-        return inlineMarkdownText(
-            content, font: .systemFont(ofSize: size, weight: weight), color: .label, lineSpacing: 0
-        )
-            .padding(.top, level <= 2 ? 4 : 2)
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.paragraphSpacingBefore = level <= 2 ? 4 : 2
+        return inlineMarkdownText(content, font: .systemFont(ofSize: size, weight: weight), color: .label, paragraph: paragraph)
+    }
+
+    private func listItemText(content: String, indent: Int) -> NSAttributedString {
+        let font = UIFont.systemFont(ofSize: fontSize)
+        let baseIndent = CGFloat(indent) * 16
+        let contentIndent = baseIndent + ceil(("•" as NSString).size(withAttributes: [.font: font]).width) + 6
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineSpacing = 4
+        paragraph.firstLineHeadIndent = baseIndent
+        paragraph.headIndent = contentIndent
+        paragraph.tabStops = [NSTextTab(textAlignment: .left, location: contentIndent)]
+        let item = NSMutableAttributedString(string: "•\t", attributes: [
+            .font: font,
+            .foregroundColor: UIColor(color),
+            .paragraphStyle: paragraph,
+        ])
+        item.append(inlineMarkdownText(content, font: font, paragraph: paragraph))
+        return item
     }
 
     // MARK: - Code block
@@ -188,47 +290,6 @@ struct MarkdownBody: View {
         }
     }
 
-    // MARK: - Blockquote
-
-    private func blockquoteView(content: String) -> some View {
-        inlineMarkdownText(content)
-            .modifier(MarkdownQuoteIndent(depth: 1))
-    }
-
-    // MARK: - List item
-
-    private func listItemView(content: String, indent: Int) -> some View {
-        HStack(alignment: .top, spacing: 6) {
-            Text("\u{2022}")
-                .font(.system(size: fontSize))
-                .foregroundColor(color)
-            inlineMarkdownText(content)
-        }
-        .padding(.leading, CGFloat(indent) * 16)
-    }
-
-    // MARK: - Todo item
-
-    @ViewBuilder
-    private func todoItemView(checked: Bool, content: String, indent: Int, todoIndex: Int) -> some View {
-        if let onToggle = onTodoToggle {
-            HStack(alignment: .top, spacing: 6) {
-                todoButton(checked: checked, index: todoIndex, onToggle: onToggle)
-                inlineMarkdownText(content)
-            }
-            .padding(.leading, CGFloat(indent) * 16)
-        } else {
-            // Non-interactive context: render the same bullet shape as a regular list item
-            HStack(alignment: .top, spacing: 6) {
-                Text("\u{2022}")
-                    .font(.system(size: fontSize))
-                    .foregroundColor(color)
-                inlineMarkdownText("[\(checked ? "x" : " ")] \(content)")
-            }
-            .padding(.leading, CGFloat(indent) * 16)
-        }
-    }
-
     private func todoButton(checked: Bool, index: Int, onToggle: @escaping (Int, Bool) -> Void) -> some View {
         Button {
             HapticManager.impact(.light)
@@ -247,16 +308,16 @@ struct MarkdownBody: View {
         _ content: String,
         font: UIFont? = nil,
         color: UIColor? = nil,
-        lineSpacing: CGFloat = 4
-    ) -> some View {
+        paragraph: NSParagraphStyle? = nil
+    ) -> NSAttributedString {
         let parsed = renderInlineMarkdown(content, issueReferenceTitles: issueReferenceTitles)
-        return SelectableText(content: renderedMarkdownText(
+        return renderedMarkdownText(
             parsed,
             font: font ?? .systemFont(ofSize: fontSize),
             color: color ?? UIColor(self.color),
-            lineSpacing: lineSpacing,
+            paragraphStyle: paragraph,
             searchQuery: searchQuery
-        ))
+        )
     }
 }
 
@@ -289,11 +350,13 @@ func renderedMarkdownText(
     color baseColor: UIColor,
     lineSpacing: CGFloat = 4,
     alignment: NSTextAlignment = .natural,
+    paragraphStyle: NSParagraphStyle? = nil,
     searchQuery: String?
 ) -> NSAttributedString {
-    let paragraph = NSMutableParagraphStyle()
-    paragraph.lineSpacing = lineSpacing
-    paragraph.alignment = alignment
+    let defaults = NSMutableParagraphStyle()
+    defaults.lineSpacing = lineSpacing
+    defaults.alignment = alignment
+    let paragraph = paragraphStyle ?? defaults
     let rendered = NSMutableAttributedString()
     for run in parsed.runs {
         let intent = run.inlinePresentationIntent ?? []
