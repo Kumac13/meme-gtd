@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import UIKit.UIGestureRecognizerSubclass
 
 struct MemoTimelineItem: View {
     let memo: Memo
@@ -45,6 +46,9 @@ struct MemoTimelineItem: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
         .environment(\.selectableTextDidSelect) { interaction.selectedText = $0 }
+        .environment(\.selectableTextDidRequestLinkAction) {
+            interaction.lastLinkActionRequest = ProcessInfo.processInfo.systemUptime
+        }
         .gesture(MemoThreadTap(interaction: interaction, action: onOpen))
         .accessibilityElement(children: .contain)
         .accessibilityAction(named: Text("Open Memo"), onOpen)
@@ -53,6 +57,7 @@ struct MemoTimelineItem: View {
 
 private final class ThreadInteraction {
     weak var selectedText: UITextView?
+    var lastLinkActionRequest: TimeInterval = -.infinity
 
     var hasSelection: Bool {
         (selectedText?.selectedRange.length ?? 0) > 0
@@ -67,19 +72,24 @@ private struct MemoThreadTap: UIGestureRecognizerRepresentable {
         Coordinator(interaction: interaction)
     }
 
-    func makeUIGestureRecognizer(context: Context) -> UITapGestureRecognizer {
-        let recognizer = UITapGestureRecognizer()
+    func makeUIGestureRecognizer(context: Context) -> ShortTapRecognizer {
+        let recognizer = ShortTapRecognizer()
         recognizer.delegate = context.coordinator
         recognizer.cancelsTouchesInView = false
         return recognizer
     }
 
-    func handleUIGestureRecognizerAction(_ recognizer: UITapGestureRecognizer, context: Context) {
-        if recognizer.state == .recognized, !interaction.hasSelection { action() }
+    func handleUIGestureRecognizerAction(_ recognizer: ShortTapRecognizer, context: Context) {
+        guard recognizer.state == .recognized, !interaction.hasSelection else { return }
+        // UIKit は行のデリゲートより先にリンクアクションを求めることがある。
+        if let textTouchBeganAt = context.coordinator.textTouchBeganAt,
+           interaction.lastLinkActionRequest >= textTouchBeganAt { return }
+        action()
     }
 
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         let interaction: ThreadInteraction
+        private(set) var textTouchBeganAt: TimeInterval?
 
         init(interaction: ThreadInteraction) {
             self.interaction = interaction
@@ -88,21 +98,15 @@ private struct MemoThreadTap: UIGestureRecognizerRepresentable {
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
             // 編集メニューへのタップも行の座標に重なるため、行全体の選択状態を見る。
             guard !interaction.hasSelection else { return false }
-            // リンクは SelectableText に任せ、同時にメモ詳細を開かない。
+            // 減速停止のタッチはスクロール側に任せる。
+            textTouchBeganAt = nil
             var view = touch.view
             while let candidate = view {
-                if let textView = candidate as? UITextView {
-                    let point = touch.location(in: textView)
-                    if let range = textView.characterRange(at: point),
-                       textView.firstRect(for: range).contains(point) {
-                        let index = textView.offset(from: textView.beginningOfDocument, to: range.start)
-                        if index >= 0, index < textView.attributedText.length,
-                           textView.attributedText.attribute(.link, at: index, effectiveRange: nil) != nil {
-                            return false
-                        }
-                    }
-                    break
+                if let scrollView = candidate as? UIScrollView,
+                   scrollView.isDragging || scrollView.isDecelerating {
+                    return false
                 }
+                if candidate is UITextView { textTouchBeganAt = touch.timestamp }
                 view = candidate.superview
             }
             return true
@@ -112,8 +116,38 @@ private struct MemoThreadTap: UIGestureRecognizerRepresentable {
             _ gestureRecognizer: UIGestureRecognizer,
             shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
         ) -> Bool {
-            // テキスト側のダブルタップや長押しの判定を待たず、短いタップで開く。
-            true
+            // 本文の短いタップを開く一方、パンは UIKit の通常の優先順位に任せる。
+            guard !(otherGestureRecognizer is UIPanGestureRecognizer) else { return false }
+            var view = otherGestureRecognizer.view
+            while let candidate = view {
+                if candidate is UITextView { return true }
+                view = candidate.superview
+            }
+            return false
+        }
+    }
+
+    final class ShortTapRecognizer: UITapGestureRecognizer {
+        private var beganAt: TimeInterval?
+        private let longPressDuration = UILongPressGestureRecognizer().minimumPressDuration
+
+        override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+            beganAt = beganAt ?? touches.first?.timestamp
+            super.touchesBegan(touches, with: event)
+        }
+
+        override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
+            // テキスト選択の対象外となる余白でも、長押しから詳細を開かない。
+            if let beganAt, touches.contains(where: { $0.timestamp - beganAt >= longPressDuration }) {
+                state = .failed
+                return
+            }
+            super.touchesEnded(touches, with: event)
+        }
+
+        override func reset() {
+            super.reset()
+            beganAt = nil
         }
     }
 }
