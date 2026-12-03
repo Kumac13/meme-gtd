@@ -63,7 +63,7 @@ describe('creating issues from a comment', () => {
     fireEvent.click(screen.getByRole('button', { name: 'More options' }));
     await act(async () => fireEvent.click(screen.getByRole('button', { name: `Create ${type.toLowerCase()}` })));
 
-    if (type === 'Task') {
+    if (type !== 'Memo') {
       expect(screen.getByRole('button', { name: 'Links (1)' })).toBeVisible();
       expect(screen.getByText('Derived from')).toBeVisible();
       expect(screen.getByText('Issue #12 · Comment #34')).toBeVisible();

@@ -73,6 +73,7 @@ export default function ArticleForm({
 
   return (
     <IssueForm
+      commentOrigin={commentOrigin}
       initialTitle={initialTitle}
       initialBodyMd={initialBodyMd}
       initialLabelIds={initialLabelIds}

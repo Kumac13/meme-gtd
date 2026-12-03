@@ -5,7 +5,7 @@
 ### New Features
 
 - Web・iOS の Task・Memo・Article のコメントメニューから、コメントをもとに Task・Memo・Article を作成できる。作成後は詳細のリンクから元コメントへ移動できる。派生リンクを親子関係に変更した直後も同じコメントを開ける。
-- Web・iOS でコメントから Task を作成すると、保存前の Links に派生元の Issue 番号とコメント番号を表示する。
+- Web の Task・Article と iOS の Task は、コメントからの作成時に、保存前の Links に派生元の Issue 番号とコメント番号を表示する。
 
 ## 0.69.2 - 2026-12-02
 
