@@ -492,6 +492,124 @@ final class SyncEngineTests: XCTestCase {
         )
     }
 
+    func testPushAcknowledgementDetachesReusedServerIDAndKeepsLocalDraft() async throws {
+        let stale = issueChange(seq: 100, uuid: "old-issue", body: "Old cached content")
+        try await database.dbWriter.write { db in
+            _ = try SyncChangeApplier.apply([stale], skippingUuids: [], in: db)
+            try db.execute(sql: "INSERT INTO pending_memberships VALUES ('old-issue', 3, 0)")
+        }
+        _ = try await dataSource.createMemo(CreateMemoRequest(bodyMd: "New memo"))
+        let summary = await engine.syncNow()
+        XCTAssertTrue(summary.errors.isEmpty)
+        XCTAssertEqual(summary.pushedCount, 1)
+        XCTAssertEqual(summary.remainingOutboxCount, 0)
+        try await database.dbWriter.read { db in
+            XCTAssertEqual(try String.fetchOne(db, sql: "SELECT body_md FROM issues WHERE server_id = 100"), "New memo")
+            XCTAssertEqual(try String.fetchOne(db, sql: "SELECT body_md FROM issues WHERE uuid = 'old-issue' AND server_id IS NULL"), "Old cached content")
+            XCTAssertEqual(try String.fetchOne(db, sql: "SELECT issue_uuid FROM pending_memberships WHERE project_id = 3"), "old-issue")
+        }
+    }
+
+    func testPullMergesPlaceholderReferencesIntoKnownUUID() async throws {
+        let issue = issueChange(seq: 9, uuid: "known-issue", body: "Known issue")
+        let comment = SyncChange(serverSeq: 10, entity: .comment, op: .upsert, data: [
+            "id": .number(2), "uuid": .string("known-comment"), "issueUuid": .string("known-issue"),
+        ])
+        try await database.dbWriter.write { db in
+            _ = try SyncChangeApplier.apply([issue, comment], skippingUuids: [], in: db)
+            try db.execute(sql: """
+                INSERT INTO issue_labels VALUES ('known-issue', 'same'), ('server-id:9', 'same'), ('server-id:9', 'new');
+                INSERT INTO pending_memberships VALUES ('known-issue', 3, 1), ('server-id:9', 3, 0);
+                INSERT INTO links (uuid, source_issue_uuid, target_issue_uuid, link_type, created_at,
+                                   origin_issue_uuid, origin_comment_uuid)
+                VALUES ('optimistic', 'server-id:9', 'draft', 'derived_from', '', 'server-id:9', 'server-id:2');
+                INSERT INTO url_links (uuid, issue_uuid, url, created_at)
+                VALUES ('url', 'server-id:9', 'https://example.com', '');
+                INSERT INTO pending_operations (op_id, entity, op_type, target_uuid, payload, created_at, state)
+                VALUES ('draft-op', 'task', 'create', 'draft',
+                        '{"bodyMd":"server-id:9","commentOrigin":{"issueUuid":"server-id:9","commentUuid":"server-id:2"},"links":[{"targetUuid":"server-id:9","linkType":"relates"}]}',
+                        '', 'review');
+                """)
+        }
+        transport.changePages = [SyncChangesResponse(changes: [issue, comment], latestSeq: 10, hasMore: false)]
+        let summary = await engine.syncNow()
+        XCTAssertTrue(summary.errors.isEmpty)
+        try await database.dbWriter.read { db in
+            XCTAssertEqual(try String.fetchAll(db, sql: "SELECT label_name FROM issue_labels WHERE issue_uuid = 'known-issue' ORDER BY label_name"), ["new", "same"])
+            XCTAssertEqual(try Int.fetchOne(db, sql: "SELECT needs_review FROM pending_memberships WHERE issue_uuid = 'known-issue'"), 0)
+            XCTAssertEqual(try String.fetchOne(db, sql: "SELECT issue_uuid FROM url_links WHERE uuid = 'url'"), "known-issue")
+            let link = try Row.fetchOne(db, sql: "SELECT * FROM links WHERE uuid = 'optimistic'")
+            XCTAssertEqual(link?["source_issue_uuid"] as String?, "known-issue")
+            XCTAssertEqual(link?["origin_issue_uuid"] as String?, "known-issue")
+            XCTAssertEqual(link?["origin_comment_uuid"] as String?, "known-comment")
+            let payload = try XCTUnwrap(String.fetchOne(db, sql: "SELECT payload FROM pending_operations WHERE op_id = 'draft-op'"))
+            let decoded = try JSONDecoder().decode(SyncPushPayload.self, from: Data(payload.utf8))
+            XCTAssertEqual(decoded.commentOrigin?.issueUuid, "known-issue")
+            XCTAssertEqual(decoded.commentOrigin?.commentUuid, "known-comment")
+            XCTAssertEqual(decoded.links?.first?.targetUuid, "known-issue")
+            XCTAssertEqual(decoded.bodyMd, "server-id:9")
+        }
+    }
+
+    func testReplayDetachesReusedServerIDsWithoutMovingLocalContentOrReferences() async throws {
+        let oldIssue = issueChange(seq: 5, uuid: "old-issue", body: "Local tombstone", deleted: true)
+        let liveIssue = issueChange(seq: 6, uuid: "live-issue", body: "Local draft")
+        let oldComment = SyncChange(serverSeq: 3, entity: .comment, op: .upsert, data: [
+            "id": .number(5), "uuid": .string("old-comment"), "issueUuid": .string("old-issue"),
+            "bodyMd": .string("Local comment"), "isDeleted": .bool(true),
+        ])
+        try await database.dbWriter.write { db in
+            _ = try SyncChangeApplier.apply([oldIssue, liveIssue, oldComment], skippingUuids: [], in: db)
+            try db.execute(sql: "INSERT INTO issue_labels VALUES ('old-issue', 'local')")
+            try db.execute(sql: "INSERT INTO pending_memberships VALUES ('old-issue', 13, 0)")
+            try db.execute(sql: """
+                INSERT INTO links (uuid, source_issue_uuid, target_issue_uuid, link_type, created_at,
+                                   origin_issue_uuid, origin_comment_uuid)
+                VALUES ('local-link', 'old-issue', 'live-issue', 'derived_from', '', 'old-issue', 'old-comment')
+                """)
+        }
+        let serverComment = SyncChange(serverSeq: 8, entity: .comment, op: .upsert, data: [
+            "id": .number(5), "uuid": .string("server-comment"), "issueUuid": .string("server-issue"),
+            "bodyMd": .string("Current server comment"), "isDeleted": .bool(true),
+        ])
+        let pages = [
+            SyncChangesResponse(changes: [
+                issueChange(seq: 5, uuid: "server-issue", body: "Current tombstone", deleted: true),
+                issueChange(seq: 6, uuid: "server-task", type: "task", body: "Current task"),
+                serverComment,
+            ], latestSeq: 15, hasMore: true),
+            SyncChangesResponse(changes: [
+                issueChange(seq: 15, uuid: "old-issue", body: "Current original issue", deleted: true),
+            ], latestSeq: 15, hasMore: false),
+        ]
+
+        for _ in 0..<2 {
+            try await database.dbWriter.write { db in
+                try db.execute(sql: "DELETE FROM sync_meta WHERE key = 'last_server_seq'")
+            }
+            transport.changePages = pages
+            let summary = await engine.syncNow()
+            XCTAssertTrue(summary.errors.isEmpty)
+            XCTAssertEqual(summary.pulledCount, 4)
+            try await database.dbWriter.read { db in
+                XCTAssertEqual(try String.fetchOne(db, sql: "SELECT uuid FROM issues WHERE server_id = 5"), "server-issue")
+                XCTAssertEqual(try String.fetchOne(db, sql: "SELECT uuid FROM issues WHERE server_id = 6"), "server-task")
+                XCTAssertEqual(try String.fetchOne(db, sql: "SELECT uuid FROM issues WHERE server_id = 15"), "old-issue")
+                XCTAssertEqual(try String.fetchOne(db, sql: "SELECT uuid FROM comments WHERE server_id = 5"), "server-comment")
+                XCTAssertEqual(try String.fetchOne(db, sql: "SELECT body_md FROM issues WHERE uuid = 'live-issue' AND server_id IS NULL"), "Local draft")
+                XCTAssertEqual(try String.fetchOne(db, sql: "SELECT issue_uuid FROM comments WHERE uuid = 'old-comment' AND server_id IS NULL AND is_deleted = 1"), "old-issue")
+                XCTAssertEqual(try String.fetchOne(db, sql: "SELECT issue_uuid FROM issue_labels WHERE label_name = 'local'"), "old-issue")
+                XCTAssertEqual(try String.fetchOne(db, sql: "SELECT issue_uuid FROM pending_memberships WHERE project_id = 13"), "old-issue")
+                let link = try Row.fetchOne(db, sql: "SELECT * FROM links WHERE uuid = 'local-link'")
+                XCTAssertEqual(link?["source_issue_uuid"] as String?, "old-issue")
+                XCTAssertEqual(link?["target_issue_uuid"] as String?, "live-issue")
+                XCTAssertEqual(link?["origin_issue_uuid"] as String?, "old-issue")
+                XCTAssertEqual(link?["origin_comment_uuid"] as String?, "old-comment")
+            }
+        }
+        XCTAssertEqual(transport.fetchedSinces, [0, 8, 0, 8])
+    }
+
     func testPullAppliesPagesAndAdvancesCursor() async throws {
         transport.changePages = [
             SyncChangesResponse(

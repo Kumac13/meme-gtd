@@ -238,26 +238,27 @@ actor SyncEngine {
                     // Record the server identity and the authoritative
                     // updatedAt so the next local edit carries the correct
                     // baseUpdatedAt.
-                    let table = op.entity == SyncPushEntity.comment.rawValue ? "comments" : "issues"
-                    if let serverId = result.serverId {
-                        try db.execute(
-                            sql: "UPDATE \(table) SET server_id = ? WHERE uuid = ?",
-                            arguments: [serverId, op.targetUuid]
-                        )
-                        if op.entity == "task", op.opType == "create" {
-                            try db.execute(sql: """
-                                INSERT OR IGNORE INTO project_items(project_id, issue_id)
-                                SELECT value, ? FROM json_each(?, '$.projectIds')
-                                """, arguments: [serverId, op.payload])
-                            try db.execute(sql: "UPDATE issues SET memberships_known = 1 WHERE uuid = ?",
-                                           arguments: [op.targetUuid])
+                    if let entity = SyncPushEntity(rawValue: op.entity),
+                       [.memo, .task, .article, .comment].contains(entity), result.uuid == op.targetUuid {
+                        let isIssue = entity != .comment
+                        let table = isIssue ? "issues" : "comments"
+                        if let serverId = result.serverId {
+                            try Self.resolveServerID(serverId, uuid: op.targetUuid, isIssue: isIssue, in: db)
+                            if entity == .task, op.opType == "create" {
+                                try db.execute(sql: """
+                                    INSERT OR IGNORE INTO project_items(project_id, issue_id)
+                                    SELECT value, ? FROM json_each(?, '$.projectIds')
+                                    """, arguments: [serverId, op.payload])
+                                try db.execute(sql: "UPDATE issues SET memberships_known = 1 WHERE uuid = ?",
+                                               arguments: [op.targetUuid])
+                            }
                         }
-                    }
-                    if let updatedAt = result.updatedAt {
-                        try db.execute(
-                            sql: "UPDATE \(table) SET server_updated_at = ? WHERE uuid = ?",
-                            arguments: [updatedAt, op.targetUuid]
-                        )
+                        if let updatedAt = result.updatedAt {
+                            try db.execute(
+                                sql: "UPDATE \(table) SET server_updated_at = ? WHERE uuid = ?",
+                                arguments: [updatedAt, op.targetUuid]
+                            )
+                        }
                     }
                 case .conflictCopied:
                     // Server state wins; the pull that follows restores the
@@ -378,28 +379,83 @@ actor SyncEngine {
     }
 
     private static func resolveCachedIDs(_ changes: [SyncChange], in db: Database) throws {
-        for change in changes where change.entity == .issue || change.entity == .comment {
+        for change in changes where change.op == .upsert && (change.entity == .issue || change.entity == .comment) {
             guard case let .number(value) = change.data["id"], let id = Int(exactly: value),
                   case let .string(uuid) = change.data["uuid"] else { continue }
-            let placeholder = "server-id:\(id)"
-            let originKey = change.entity == .issue ? "$.commentOrigin.issueUuid" : "$.commentOrigin.commentUuid"
+            try resolveServerID(id, uuid: uuid, isIssue: change.entity == .issue, in: db)
+        }
+    }
+
+    private static func resolveServerID(_ id: Int, uuid: String, isIssue: Bool, in db: Database) throws {
+        let table = isIssue ? "issues" : "comments"
+        let placeholder = "server-id:\(id)"
+        // 同じ整数 ID が別の UUID に割り当てられていても、ローカルの
+        // UUID とその参照は保持する。REST の仮 UUID だけは同一行として扱う。
+        try db.execute(sql: """
+            UPDATE \(table) SET server_id = NULL
+            WHERE server_id = ? AND uuid NOT IN (?, ?)
+            """, arguments: [id, uuid, placeholder])
+        if placeholder != uuid {
+            try resolvePlaceholder(placeholder, as: uuid, isIssue: isIssue, in: db)
+        }
+        // 未送信の編集により upsert を保留する場合も、対応する ID は確定できる。
+        try db.execute(sql: """
+            UPDATE \(table) SET server_id = ? WHERE uuid = ? AND server_id IS NOT ?
+            """, arguments: [id, uuid, id])
+    }
+
+    private static func resolvePlaceholder(_ placeholder: String, as uuid: String, isIssue: Bool, in db: Database) throws {
+        let table = isIssue ? "issues" : "comments"
+        let entities = isIssue ? "('memo', 'task', 'article')" : "('comment')"
+        // 正規行がすでにある場合は、編集中のローカル ID (rowid) を維持する。
+        // 仮 UUID にだけ保留中の編集があれば、表示中の編集内容も引き継ぐ。
+        let draftColumns = isIssue
+            ? "body_md, body_last_edited_by, is_bookmarked, status, actual_start, actual_end, is_deleted, updated_at"
+            : "body_md, last_edited_by, is_deleted, updated_at"
+        try db.execute(sql: """
+            UPDATE \(table)
+            SET (\(draftColumns)) = (SELECT \(draftColumns) FROM \(table) WHERE uuid = ?)
+            WHERE uuid = ? AND EXISTS (SELECT 1 FROM \(table) WHERE uuid = ?)
+              AND EXISTS (SELECT 1 FROM pending_operations WHERE entity IN \(entities) AND target_uuid = ?)
+              AND NOT EXISTS (SELECT 1 FROM pending_operations WHERE entity IN \(entities) AND target_uuid = ?)
+            """, arguments: [placeholder, uuid, placeholder, placeholder, uuid])
+        try db.execute(sql: "UPDATE OR IGNORE \(table) SET uuid = ? WHERE uuid = ?", arguments: [uuid, placeholder])
+        try db.execute(sql: "DELETE FROM \(table) WHERE uuid = ?", arguments: [placeholder])
+        try db.execute(sql: """
+            UPDATE pending_operations SET target_uuid = ? WHERE entity IN \(entities) AND target_uuid = ?
+            """, arguments: [uuid, placeholder])
+
+        var payloadPaths = [isIssue ? "$.commentOrigin.issueUuid" : "$.commentOrigin.commentUuid"]
+        if isIssue {
+            for (table, column) in [
+                ("links", "source_issue_uuid"), ("links", "target_issue_uuid"), ("links", "origin_issue_uuid"),
+                ("comments", "issue_uuid"), ("url_links", "issue_uuid"), ("pending_operations", "issue_uuid"),
+            ] {
+                try db.execute(sql: "UPDATE \(table) SET \(column) = ? WHERE \(column) = ?", arguments: [uuid, placeholder])
+            }
+            try db.execute(sql: "UPDATE OR IGNORE issue_labels SET issue_uuid = ? WHERE issue_uuid = ?", arguments: [uuid, placeholder])
+            try db.execute(sql: "DELETE FROM issue_labels WHERE issue_uuid = ?", arguments: [placeholder])
+            try db.execute(sql: """
+                INSERT INTO pending_memberships (issue_uuid, project_id, needs_review)
+                SELECT ?, project_id, needs_review FROM pending_memberships WHERE issue_uuid = ?
+                ON CONFLICT(issue_uuid, project_id) DO UPDATE SET
+                    needs_review = MIN(pending_memberships.needs_review, excluded.needs_review)
+                """, arguments: [uuid, placeholder])
+            try db.execute(sql: "DELETE FROM pending_memberships WHERE issue_uuid = ?", arguments: [placeholder])
+            payloadPaths += ["$.issueUuid", "$.sourceIssueUuid", "$.targetIssueUuid", "$.originIssueUuid"]
+            payloadPaths += try String.fetchAll(db, sql: """
+                SELECT DISTINCT item.fullkey || '.targetUuid'
+                FROM pending_operations, json_each(payload, '$.links') AS item
+                WHERE json_extract(payload, item.fullkey || '.targetUuid') = ?
+                """, arguments: [placeholder])
+        } else {
+            try db.execute(sql: "UPDATE links SET origin_comment_uuid = ? WHERE origin_comment_uuid = ?", arguments: [uuid, placeholder])
+        }
+        for path in payloadPaths {
             try db.execute(sql: """
                 UPDATE pending_operations SET payload = json_set(payload, ?, ?)
                 WHERE json_extract(payload, ?) = ?
-                """, arguments: [originKey, uuid, originKey, placeholder])
-            if change.entity == .issue {
-                try db.execute(sql: "UPDATE links SET origin_issue_uuid = ? WHERE origin_issue_uuid = ?", arguments: [uuid, placeholder])
-                try db.execute(sql: "UPDATE links SET target_issue_uuid = ? WHERE target_issue_uuid = ?", arguments: [uuid, placeholder])
-                try db.execute(sql: "UPDATE issues SET uuid = ? WHERE uuid = ?", arguments: [uuid, placeholder])
-                try db.execute(sql: "UPDATE issue_labels SET issue_uuid = ? WHERE issue_uuid = ?", arguments: [uuid, placeholder])
-                try db.execute(sql: "UPDATE comments SET issue_uuid = ? WHERE issue_uuid = ?", arguments: [uuid, placeholder])
-                try db.execute(sql: "UPDATE pending_operations SET issue_uuid = ? WHERE issue_uuid = ?", arguments: [uuid, placeholder])
-                try db.execute(sql: "UPDATE pending_operations SET target_uuid = ? WHERE entity = 'task' AND target_uuid = ?", arguments: [uuid, placeholder])
-            } else {
-                try db.execute(sql: "UPDATE links SET origin_comment_uuid = ? WHERE origin_comment_uuid = ?", arguments: [uuid, placeholder])
-                try db.execute(sql: "UPDATE comments SET uuid = ? WHERE uuid = ?", arguments: [uuid, placeholder])
-                try db.execute(sql: "UPDATE pending_operations SET target_uuid = ? WHERE entity = 'comment' AND target_uuid = ?", arguments: [uuid, placeholder])
-            }
+                """, arguments: [path, uuid, path, placeholder])
         }
     }
 

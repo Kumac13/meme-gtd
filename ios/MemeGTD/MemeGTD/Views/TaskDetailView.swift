@@ -391,6 +391,7 @@ struct TaskDetailView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .syncEngineDidChangeData).receive(on: DispatchQueue.main)) { _ in
             Task {
+                await viewModel.reloadMetadataIssue()
                 await viewModel.loadIssueLinks()
                 await viewModel.relationDidChange()
             }
