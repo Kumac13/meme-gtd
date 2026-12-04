@@ -32,7 +32,7 @@
     "@fastify/swagger": "^9.5.2",
     "@fastify/swagger-ui": "^5.2.0",
     "fastify": "^5.2.0",
-    "fastify-type-provider-zod": "^4.0.2",
+    "fastify-type-provider-zod": "^7.0.0",
     "meme-gtd-config": "workspace:*",
     "meme-gtd-core": "workspace:*",
     "meme-gtd-db": "workspace:*",
