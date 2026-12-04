@@ -7,6 +7,16 @@
   --color-github-green-800: #116329;
 }
 
+/* PWAではスクロール中もナビゲーションをステータスバーの下に保つ。 */
+@media (display-mode: standalone) {
+  .app-header {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    padding-top: env(safe-area-inset-top, 0px);
+  }
+}
+
 /* Calendar view styling */
 .sx-react-calendar-wrapper {
   width: 100%;

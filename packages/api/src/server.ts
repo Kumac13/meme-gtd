@@ -277,9 +277,12 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     prefix: '/',
   });
 
-  // SPA fallback: serve index.html for all non-API routes
+  // クライアント側の画面遷移だけに HTML を返す。
   app.setNotFoundHandler((request, reply) => {
-    if (!request.url.startsWith('/api')) {
+    const pathname = request.url.split('?')[0];
+    if ((request.method === 'GET' || request.method === 'HEAD')
+      && !pathname.startsWith('/api') && !pathname.startsWith('/assets/')
+      && !/\.[^/]+$/.test(pathname)) {
       reply.sendFile('index.html');
     } else {
       reply.status(404).send({

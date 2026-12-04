@@ -18,7 +18,7 @@ export default function Layout() {
 
   return (
     <div className={isMemosRoute ? "min-h-screen bg-white sm:bg-gray-50" : "min-h-screen bg-gray-50"}>
-      <header className={isMemosRoute ? "bg-white shadow border-b border-gray-200 sm:border-b-0" : "bg-white shadow"}>
+      <header className={`app-header bg-white shadow ${isMemosRoute ? "border-b border-gray-200 sm:border-b-0" : ""}`}>
         {/* ヘッダーの枠は全ルートで Issue 系ページの外枠と同じ幅にし、左右の端を本文と揃える */}
         <nav className="px-4 sm:px-6 lg:px-8">
           <div className={`${FRAME_WIDTH} mx-auto flex justify-between h-16`}>
