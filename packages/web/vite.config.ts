@@ -6,13 +6,14 @@ export default defineConfig({
   plugins: [
     react(),
     VitePWA({
-      registerType: 'autoUpdate',
+      // 開いている画面が参照する旧チャンクを、画面を閉じるまで保持する。
+      registerType: 'prompt',
       minify: false,
       manifest: {
         name: 'Mëmo',
         short_name: 'Mëmo',
         description: 'GTD-style task and memo management',
-        theme_color: '#238636',
+        theme_color: '#ffffff',
         background_color: '#ffffff',
         display: 'standalone',
         icons: [
@@ -32,6 +33,7 @@ export default defineConfig({
         mode: 'development',
         globPatterns: ['**/*.{js,css,html,ico,png,svg}'],
         cleanupOutdatedCaches: true,
+        navigateFallbackDenylist: [/^\/(?:assets|api)(?:\/|$)/],
         sourcemap: false,
         // Allow larger files (mermaid is ~2.4MB)
         maximumFileSizeToCacheInBytes: 3 * 1024 * 1024, // 3MB

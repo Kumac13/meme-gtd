@@ -30,6 +30,15 @@ describe('Error Handling', () => {
     assert.ok(error.message.includes('Route'));
   });
 
+  it('returns 404 for missing module assets even when HTML is accepted', async () => {
+    const response = await app.inject({
+      url: '/assets/LinksGraphCanvas-old.js?v=1',
+      headers: { accept: 'text/html,*/*' },
+    });
+    assert.strictEqual(response.statusCode, 404);
+    assert.strictEqual(response.json().code, 'NOT_FOUND');
+  });
+
   it('should return canonical not found message for missing memo', async () => {
     const response = await app.inject({
       method: 'GET',
