@@ -418,11 +418,13 @@ class MemoListViewModel: ObservableObject, IssueListStateProviding {
         }
     }
 
-    func createMemo() async {
+    @discardableResult
+    func createMemo() async -> Bool {
         let body = newMemoBody.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !body.isEmpty else { return }
+        guard !body.isEmpty else { return false }
 
         isCreating = true
+        defer { isCreating = false }
 
         do {
             let request = CreateMemoRequest(projectIds: Array(projectFilters), bodyMd: body)
@@ -431,12 +433,12 @@ class MemoListViewModel: ObservableObject, IssueListStateProviding {
 
             newMemoBody = ""
             HapticManager.notification(.success)
+            return true
         } catch {
             self.error = error.localizedDescription
             HapticManager.notification(.error)
+            return false
         }
-
-        isCreating = false
     }
 
     func deleteMemo(_ id: Int) async {

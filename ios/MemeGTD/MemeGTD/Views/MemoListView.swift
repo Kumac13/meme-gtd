@@ -3,6 +3,9 @@ import SwiftUI
 
 struct MemoListView: View {
     @State private var pendingThreads: Set<Int> = []
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Binding var inputActive: Bool
+    @State private var composerHeight: CGFloat = 52
     let onMenuTap: () -> Void
     @Binding var navigationPath: NavigationPath
 
@@ -22,6 +25,14 @@ struct MemoListView: View {
     @State private var showCopyDialog: Bool = false
     @State private var conflictToastMessage: String?
     @State private var conflictToastDismissTask: Task<Void, Never>?
+
+    private var composerReturnAnimation: Animation? {
+        reduceMotion ? nil : .easeInOut(duration: 0.32)
+    }
+
+    private var composerBottomSpacing: CGFloat {
+        8 + (inputActive ? 0 : IssueListSwitcher.height)
+    }
 
     private var hasActiveFilters: Bool {
         !viewModel.searchQuery.isEmpty ||
@@ -107,7 +118,11 @@ struct MemoListView: View {
                         .id("bottom")
                 }
             }
+            .contentMargins(.bottom, composerHeight + composerBottomSpacing, for: .scrollContent)
             .scrollDismissesKeyboard(.immediately)
+            .onScrollPhaseChange { _, phase in
+                if phase == .interacting && inputActive { inputActive = false }
+            }
             .scrollEdgeEffectStyle(.soft, for: .vertical)
             .defaultScrollAnchor(viewModel.isDateFiltered ? .top : .bottom)
             // Recreate the ScrollView when the filter mode toggles so the
@@ -155,17 +170,14 @@ struct MemoListView: View {
                             proxy.scrollTo("bottom", anchor: .bottom)
                         }
                     }
-                } else {
-                    if hadPendingReload { await viewModel.reloadMemos() }
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                        proxy.scrollTo("bottom", anchor: .bottom)
-                    }
+                } else if hadPendingReload {
+                    await viewModel.reloadMemos()
                 }
                 async let labels: Void = viewModel.loadLabels()
                 async let projects: Void = viewModel.loadProjects()
                 _ = await (labels, projects)
             }
-            .safeAreaBar(edge: .bottom) {
+            .overlay(alignment: .bottom) {
                 FloatingComposer(
                     text: $viewModel.newMemoBody,
                     placeholder: "Write a memo...",
@@ -173,17 +185,12 @@ struct MemoListView: View {
                     submitting: viewModel.isCreating,
                     onAttachImage: imageAttachment.presentImagePicker,
                     isUploadingImage: imageAttachment.isUploading,
-                    onExpand: {
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                            withAnimation { proxy.scrollTo("bottom", anchor: .bottom) }
-                        }
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                            withAnimation { proxy.scrollTo("bottom", anchor: .bottom) }
-                        }
-                    },
+                    focus: $inputActive,
+                    collapseAnimation: composerReturnAnimation,
                     onSubmit: {
                         Task {
-                            await viewModel.createMemo()
+                            guard await viewModel.createMemo() else { return }
+                            inputActive = false
                             DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
                                 withAnimation {
                                     proxy.scrollTo("bottom", anchor: .bottom)
@@ -192,12 +199,15 @@ struct MemoListView: View {
                         }
                     }
                 )
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { composerHeight = $0 }
                 .padding(.horizontal, 16)
-                .padding(.bottom, 10)
+                .padding(.bottom, composerBottomSpacing)
+                .animation(inputActive ? nil : composerReturnAnimation, value: inputActive)
                 .opacity(isSearching ? 0 : 1)
                 .allowsHitTesting(!isSearching)
             }
         }
+        .onDisappear { inputActive = false }
         .safeAreaInset(edge: .top) {
             VStack(spacing: 4) {
                 IssueListFilterBar {

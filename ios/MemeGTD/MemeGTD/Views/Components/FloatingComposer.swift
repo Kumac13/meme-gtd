@@ -9,18 +9,23 @@ struct FloatingComposer: View {
     var onDismissNotice: (() -> Void)? = nil
     var onAttachImage: (() -> Void)? = nil
     var isUploadingImage: Bool = false
+    var focus: Binding<Bool>? = nil
+    var collapseAnimation: Animation? = .easeInOut(duration: 0.2)
     var onExpand: (() -> Void)? = nil
     let onSubmit: () -> Void
 
-    @State private var isFocused = false
-    @State private var expanded: Bool = false
+    @State private var localFocus = false
+
+    private var editorFocus: Binding<Bool> {
+        focus ?? $localFocus
+    }
 
     private var canSubmit: Bool {
         !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !disabled && !submitting
     }
 
     private var isExpanded: Bool {
-        expanded
+        editorFocus.wrappedValue
             || !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             || isUploadingImage
     }
@@ -53,7 +58,7 @@ struct FloatingComposer: View {
             }
 
             // Text input area - always in hierarchy to preserve focus identity
-            MarkdownComposerInput(text: $text, isFocused: $isFocused, placeholder: placeholder)
+            MarkdownComposerInput(text: $text, isFocused: editorFocus, placeholder: placeholder)
                 .overlay(alignment: .topLeading) {
                     if text.isEmpty {
                         Text(placeholder)
@@ -94,21 +99,31 @@ struct FloatingComposer: View {
                 }
 
                 if !isExpanded {
-                    // Compact: tappable placeholder to trigger focus
-                    Text(placeholder)
-                        .font(.system(size: 14))
-                        .foregroundColor(Color(.placeholderText))
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .contentShape(Rectangle())
-                        .onTapGesture {
-                            expanded = true
-                            onExpand?()
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
-                                isFocused = true
-                            }
-                        }
+                    Button {
+                        editorFocus.wrappedValue = true
+                        onExpand?()
+                    } label: {
+                        Text(placeholder)
+                            .font(.system(size: 14))
+                            .foregroundColor(Color(.placeholderText))
+                            .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(disabled || submitting)
                 } else {
                     Spacer()
+                    if focus != nil && editorFocus.wrappedValue {
+                        Button {
+                            editorFocus.wrappedValue = false
+                        } label: {
+                            Image(systemName: "keyboard.chevron.compact.down")
+                                .frame(width: 44, height: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .foregroundStyle(Color.textSecondary)
+                        .accessibilityLabel("Dismiss keyboard")
+                    }
                 }
 
                 Button(action: {
@@ -121,6 +136,7 @@ struct FloatingComposer: View {
                         .background(canSubmit ? Color.accent : Color(.systemGray4))
                         .clipShape(Circle())
                 }
+                .accessibilityLabel("Send")
                 .disabled(!canSubmit)
             }
             .padding(.horizontal, 12)
@@ -128,9 +144,6 @@ struct FloatingComposer: View {
             .padding(.top, isExpanded ? 0 : 10)
         }
         .modifier(PillSurface(radius: 22))
-        .animation(.easeInOut(duration: 0.2), value: isExpanded)
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
-            expanded = false
-        }
+        .animation(isExpanded ? .easeInOut(duration: 0.2) : collapseAnimation, value: isExpanded)
     }
 }

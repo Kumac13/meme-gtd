@@ -2,6 +2,7 @@
 
 GTD (Getting Things Done) ベースのローカルファースト個人タスク管理ツール。
 CLI（`mgtd`）・REST API・Web UI・Chrome拡張・iOSアプリからメモ / タスク / 記事を一元管理する。
+iOS の下部タブで Memo・Task・Article の一覧を切り替えられる。
 iOSのServerモードでは、圏外でもメモの記入、メモ・Task・Articleへのコメント追加、白紙・取得済みTemplateからの手動Article作成ができる。アプリの実行中または次回起動時に自動同期する。
 iOS ではメモ一覧やメモ・タスク・コメントの詳細画面で本文を長押しして、見出し・段落・箇条書きをまたいで選んだ範囲をコピーできる。
 Web・iOS では Task・Memo・Article のコメントメニューにある `Copy as quote` で、所属アイテムの番号付きの Markdown 引用をコピーできる。
