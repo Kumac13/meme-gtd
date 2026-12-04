@@ -3,6 +3,8 @@ import SwiftUI
 
 struct TaskListView: View {
     @State private var pendingThreads: Set<Int> = []
+    @Binding var isSearching: Bool
+    @ObservedObject var creation: CreationPresentationCoordinator<CreateTaskModeKind>
     let onMenuTap: () -> Void
     @Binding var navigationPath: NavigationPath
 
@@ -10,7 +12,6 @@ struct TaskListView: View {
     @EnvironmentObject var dataSources: DataSourceProvider
     @StateObject private var viewModel = TaskListViewModel()
     @State private var showStatusPicker: Bool = false
-    @State private var isSearching: Bool = false
     @State private var showLabelPicker: Bool = false
     @State private var selectedLabelNames: Set<String> = []
     @State private var showProjectPicker: Bool = false
@@ -19,7 +20,6 @@ struct TaskListView: View {
     @State private var showDateRangePicker: Bool = false
     @State private var dateFrom: Date?
     @State private var dateTo: Date?
-    @StateObject private var creation = CreationPresentationCoordinator<CreateTaskModeKind>()
     @State private var showCopyDialog: Bool = false
     private var hasActiveFilters: Bool {
         !viewModel.searchQuery.isEmpty ||
@@ -53,6 +53,7 @@ struct TaskListView: View {
                 )
             }
         }
+        .contentMargins(.bottom, IssueListSwitcher.height, for: .scrollContent)
         .issueListRefreshable(scheduler: dataSources.syncScheduler) {
             if let response = await viewModel.fetchTasks() {
                 viewModel.applyTasks(response)
@@ -103,11 +104,6 @@ struct TaskListView: View {
                         viewModel.toggleBookmarkFilter()
                     }
                 }
-            }
-        }
-        .safeAreaBar(edge: .bottom) {
-            IssueListCreateBar(isSearching: isSearching) {
-                creation.beginChoosing()
             }
         }
         .observePendingThreads(kind: "task") { pendingThreads = $0 }

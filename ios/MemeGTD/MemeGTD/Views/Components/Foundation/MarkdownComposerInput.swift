@@ -46,9 +46,14 @@ struct MarkdownComposerInput: UIViewRepresentable {
             if !isEnabled, view.isFirstResponder { view.resignFirstResponder() }
             return
         }
-        if isFocused, isEnabled, !view.isFirstResponder {
-            view.becomeFirstResponder()
-        } else if (!isFocused || !isEnabled), view.isFirstResponder {
+        let requestedFocus = isFocused && isEnabled
+        guard requestedFocus != context.coordinator.lastRequestedFocus else { return }
+        context.coordinator.lastRequestedFocus = requestedFocus
+        if requestedFocus, !view.isFirstResponder {
+            if !view.becomeFirstResponder() {
+                context.coordinator.updateFocus(view)
+            }
+        } else if !requestedFocus, view.isFirstResponder {
             view.resignFirstResponder()
         }
     }
@@ -67,6 +72,7 @@ struct MarkdownComposerInput: UIViewRepresentable {
 
     final class Coordinator: NSObject, UITextViewDelegate {
         var input: MarkdownComposerInput
+        var lastRequestedFocus: Bool?
 
         init(input: MarkdownComposerInput) {
             self.input = input
@@ -84,11 +90,12 @@ struct MarkdownComposerInput: UIViewRepresentable {
             updateFocus(textView)
         }
 
-        private func updateFocus(_ textView: UITextView) {
+        func updateFocus(_ textView: UITextView) {
             // updateUIView がフォーカスを変更した場合にも、SwiftUI の更新後に通知する。
             Task { @MainActor [weak self, weak textView] in
                 guard let self, let textView else { return }
                 let focused = textView.isFirstResponder
+                lastRequestedFocus = focused
                 if let binding = input.isFocused, binding.wrappedValue != focused { binding.wrappedValue = focused }
             }
         }

@@ -3,15 +3,15 @@ import SwiftUI
 
 struct ArticleListView: View {
     @State private var pendingThreads: Set<Int> = []
+    @Binding var isSearching: Bool
+    @ObservedObject var creation: CreationPresentationCoordinator<IssueCreationDefaults>
     let onMenuTap: () -> Void
     @Binding var navigationPath: NavigationPath
 
     @EnvironmentObject var articleStore: ArticleStore
     @EnvironmentObject var dataSources: DataSourceProvider
     @StateObject private var viewModel = ArticleListViewModel()
-    @State private var isSearching: Bool = false
     @State private var showCopyDialog: Bool = false
-    @StateObject private var creation = CreationPresentationCoordinator<IssueCreationDefaults>()
     @State private var showOriginPicker = false
     @State private var showLabelPicker = false
     @State private var selectedLabels: Set<String> = []
@@ -45,6 +45,7 @@ struct ArticleListView: View {
                 searchQuery: viewModel.searchQuery.isEmpty ? nil : viewModel.searchQuery
             )
         }
+        .contentMargins(.bottom, IssueListSwitcher.height, for: .scrollContent)
         .issueListRefreshable(scheduler: dataSources.syncScheduler) {
             if let response = await viewModel.fetchArticles() {
                 viewModel.applyArticles(response)
@@ -86,11 +87,6 @@ struct ArticleListView: View {
                         viewModel.applyFilters()
                     }
                 }
-            }
-        }
-        .safeAreaBar(edge: .bottom) {
-            IssueListCreateBar(isSearching: isSearching) {
-                creation.beginChoosing()
             }
         }
         .observePendingThreads(kind: "article") { pendingThreads = $0 }
