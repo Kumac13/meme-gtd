@@ -24,7 +24,7 @@
     "@schedule-x/theme-default": "^3.4.2",
     "@tailwindcss/typography": "^0.5.19",
     "cytoscape": "3.35.0",
-    "d3-force": "3.0.0",
+    "d3-force": "3.0.1",
     "meme-gtd-shared": "workspace:^",
     "mermaid": "^11.12.2",
     "nuqs": "^2.8.1",
