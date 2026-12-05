@@ -13,6 +13,8 @@ description: Version bump and release procedure for meme-gtd. Use after completi
 - ドキュメントのみの変更
 - テストのみの追加
 
+並行してリリースする場合は、CHANGELOG・バージョン・タグの確定をマージ順に直列化する。先行変更を取り込んでから次の番号を決め、同じ番号を準備済みの後続ブランチは下記のコミット構成に従って更新する。
+
 ## 1. バージョン番号の決定（SemVer）
 
 | 変更内容 | バンプ | 例 |
