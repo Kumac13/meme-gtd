@@ -1,5 +1,5 @@
 import ShowLinks from './ShowLinks';
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef, type Dispatch, type SetStateAction } from 'react';
 import type { Actor, IssueType, TaskKind } from 'meme-gtd-shared';
 import { MemosService } from '../api/services/MemosService';
 import { TasksService } from '../api/services/TasksService';
@@ -85,8 +85,8 @@ interface ItemDetailProps {
   onItemClick?: (id: number, type: IssueType) => void;
   /** Optional callback before navigation (used in panel mode to close modal first) */
   onBeforeNavigate?: () => void;
-  /** Callback to expose comments to parent component */
-  threadRevision?: number;
+  activityRevision?: number;
+  sharedComments?: { comments: Comment[]; setComments: Dispatch<SetStateAction<Comment[]>> };
   sharedIssueLinks?: ReturnType<typeof useDetailIssueLinks>;
   onActivitiesLoaded?: (activities: ActivityLogEntry[]) => void;
   onCommentsLoaded?: (comments: Comment[]) => void;
@@ -96,7 +96,11 @@ interface ItemDetailProps {
 // Re-export Comment type for parent components
 export type { Comment } from './CommentSection';
 
-export default function ItemDetail({
+export default function ItemDetail(props: ItemDetailProps) {
+  return <ItemDetailView key={`${props.itemType}:${props.item.id}`} {...props} />;
+}
+
+function ItemDetailView({
   item,
   itemType,
   onDelete,
@@ -109,72 +113,82 @@ export default function ItemDetail({
   mode = 'page',
   onItemClick,
   onBeforeNavigate,
-  threadRevision,
+  activityRevision,
+  sharedComments,
   sharedIssueLinks,
   onActivitiesLoaded,
   onCommentsLoaded,
   onRelationsChanged,
 }: ItemDetailProps) {
-  // Comments & activities state management
-  const [comments, setComments] = useState<Comment[]>([]);
-  const [commentsLoading, setCommentsLoading] = useState(true);
+  // 古い詳細で始めた保存の応答を、遷移先の親コンポーネントに渡さない。
+  const activeDetail = useRef(false);
+  useLayoutEffect(() => {
+    activeDetail.current = true;
+    return () => { activeDetail.current = false; };
+  }, []);
+
+  const [localComments, setLocalComments] = useState<Comment[]>([]);
+  const [localCommentsLoading, setLocalCommentsLoading] = useState(true);
   const [activities, setActivities] = useState<ActivityLogEntry[]>([]);
-  // Bumped after a body/comment save so LinkSection refetches; the server may
-  // have created a new `relates` link from a `#id` mention in the saved text.
-  const [linksRefreshKey, setLinksRefreshKey] = useState(0);
+  const [localActivityRevision, setLocalActivityRevision] = useState(0);
+  const comments = sharedComments?.comments ?? localComments;
+  const setComments = sharedComments?.setComments ?? setLocalComments;
+  const hasSharedComments = sharedComments !== undefined;
+  const commentsLoading = !hasSharedComments && localCommentsLoading;
   const localIssueLinks = useDetailIssueLinks(
     sharedIssueLinks ? undefined : item.id,
     itemType === 'template' ? undefined : itemType,
-    linksRefreshKey,
   );
   const issueLinks = sharedIssueLinks ?? localIssueLinks;
-  const bumpLinks = () => {
-    setLinksRefreshKey(key => key + 1);
-    sharedIssueLinks?.refresh();
+  const refreshRelations = () => {
+    issueLinks.refresh();
+    setLocalActivityRevision(revision => revision + 1);
   };
 
-  // Store callback in ref to avoid dependency issues
   const onCommentsLoadedRef = useRef(onCommentsLoaded);
   onCommentsLoadedRef.current = onCommentsLoaded;
+  const onActivitiesLoadedRef = useRef(onActivitiesLoaded);
+  onActivitiesLoadedRef.current = onActivitiesLoaded;
 
   useEffect(() => {
-    // Skip fetching comments for templates (scaffolds have no comments/activity
-    // by design).
-    if (itemType === 'template') {
-      setCommentsLoading(false);
-      return;
-    }
+    if (itemType === 'template' || hasSharedComments) return;
 
     let active = true;
-    const fetchComments = async () => {
-      try {
-        setCommentsLoading(true);
-        const [commentsResponse, activitiesResponse] = await Promise.all([
-          itemType === 'memo'
-            ? CommentsService.listMemoComments(String(item.id))
-            : itemType === 'article'
-              ? CommentsService.listArticleComments(String(item.id))
-              : CommentsService.listTaskComments(String(item.id)),
-          ActivityLogService.getIssueActivityLog(item.id, 100, 'asc')
-            .then((res) => res.filter(isDisplayedActivity))
-            .catch(() => [] as ActivityLogEntry[]),
-        ]);
-        if (!active) return;
-        setComments(commentsResponse);
-        setActivities(activitiesResponse);
-        onActivitiesLoaded?.(activitiesResponse);
-        // Use ref to call callback without causing re-renders
-        onCommentsLoadedRef.current?.(commentsResponse);
-      } catch (error) {
-        console.error('Error fetching comments:', error);
-      } finally {
-        if (active) setCommentsLoading(false);
-      }
-    };
+    const request = itemType === 'memo'
+      ? CommentsService.listMemoComments(String(item.id))
+      : itemType === 'article'
+        ? CommentsService.listArticleComments(String(item.id))
+        : CommentsService.listTaskComments(String(item.id));
+    void request.then(response => {
+      if (active) setLocalComments(response);
+    }).catch(error => {
+      if (active) console.error('Error fetching comments:', error);
+    }).finally(() => {
+      if (active) setLocalCommentsLoading(false);
+    });
 
-    fetchComments();
     return () => { active = false; };
-  }, [item.id, itemType, onActivitiesLoaded, linksRefreshKey, threadRevision]);
+  }, [item.id, itemType, hasSharedComments]);
+
+  useEffect(() => {
+    if (itemType !== 'template') onCommentsLoadedRef.current?.(comments);
+  }, [comments, itemType]);
+
+  useEffect(() => {
+    if (itemType === 'template') return;
+
+    let active = true;
+    void ActivityLogService.getIssueActivityLog(item.id, 100, 'asc')
+      .then(response => response.filter(isDisplayedActivity))
+      .catch(() => [] as ActivityLogEntry[])
+      .then(response => {
+        if (!active) return;
+        setActivities(response);
+        onActivitiesLoadedRef.current?.(response);
+      });
+
+    return () => { active = false; };
+  }, [item.id, itemType, activityRevision, localActivityRevision]);
 
   const handleAddComment = async (bodyMd: string) => {
     const newComment =
@@ -183,10 +197,11 @@ export default function ItemDetail({
         : itemType === 'article'
           ? await CommentsService.createArticleComment(String(item.id), { bodyMd })
           : await CommentsService.createTaskComment(String(item.id), { bodyMd });
-    const updatedComments = [...comments, newComment];
-    setComments(updatedComments);
-    onCommentsLoadedRef.current?.(updatedComments);
-    bumpLinks();
+    if (!activeDetail.current) return;
+    setComments(previous => [...previous, newComment].sort(
+      (a, b) => a.createdAt.localeCompare(b.createdAt) || a.id - b.id,
+    ));
+    refreshRelations();
     onRelationsChanged?.();
   };
 
@@ -197,10 +212,11 @@ export default function ItemDetail({
         : itemType === 'article'
           ? await CommentsService.updateArticleComment(String(item.id), String(commentId), { bodyMd })
           : await CommentsService.updateTaskComment(String(item.id), String(commentId), { bodyMd });
-    const updatedComments = comments.map((c) => (c.id === commentId ? updatedComment : c));
-    setComments(updatedComments);
-    onCommentsLoadedRef.current?.(updatedComments);
-    bumpLinks();
+    if (!activeDetail.current) return;
+    setComments(previous => previous.map(comment => (
+      comment.id === commentId && comment.updatedAt <= updatedComment.updatedAt ? updatedComment : comment
+    )));
+    refreshRelations();
     onRelationsChanged?.();
   };
 
@@ -212,9 +228,8 @@ export default function ItemDetail({
     } else {
       await CommentsService.deleteTaskComment(String(item.id), String(commentId));
     }
-    const updatedComments = comments.filter((c) => c.id !== commentId);
-    setComments(updatedComments);
-    onCommentsLoadedRef.current?.(updatedComments);
+    if (!activeDetail.current) return;
+    setComments(previous => previous.filter(c => c.id !== commentId));
     onRelationsChanged?.();
   };
 
@@ -241,8 +256,9 @@ export default function ItemDetail({
               bodyMd: newBody,
             })
             : await TasksService.updateTask(String(item.id), taskChanges);
+    if (!activeDetail.current) return;
     onUpdate(updatedItem as Item);
-    bumpLinks();
+    refreshRelations();
   };
 
   const handleDeleteBody = async () => {
@@ -367,7 +383,7 @@ export default function ItemDetail({
                 status: 'status' in item ? item.status : null,
                 labels: item.labels || [],
               } : undefined}
-              onIssueLinksChanged={() => { bumpLinks(); onRelationsChanged?.(); }}
+              onIssueLinksChanged={() => { refreshRelations(); onRelationsChanged?.(); }}
             />
           )}
 

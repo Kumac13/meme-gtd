@@ -55,33 +55,6 @@ export default function CommentSection({
   onIssueLinkClick,
   issueReferenceTitles,
 }: CommentSectionProps) {
-  const [newCommentBody, setNewCommentBody] = useState('');
-  const [submitting, setSubmitting] = useState(false);
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
-
-  const handleSubmitNewComment = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newCommentBody.trim()) return;
-
-    try {
-      setSubmitting(true);
-      await onAddComment(newCommentBody);
-      setNewCommentBody('');
-    } catch (error) {
-      console.error('Error creating comment:', error);
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const handleKeyDown = useKeyboardShortcut((e) => {
-    // Get the form that contains this input element
-    const form = (e.target as HTMLElement).closest('form');
-    if (form) {
-      form.requestSubmit();
-    }
-  }, { disabled: submitting || !newCommentBody.trim() });
-
   const timelineEntries = useMemo<TimelineEntry[]>(() => {
     const commentEntries: TimelineEntry[] = comments.map((c) => ({ type: 'comment', comment: c }));
     const activityEntries: TimelineEntry[] = activities.map((a) => ({ type: 'activity', activity: a }));
@@ -146,33 +119,65 @@ export default function CommentSection({
               );
             })}
 
-            {/* New Comment Form */}
-            <form onSubmit={handleSubmitNewComment} className="relative bg-white border border-gray-200 rounded-lg p-4">
-        <MarkdownTextarea
-          textareaRef={textareaRef}
-          value={newCommentBody}
-          onChange={setNewCommentBody}
-          onKeyDown={handleKeyDown}
-          rows={4}
-          placeholder="Write a comment..."
-          disabled={submitting}
-          minHeightClass="min-h-[100px]"
-        />
-        <div className="mt-2 flex justify-end">
-          <button
-            type="submit"
-            disabled={submitting || !newCommentBody.trim()}
-            className="px-4 py-2 bg-github-green-600 text-white rounded-md hover:bg-github-green-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-github-green-500 disabled:opacity-50 disabled:cursor-not-allowed"
-            title={`Comment (${getShortcutHint()})`}
-          >
-            {submitting ? 'Commenting...' : 'Comment'}
-          </button>
-        </div>
-            </form>
+            <NewCommentForm onAddComment={onAddComment} />
           </div>
         </div>
       )}
     </div>
+  );
+}
+
+function NewCommentForm({ onAddComment }: Pick<CommentSectionProps, 'onAddComment'>) {
+  const [newCommentBody, setNewCommentBody] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  const handleSubmitNewComment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newCommentBody.trim()) return;
+
+    try {
+      setSubmitting(true);
+      await onAddComment(newCommentBody);
+      setNewCommentBody('');
+    } catch (error) {
+      console.error('Error creating comment:', error);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleKeyDown = useKeyboardShortcut((e) => {
+    // Get the form that contains this input element
+    const form = (e.target as HTMLElement).closest('form');
+    if (form) {
+      form.requestSubmit();
+    }
+  }, { disabled: submitting || !newCommentBody.trim() });
+
+  return (
+    <form onSubmit={handleSubmitNewComment} className="relative bg-white border border-gray-200 rounded-lg p-4">
+      <MarkdownTextarea
+        textareaRef={textareaRef}
+        value={newCommentBody}
+        onChange={setNewCommentBody}
+        onKeyDown={handleKeyDown}
+        rows={4}
+        placeholder="Write a comment..."
+        disabled={submitting}
+        minHeightClass="min-h-[100px]"
+      />
+      <div className="mt-2 flex justify-end">
+        <button
+          type="submit"
+          disabled={submitting || !newCommentBody.trim()}
+          className="px-4 py-2 bg-github-green-600 text-white rounded-md hover:bg-github-green-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-github-green-500 disabled:opacity-50 disabled:cursor-not-allowed"
+          title={`Comment (${getShortcutHint()})`}
+        >
+          {submitting ? 'Commenting...' : 'Comment'}
+        </button>
+      </div>
+    </form>
   );
 }
 

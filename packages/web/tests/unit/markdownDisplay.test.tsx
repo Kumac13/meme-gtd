@@ -3,10 +3,12 @@ import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@te
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { LinksService } from '../../src/api/services/LinksService';
 import { useDetailIssueLinks } from '../../src/hooks/useDetailIssueLinks';
+import ItemDetail from '../../src/components/ItemDetail';
 import ItemList from '../../src/components/ItemList';
 import MemoDetail from '../../src/pages/MemoDetail';
 import type { LinkDisplayItem } from '../../src/types/links';
 import { getIssueReferenceTitles } from '../../src/utils/issueReferenceTitles';
+import * as markdown from '../../src/utils/markdown';
 import { MarkdownRenderer, InlineMarkdownRenderer, extractPreview, stripArticleBlockIds } from '../../src/utils/markdown';
 
 describe('stripArticleBlockIds', () => {
@@ -412,12 +414,16 @@ describe('Detail issue reference titles', () => {
     expect(result.current.titles.get('task:12')).toBe('Newest');
   });
 
-  it('shares one response across both Memo detail layouts and reloads after posting a reply', async () => {
+  it('keeps both Memo layouts in sync without reparsing or reloading their comments', async () => {
     const task = makeLink(12, 'task', 'Initial task (deleted)');
     const article = makeLink(13, 'article', 'New article');
     const createdAt = '2026-11-27T00:00:00';
     const memo = { id: 1, bodyMd: '[#12](/tasks/12)', title: null, isBookmarked: false, createdAt, updatedAt: createdAt };
     const reply = { id: 2, issueId: 1, bodyMd: '[#13](/articles/13)', createdAt, updatedAt: createdAt };
+    const existingComment = {
+      ...reply, id: 3, bodyMd: 'Existing paragraph with **Markdown**.\n\n'.repeat(100),
+    };
+    const renderMarkdown = vi.spyOn(markdown, 'MarkdownRenderer');
     let posted = false;
     const fetch = vi.fn(async (url: string, init?: RequestInit) => {
       if (url === '/api/issues/1/links') return jsonResponse(posted ? [task, article] : [task]);
@@ -427,7 +433,7 @@ describe('Detail issue reference titles', () => {
           posted = true;
           return jsonResponse(reply);
         }
-        return jsonResponse(posted ? [reply] : []);
+        return jsonResponse([existingComment]);
       }
       return jsonResponse([]);
     });
@@ -443,13 +449,89 @@ describe('Detail issue reference titles', () => {
       expect(renderedTitles('#12: Initial task (deleted)')).toHaveLength(2);
       expect(screen.getByRole('button', { name: '#12: Initial task (deleted)' })).toBeInTheDocument();
     });
+    const commentRequests = () => fetch.mock.calls.filter(([url, init]) => (
+      url === '/api/memos/1/comments' && init?.method === 'GET'
+    ));
+    const activityRequests = () => fetch.mock.calls.filter(([url]) => url.startsWith('/api/activity-log/issues/1?'));
     expect(issueRequests()).toHaveLength(1);
+    expect(commentRequests()).toHaveLength(1);
+    expect(activityRequests()).toHaveLength(1);
+    expect(renderMarkdown.mock.calls.filter(([props]) => props.content === existingComment.bodyMd)).not.toHaveLength(0);
+    renderMarkdown.mockClear();
 
-    const [mobileComposer] = screen.getAllByPlaceholderText('Write a comment...');
+    const [mobileComposer, desktopComposer] = screen.getAllByPlaceholderText('Write a comment...');
+    fireEvent.change(desktopComposer, { target: { value: 'Desktop draft' } });
     fireEvent.change(mobileComposer, { target: { value: '#13' } });
+    expect(renderMarkdown.mock.calls.filter(([props]) => props.content === existingComment.bodyMd)).toHaveLength(0);
     fireEvent.keyDown(mobileComposer, { key: 'Enter', ctrlKey: true });
     await waitFor(() => expect(renderedTitles('#13: New article')).toHaveLength(2));
     expect(issueRequests()).toHaveLength(2);
+    expect(commentRequests()).toHaveLength(1);
+    expect(activityRequests()).toHaveLength(2);
+    expect(desktopComposer).toHaveValue('Desktop draft');
+  });
+
+  it('keeps independently saved desktop comments and ignores a save completed on another detail', async () => {
+    const createdAt = '2026-11-27T00:00:00';
+    const item = { id: 1, bodyMd: 'Issue body', title: null, isBookmarked: false, createdAt, updatedAt: createdAt };
+    const comments = ['First', 'Second'].map((bodyMd, index) => ({
+      id: index + 30, issueId: 1, bodyMd, createdAt, updatedAt: createdAt,
+    }));
+    const saves: Array<(response: Response) => void> = [];
+    let finishNextList!: (response: Response) => void;
+    const nextList = new Promise<Response>(resolve => { finishNextList = resolve; });
+    const fetch = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === '/api/memos/1/comments' && init?.method === 'GET') return jsonResponse(comments);
+      if (url === '/api/memos/2/comments') return nextList;
+      if (url.startsWith('/api/memos/1/comments') && init?.method !== 'GET') {
+        return new Promise<Response>(resolve => { saves.push(resolve); });
+      }
+      return jsonResponse([]);
+    });
+    vi.stubGlobal('fetch', fetch);
+    const onCommentsLoaded = vi.fn();
+    const detail = (id: number) => (
+      <MemoryRouter>
+        <ItemDetail
+          item={{ ...item, id }}
+          itemType="memo"
+          onDelete={async () => {}}
+          onUpdate={vi.fn()}
+          deleting={false}
+          onCommentsLoaded={onCommentsLoaded}
+        />
+      </MemoryRouter>
+    );
+    const { rerender } = render(detail(1));
+    await screen.findByText('First');
+    const edit = (oldBody: string, newBody: string) => {
+      const card = screen.getByText(oldBody).closest('.rounded-lg') as HTMLElement;
+      fireEvent.click(within(card).getByRole('button', { name: 'More options' }));
+      fireEvent.click(within(card).getByRole('button', { name: 'Edit' }));
+      fireEvent.change(within(card).getByDisplayValue(oldBody), { target: { value: newBody } });
+      fireEvent.click(within(card).getByRole('button', { name: 'Save' }));
+    };
+    edit('First', 'First updated');
+    edit('Second', 'Second updated');
+    await waitFor(() => expect(saves).toHaveLength(2));
+    await act(async () => saves[1](jsonResponse({ ...comments[1], bodyMd: 'Second updated' })));
+    await act(async () => saves[0](jsonResponse({ ...comments[0], bodyMd: 'First updated' })));
+    expect(screen.getByText('First updated')).toBeInTheDocument();
+    expect(screen.getByText('Second updated')).toBeInTheDocument();
+    expect(onCommentsLoaded.mock.lastCall?.[0].map((comment: { bodyMd: string }) => comment.bodyMd))
+      .toEqual(['First updated', 'Second updated']);
+    expect(fetch.mock.calls.filter(([url, init]) => url === '/api/memos/1/comments' && init?.method === 'GET'))
+      .toHaveLength(1);
+
+    edit('First updated', 'Old detail response');
+    await waitFor(() => expect(saves).toHaveLength(3));
+    rerender(detail(2));
+    expect(screen.getByText('Loading...')).toBeInTheDocument();
+    expect(screen.queryByText('Second updated')).toBeNull();
+    await act(async () => finishNextList(jsonResponse([])));
+    await act(async () => saves[2](jsonResponse({ ...comments[0], bodyMd: 'Old detail response' })));
+    expect(screen.queryByText('Old detail response')).toBeNull();
+    expect(onCommentsLoaded.mock.lastCall?.[0]).toEqual([]);
   });
 
   it('keeps the next Memo and its reference titles after the previous Memo finishes saving', async () => {
