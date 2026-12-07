@@ -1,30 +1,32 @@
+import { lazy } from "react";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { NuqsAdapter } from "nuqs/adapters/react-router/v7";
 import Layout from "./components/Layout";
 import ErrorBoundary from "./components/ErrorBoundary";
 import MemosList from "./pages/MemosList";
 import MemoDetail from "./pages/MemoDetail";
-import MemoNew from "./pages/MemoNew";
-import MemoEdit from "./pages/MemoEdit";
 import TasksList from "./pages/TasksList";
 import TaskDetail from "./pages/TaskDetail";
-import TaskNew from "./pages/TaskNew";
-import TaskEdit from "./pages/TaskEdit";
-import ProjectsList from "./pages/ProjectsList";
-import ProjectNew from "./pages/ProjectNew";
-import ProjectDetail from "./pages/ProjectDetail";
-import KanbanView from "./pages/KanbanView";
-import ListView from "./pages/ListView";
-import Calendar from "./pages/Calendar";
 import ProjectDefaultRedirect from "./components/ProjectDefaultRedirect";
 import { ArticleList } from "./pages/Articles/ArticleList";
 import { ArticleReader } from "./pages/Articles/ArticleReader";
-import ArticleNew from "./pages/Articles/ArticleNew";
-import TemplatesList from "./pages/Templates/TemplatesList";
-import TemplateNew from "./pages/Templates/TemplateNew";
-import TemplateDetail from "./pages/Templates/TemplateDetail";
-import LinksPage from "./pages/LinksPage";
-import ActivityLogPage from "./pages/ActivityLog";
+
+const MemoNew = lazy(() => import("./pages/MemoNew"));
+const MemoEdit = lazy(() => import("./pages/MemoEdit"));
+const TaskNew = lazy(() => import("./pages/TaskNew"));
+const TaskEdit = lazy(() => import("./pages/TaskEdit"));
+const ProjectsList = lazy(() => import("./pages/ProjectsList"));
+const ProjectNew = lazy(() => import("./pages/ProjectNew"));
+const ProjectDetail = lazy(() => import("./pages/ProjectDetail"));
+const KanbanView = lazy(() => import("./pages/KanbanView"));
+const ListView = lazy(() => import("./pages/ListView"));
+const Calendar = lazy(() => import("./pages/Calendar"));
+const ArticleNew = lazy(() => import("./pages/Articles/ArticleNew"));
+const TemplatesList = lazy(() => import("./pages/Templates/TemplatesList"));
+const TemplateNew = lazy(() => import("./pages/Templates/TemplateNew"));
+const TemplateDetail = lazy(() => import("./pages/Templates/TemplateDetail"));
+const LinksPage = lazy(() => import("./pages/LinksPage"));
+const ActivityLogPage = lazy(() => import("./pages/ActivityLog"));
 
 function App() {
   return (

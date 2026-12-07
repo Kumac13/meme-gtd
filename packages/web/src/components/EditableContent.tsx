@@ -25,6 +25,7 @@ interface EditableContentProps {
   title?: string | null;
   showTitleEdit?: boolean;
   quoteIssueId?: number;
+  renderBody?: boolean;
   commentDraft?: CommentDraft;
   enableInteractiveTodos?: boolean;
   /**
@@ -50,6 +51,7 @@ export default function EditableContent({
   title,
   showTitleEdit = false,
   quoteIssueId,
+  renderBody = true,
   commentDraft,
   enableInteractiveTodos = false,
   readOnly = false,
@@ -198,8 +200,9 @@ export default function EditableContent({
           </div>
         </div>
       ) : (
-        <div className="prose prose-sm max-w-none mt-1 [overflow-wrap:anywhere]">
-          <MarkdownRenderer
+        <div className="prose prose-sm max-w-none mt-1 [overflow-wrap:anywhere]" aria-busy={!renderBody || undefined}>
+          {renderBody && <MarkdownRenderer
+            commentId={commentDraft?.origin.commentId}
             content={enableInteractiveTodos ? displayContent : content}
             interactiveTodos={
               enableInteractiveTodos
@@ -212,7 +215,7 @@ export default function EditableContent({
             }
             onIssueLinkClick={onIssueLinkClick}
             issueReferenceTitles={issueReferenceTitles}
-          />
+          />}
         </div>
       )}
     </div>

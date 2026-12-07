@@ -56,6 +56,8 @@ export {
   updateComment,
   deleteComment,
   listComments,
+  findFirstIssueComment,
+  type FirstIssueComment,
   listMemoLabels,
   setMemoLabels,
   setBookmark,

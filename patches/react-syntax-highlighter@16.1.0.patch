@@ -1,0 +1,134 @@
+diff --git a/dist/cjs/create-element.js b/dist/cjs/create-element.js
+index 7cb4c45..d31c535 100644
+--- a/dist/cjs/create-element.js
++++ b/dist/cjs/create-element.js
+@@ -70,6 +70,32 @@ function createChildren(stylesheet, useInlineStyles) {
+     });
+   };
+ }
++
++// Themes are immutable style tables. Preserve the token class order because
++// createStyleObject uses that order to resolve overlapping rules.
++const inlineThemes = new WeakMap();
++function getInlineTokenProps(stylesheet, classNames) {
++  let theme = inlineThemes.get(stylesheet);
++  if (!theme) {
++    theme = {
++      selectors: new Set(Object.keys(stylesheet).flatMap(selector => selector.split('.'))),
++      tokens: new Map()
++    };
++    inlineThemes.set(stylesheet, theme);
++  }
++
++  const key = JSON.stringify(classNames);
++  let props = theme.tokens.get(key);
++  if (!props) {
++    // Preserve the class names kept for compatibility with older versions.
++    const startingClassName = classNames.includes('token') ? ['token'] : [];
++    const className = createClassNameString(startingClassName.concat(classNames.filter(name => !theme.selectors.has(name)))) || undefined;
++    props = { className, style: createStyleObject(classNames, {}, stylesheet) };
++    theme.tokens.set(key, props);
++  }
++  return props;
++}
++
+ function createElement(_ref) {
+   var node = _ref.node,
+     stylesheet = _ref.stylesheet,
+@@ -91,22 +117,13 @@ function createElement(_ref) {
+         className: createClassNameString(properties.className)
+       });
+     } else {
+-      var allStylesheetSelectors = Object.keys(stylesheet).reduce(function (classes, selector) {
+-        selector.split('.').forEach(function (className) {
+-          if (!classes.includes(className)) classes.push(className);
+-        });
+-        return classes;
+-      }, []);
+-
+-      // For compatibility with older versions of react-syntax-highlighter
+-      var startingClassName = properties.className && properties.className.includes('token') ? ['token'] : [];
+-      var className = properties.className && startingClassName.concat(properties.className.filter(function (className) {
+-        return !allStylesheetSelectors.includes(className);
+-      }));
+-      props = _objectSpread(_objectSpread({}, properties), {}, {
+-        className: createClassNameString(className) || undefined,
+-        style: createStyleObject(properties.className, Object.assign({}, properties.style, style), stylesheet)
+-      });
++      const tokenProps = getInlineTokenProps(stylesheet, properties.className);
++      const elementStyle = Object.assign({}, properties.style, style);
++      props = {
++        ...properties,
++        className: tokenProps.className,
++        style: Object.keys(elementStyle).length ? Object.assign(elementStyle, tokenProps.style) : tokenProps.style
++      };
+     }
+     var children = childrenCreator(node.children);
+     return /*#__PURE__*/_react["default"].createElement(TagName, (0, _extends2["default"])({
+diff --git a/dist/esm/create-element.js b/dist/esm/create-element.js
+index 5a954d6..440a789 100644
+--- a/dist/esm/create-element.js
++++ b/dist/esm/create-element.js
+@@ -61,6 +61,32 @@ export function createChildren(stylesheet, useInlineStyles) {
+     });
+   };
+ }
++
++// Themes are immutable style tables. Preserve the token class order because
++// createStyleObject uses that order to resolve overlapping rules.
++const inlineThemes = new WeakMap();
++function getInlineTokenProps(stylesheet, classNames) {
++  let theme = inlineThemes.get(stylesheet);
++  if (!theme) {
++    theme = {
++      selectors: new Set(Object.keys(stylesheet).flatMap(selector => selector.split('.'))),
++      tokens: new Map()
++    };
++    inlineThemes.set(stylesheet, theme);
++  }
++
++  const key = JSON.stringify(classNames);
++  let props = theme.tokens.get(key);
++  if (!props) {
++    // Preserve the class names kept for compatibility with older versions.
++    const startingClassName = classNames.includes('token') ? ['token'] : [];
++    const className = createClassNameString(startingClassName.concat(classNames.filter(name => !theme.selectors.has(name)))) || undefined;
++    props = { className, style: createStyleObject(classNames, {}, stylesheet) };
++    theme.tokens.set(key, props);
++  }
++  return props;
++}
++
+ export default function createElement(_ref) {
+   var node = _ref.node,
+     stylesheet = _ref.stylesheet,
+@@ -82,22 +108,13 @@ export default function createElement(_ref) {
+         className: createClassNameString(properties.className)
+       });
+     } else {
+-      var allStylesheetSelectors = Object.keys(stylesheet).reduce(function (classes, selector) {
+-        selector.split('.').forEach(function (className) {
+-          if (!classes.includes(className)) classes.push(className);
+-        });
+-        return classes;
+-      }, []);
+-
+-      // For compatibility with older versions of react-syntax-highlighter
+-      var startingClassName = properties.className && properties.className.includes('token') ? ['token'] : [];
+-      var className = properties.className && startingClassName.concat(properties.className.filter(function (className) {
+-        return !allStylesheetSelectors.includes(className);
+-      }));
+-      props = _objectSpread(_objectSpread({}, properties), {}, {
+-        className: createClassNameString(className) || undefined,
+-        style: createStyleObject(properties.className, Object.assign({}, properties.style, style), stylesheet)
+-      });
++      const tokenProps = getInlineTokenProps(stylesheet, properties.className);
++      const elementStyle = Object.assign({}, properties.style, style);
++      props = {
++        ...properties,
++        className: tokenProps.className,
++        style: Object.keys(elementStyle).length ? Object.assign(elementStyle, tokenProps.style) : tokenProps.style
++      };
+     }
+     var children = childrenCreator(node.children);
+     return /*#__PURE__*/React.createElement(TagName, _extends({

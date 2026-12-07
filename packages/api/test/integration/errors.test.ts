@@ -1,5 +1,10 @@
 import { describe, it, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert';
+import { Buffer } from 'node:buffer';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { basename, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { brotliCompressSync, gzipSync } from 'node:zlib';
 import type { FastifyInstance } from 'fastify';
 import { createTestServer } from '../helpers/testServer.js';
 import { createTaskFixture } from '../helpers/fixtures.js';
@@ -37,6 +42,30 @@ describe('Error Handling', () => {
     });
     assert.strictEqual(response.statusCode, 404);
     assert.strictEqual(response.json().code, 'NOT_FOUND');
+  });
+
+  it('serves the negotiated encoding for JavaScript and falls back to the original asset', async () => {
+    const assets = fileURLToPath(new URL('../../../web/dist/assets/', import.meta.url));
+    await mkdir(assets, { recursive: true });
+    const dir = await mkdtemp(join(assets, 'encoding-test-'));
+    const file = join(dir, 'bundle.js');
+    const url = '/assets/' + basename(dir) + '/bundle.js';
+    const original = Buffer.from('export default "test asset"');
+    const br = brotliCompressSync(original);
+    const gz = gzipSync(original);
+    try {
+      await Promise.all([writeFile(file, original), writeFile(file + '.br', br), writeFile(file + '.gz', gz)]);
+      for (const [encoding, expected] of [['br', br], ['gzip', gz], ['identity', original]] as const) {
+        const reply = await app.inject({ url, headers: { 'accept-encoding': encoding } });
+        assert.equal(reply.statusCode, 200);
+        assert.equal(reply.headers['content-encoding'], encoding === 'identity' ? undefined : encoding);
+        assert.match(String(reply.headers.vary), /accept-encoding/i);
+        assert.match(String(reply.headers['content-type']), /javascript/);
+        assert.deepEqual(reply.rawPayload, expected);
+      }
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 
   it('should return canonical not found message for missing memo', async () => {

@@ -1,10 +1,19 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { IssueType } from 'meme-gtd-shared';
 import { LinksService } from '../api/services/LinksService';
 import type { LinkDisplayItem } from '../types/links';
-import { getIssueReferenceTitles } from '../utils/issueReferenceTitles';
+import { getIssueReferenceTitles, type IssueReferenceTitles } from '../utils/issueReferenceTitles';
 
 const emptyLinks: LinkDisplayItem[] = [];
+const emptyTitles: IssueReferenceTitles = new Map();
+
+function equalTitles(previous: IssueReferenceTitles, next: IssueReferenceTitles) {
+  if (previous.size !== next.size) return false;
+  for (const [key, title] of next) {
+    if (previous.get(key) !== title) return false;
+  }
+  return true;
+}
 
 export function useDetailIssueLinks(
   id: number | undefined,
@@ -19,6 +28,7 @@ export function useDetailIssueLinks(
     identity: string;
     requestKey: string;
     links: LinkDisplayItem[];
+    titles: IssueReferenceTitles;
     error: boolean;
   }>();
 
@@ -27,23 +37,32 @@ export function useDetailIssueLinks(
     let active = true;
     LinksService.listIssueLinks(String(id)).then(
       links => {
-        if (active) setResult({ identity, requestKey, links, error: false });
+        if (!active) return;
+        const fetchedTitles = getIssueReferenceTitles(links);
+        const titles = fetchedTitles.size > 0 ? fetchedTitles : emptyTitles;
+        setResult(previous => ({
+          identity,
+          requestKey,
+          links,
+          titles: previous?.identity === identity && equalTitles(previous.titles, titles)
+            ? previous.titles
+            : titles,
+          error: false,
+        }));
       },
       error => {
         if (!active) return;
         console.error('Failed to load issue links:', error);
-        setResult({ identity, requestKey, links: emptyLinks, error: true });
+        setResult({ identity, requestKey, links: emptyLinks, titles: emptyTitles, error: true });
       },
     );
     return () => { active = false; };
   }, [id, identity, requestKey]);
 
   const current = result?.identity === identity ? result : undefined;
-  const links = current?.links ?? emptyLinks;
-  const titles = useMemo(() => getIssueReferenceTitles(links), [links]);
   return {
-    links,
-    titles,
+    links: current?.links ?? emptyLinks,
+    titles: current?.titles ?? emptyTitles,
     loading: requestKey !== undefined && current?.requestKey !== requestKey,
     error: current?.error ?? false,
     refresh,

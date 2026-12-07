@@ -8,6 +8,7 @@ export default defineConfig({
     VitePWA({
       // 開いている画面が参照する旧チャンクを、画面を閉じるまで保持する。
       registerType: 'prompt',
+      injectRegister: false,
       minify: false,
       manifest: {
         name: 'Mëmo',
@@ -33,10 +34,20 @@ export default defineConfig({
         mode: 'development',
         globPatterns: ['**/*.{js,css,html,ico,png,svg}'],
         cleanupOutdatedCaches: true,
-        navigateFallbackDenylist: [/^\/(?:assets|api)(?:\/|$)/],
+        navigateFallbackDenylist: [
+          /^\/(?:assets|api)(?:\/|$)/,
+          /^\/(?:articles|memos|tasks)\/\d+\/?(?:\?|$)/,
+        ],
+        // A personalized document always comes from the network. The cached
+        // generic shell is only a fallback when the network is unavailable.
+        runtimeCaching: [{
+          urlPattern: ({ request, sameOrigin, url }) => request.mode === 'navigate' && sameOrigin &&
+            /^\/(?:articles|memos|tasks)\/\d+\/?$/.test(url.pathname),
+          handler: 'NetworkOnly',
+          options: { precacheFallback: { fallbackURL: 'index.html' } },
+        }],
         sourcemap: false,
-        // Allow larger files (mermaid is ~2.4MB)
-        maximumFileSizeToCacheInBytes: 3 * 1024 * 1024, // 3MB
+        maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
       },
     }),
   ],
@@ -52,23 +63,6 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     sourcemap: false,
-    rollupOptions: {
-      output: {
-        // Force mermaid and syntax highlighter into separate chunks
-        manualChunks: (id) => {
-          if (id.includes('mermaid')) {
-            return 'mermaid';
-          }
-          if (id.includes('react-syntax-highlighter') || id.includes('refractor') || id.includes('prismjs')) {
-            return 'syntax-highlighter';
-          }
-        },
-      },
-    },
-  },
-  optimizeDeps: {
-    // Pre-bundle mermaid to avoid runtime dynamic imports
-    include: ['mermaid'],
   },
   test: {
     globals: true,
