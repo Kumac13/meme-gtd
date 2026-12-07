@@ -71,6 +71,17 @@ final class MarkdownSelectionTests: XCTestCase {
         }
     }
 
+    func testPlainBlockFastPathPreservesWhitespaceAndNormalizesOnlyLineEndings() throws {
+        let text = "\r\n\n次回   会議\t\r午後\r\n\r\n"
+        let blocks = parseBlocks(text)
+        XCTAssertEqual(blocks.count, 1)
+        guard case .text(let plain) = try XCTUnwrap(blocks.first) else {
+            return XCTFail("Expected plain block")
+        }
+        XCTAssertEqual(plain, "次回   会議\t\n午後\n\n")
+        XCTAssertTrue(parseBlocks("\r\n\n").isEmpty)
+    }
+
     func testSegmentCacheUsesExactRenderSettingsAndPreservesLongText() throws {
         let cache = MarkdownBody.RenderCache()
         let markdown = Array(repeating: "午前の会議で資料を確認しました。", count: 800).joined(separator: "\n")

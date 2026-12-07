@@ -519,16 +519,12 @@ func renderInlineMarkdown(
     return result
 }
 
+// インライン構文、文字参照、自動リンクを含むときはFoundationのMarkdown解析を使う。
+private let inlineMarkdownMarkers = CharacterSet(charactersIn: "&*.:<>@[]\\_`~")
+    .union(.controlCharacters.subtracting(CharacterSet(charactersIn: "\n\t")))
+
 private func isPlainInlineMarkdown(_ source: String) -> Bool {
-    !source.utf8.contains { byte in
-        switch byte {
-        // インライン構文、HTML参照、自動リンク、改行に影響する制御文字。
-        case 0...8, 11...31, 38, 42, 46, 58, 60, 62, 64, 91, 92, 93, 95, 96, 126:
-            return true
-        default:
-            return false
-        }
-    } && !source.contains("  \n")
+    source.rangeOfCharacter(from: inlineMarkdownMarkers) == nil && !source.contains("  \n")
 }
 
 // MARK: - Internal issue URL parser
@@ -582,10 +578,19 @@ enum MarkdownBlock {
     case image(alt: String, url: String)
 }
 
+private let blockMarkdownMarkers = CharacterSet(charactersIn: "!#>[*-|`~")
+
 func parseBlocks(_ source: String) -> [MarkdownBlock] {
-    var blocks: [MarkdownBlock] = []
-    let markdown = source.replacingOccurrences(of: "\r\n", with: "\n")
+    let markdown = source.range(of: "\r", options: .literal) == nil ? source : source
+        .replacingOccurrences(of: "\r\n", with: "\n")
         .replacingOccurrences(of: "\r", with: "\n")
+    if markdown.rangeOfCharacter(from: blockMarkdownMarkers) == nil {
+        // 行分割と同じく、先頭の空行だけを除く。空白のある行と末尾改行は本文。
+        let plain = markdown.hasPrefix("\n") ? String(markdown.drop(while: { $0 == "\n" })) : markdown
+        return plain.isEmpty ? [] : [.text(plain)]
+    }
+
+    var blocks: [MarkdownBlock] = []
     let lines = markdown.components(separatedBy: "\n")
     let sourceBlocks = MarkdownSourceBlocks(markdown: markdown, lines: lines)
     let todos = Dictionary(uniqueKeysWithValues: TodoMarkdown
