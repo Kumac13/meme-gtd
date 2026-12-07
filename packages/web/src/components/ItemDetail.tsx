@@ -87,7 +87,8 @@ interface ItemDetailProps {
   /** Optional callback before navigation (used in panel mode to close modal first) */
   onBeforeNavigate?: () => void;
   activityRevision?: number;
-  sharedComments?: { comments: Comment[]; setComments: Dispatch<SetStateAction<Comment[]>> };
+  commentsVisible?: boolean;
+  sharedComments?: { comments: Comment[]; setComments: Dispatch<SetStateAction<Comment[]>>; loading?: boolean };
   sharedIssueLinks?: ReturnType<typeof useDetailIssueLinks>;
   onActivitiesLoaded?: (activities: ActivityLogEntry[]) => void;
   onCommentsLoaded?: (comments: Comment[]) => void;
@@ -115,6 +116,7 @@ function ItemDetailView({
   onItemClick,
   onBeforeNavigate,
   activityRevision,
+  commentsVisible,
   sharedComments,
   sharedIssueLinks,
   onActivitiesLoaded,
@@ -135,7 +137,7 @@ function ItemDetailView({
   const comments = sharedComments?.comments ?? localComments;
   const setComments = sharedComments?.setComments ?? setLocalComments;
   const hasSharedComments = sharedComments !== undefined;
-  const commentsLoading = !hasSharedComments && localCommentsLoading;
+  const commentsLoading = sharedComments ? sharedComments.loading ?? false : localCommentsLoading;
   const localIssueLinks = useDetailIssueLinks(
     sharedIssueLinks ? undefined : item.id,
     itemType === 'template' ? undefined : itemType,
@@ -160,9 +162,10 @@ function ItemDetailView({
       : itemType === 'article'
         ? CommentsService.listArticleComments(String(item.id))
         : CommentsService.listTaskComments(String(item.id));
-    void request.then(async response => {
-      if (active) await preloadCommentTrees(response);
-      if (active) setLocalComments(response);
+    void request.then(response => {
+      if (!active) return;
+      setLocalComments(response);
+      void preloadCommentTrees(response);
     }).catch(error => {
       if (active) console.error('Error fetching comments:', error);
     }).finally(() => {
@@ -396,6 +399,7 @@ function ItemDetailView({
               onBeforeNavigate={onBeforeNavigate}
               comments={comments}
               loading={commentsLoading}
+              visible={commentsVisible}
               onAddComment={handleAddComment}
               onUpdateComment={handleUpdateComment}
               onDeleteComment={handleDeleteComment}

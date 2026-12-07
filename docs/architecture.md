@@ -76,7 +76,7 @@ GTD (Getting Things Done) ベースのローカルファースト個人タスク
 
 1. **CLIはHTTPを使わない**: `mgtd` は `packages/core` のサービスを直接インスタンス化してDBに書き込む。API経由ではない。よってAPIだけ直しても CLI には反映されない（逆も同様）。共通ロジックは core/db に置くこと。
 2. **CLIとAPIは同一DBファイルを共有**: `MgtdConfig.dbPath` で解決（本番デフォルト: `~/.local/share/mgtd/issues.db`）。WALモードで同時アクセスに対応。
-3. **Web UIはAPIサーバーが配信**: `packages/api/src/server.ts` が `packages/web/dist` を `@fastify/static` で配信。Webの変更を確認するには `pnpm build:web` が必要。
+3. **Web UIはAPIサーバーが配信**: `packages/api/src/server.ts` が `packages/web/dist` を `@fastify/static` で配信。Webの変更を確認するには `pnpm build:web` が必要。 Task・Memo・Article詳細の直接GETでは先頭コメントをサーバー側で描画し、React起動後に通常の詳細へ引き継ぐ。描画済みHTMLは本文一致時のみ容量制限付きで再利用し、レンダラー更新時は破棄する。レンダラーが利用できない場合は通常のSPAにフォールバックする。詳細HTMLは `private, no-store` とし、対応クライアントにはgzipで返す。
 4. **全mutationはActivityLogに記録**: coreのサービスがmutation時に `ActivityLogger` でイベント（`task.created` 等）を記録する。サービスを迂回してリポジトリを直接呼ぶとログが欠落するので禁止。
 5. **issuesテーブルは4タイプ共用**: `type` カラムが `memo` / `task` / `article` / `template`。番号空間が共通なので `#id` 一つで一意に解決できる。
 

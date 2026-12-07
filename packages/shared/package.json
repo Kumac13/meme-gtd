@@ -1,6 +1,6 @@
 {
   "name": "meme-gtd-shared",
-  "version": "0.72.3",
+  "version": "0.72.6",
   "private": true,
   "type": "module",
   "main": "dist/index.js",

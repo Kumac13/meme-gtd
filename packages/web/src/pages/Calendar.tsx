@@ -1,3 +1,4 @@
+import 'temporal-polyfill/global';
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import { useCalendarState } from '../hooks/useCalendarState';
 import CalendarView from '../components/calendar/CalendarView';
