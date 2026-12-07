@@ -1,4 +1,5 @@
 import { Component, ErrorInfo, ReactNode } from 'react';
+import { dismissInitialComment } from '../hooks/useInitialComment';
 
 interface Props {
   children: ReactNode;
@@ -20,6 +21,7 @@ export default class ErrorBoundary extends Component<Props, State> {
   }
 
   componentDidCatch(error: Error, errorInfo: ErrorInfo) {
+    dismissInitialComment();
     console.error('ErrorBoundary caught an error:', error, errorInfo);
   }
 

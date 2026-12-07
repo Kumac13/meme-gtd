@@ -9,6 +9,8 @@ import type { MgtdConfig } from 'meme-gtd-config';
 import { ensureDatabase } from 'meme-gtd-db';
 import { buildLogTargets } from 'meme-gtd-logger';
 import type Database from 'better-sqlite3';
+import { fileURLToPath } from 'node:url';
+import { acceptsGzip, changedCommentIssue, createInitialCommentPage, gzipPage, initialCommentIssue } from './web/initialCommentPage.js';
 
 export interface BuildAppOptions {
   config: MgtdConfig;
@@ -21,6 +23,7 @@ export interface BuildAppOptions {
         logFile?: string;
       };
   requestTimeoutMs?: number;
+  web?: { root: URL; initialCommentRenderer: URL };
 }
 
 /**
@@ -106,12 +109,22 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   // Open database connection once and share across all requests
   const db = ensureDatabase(config);
 
+  const webRoot = options.web?.root ?? new URL('../../web/dist/', import.meta.url);
+  const renderer = options.web?.initialCommentRenderer ?? new URL('../../web/dist-server/initial-comment.mjs', import.meta.url);
+  const initialCommentPage = createInitialCommentPage(db, new URL('index.html', webRoot), renderer);
+  app.addHook('onResponse', async (request, reply) => {
+    if (reply.statusCode >= 300) return;
+    const issue = changedCommentIssue(request.method, request.url.split('?')[0]);
+    if (issue) initialCommentPage.warm(issue);
+  });
+
   // Store config and db in app context for handlers to access
   app.decorate('config', config);
   app.decorate('db', db);
 
   // Close database connection when server shuts down
   app.addHook('onClose', async () => {
+    initialCommentPage.close();
     db.close();
   });
 
@@ -272,20 +285,49 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   await app.register(searchRoutes, { prefix: '/api/search' });
 
   // Register static file serving for Web UI (after API routes)
+  app.addHook('onSend', async (request, reply) => {
+    if (request.url.startsWith('/assets/')) {
+      const vary = reply.getHeader('vary');
+      reply.header('vary', vary ? `${vary}, Accept-Encoding` : 'Accept-Encoding');
+    }
+  });
   await app.register(import('@fastify/static'), {
-    root: new URL('../../web/dist', import.meta.url).pathname,
+    preCompressed: true,
+    root: fileURLToPath(webRoot),
     prefix: '/',
   });
 
   // クライアント側の画面遷移だけに HTML を返す。
-  app.setNotFoundHandler((request, reply) => {
+  app.setNotFoundHandler(async (request, reply) => {
     const pathname = request.url.split('?')[0];
     if ((request.method === 'GET' || request.method === 'HEAD')
       && !pathname.startsWith('/api') && !pathname.startsWith('/assets/')
       && !/\.[^/]+$/.test(pathname)) {
-      reply.sendFile('index.html');
+      const issue = initialCommentIssue(pathname);
+      if (issue) {
+        reply.header('Cache-Control', 'private, no-store');
+        if (request.method === 'GET') {
+          try {
+            const html = await initialCommentPage.render(pathname, issue);
+            if (html) {
+              const vary = reply.getHeader('vary');
+              reply.header('Vary', vary ? `${vary}, Accept-Encoding` : 'Accept-Encoding');
+              reply.type('text/html; charset=utf-8');
+              if (acceptsGzip(request.headers['accept-encoding'])) {
+                const compressed = await gzipPage(html);
+                return reply.header('Content-Encoding', 'gzip').send(compressed);
+              }
+              return reply.send(html);
+            }
+          } catch (error) {
+            request.log.debug({ err: error }, 'Initial comment rendering failed');
+          }
+        }
+        return reply.sendFile('index.html', { cacheControl: false });
+      }
+      return reply.sendFile('index.html');
     } else {
-      reply.status(404).send({
+      return reply.status(404).send({
         error: 'Not Found',
         code: 'NOT_FOUND',
         message: `Route ${request.method} ${request.url} not found`,

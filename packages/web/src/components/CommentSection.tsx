@@ -3,6 +3,7 @@ import type { CommentIssueType } from '../utils/commentOrigin';
 import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Actor, IssueType } from 'meme-gtd-shared';
 import EditableContent from './EditableContent';
+import { useCommentBodySchedule } from '../hooks/useCommentBodySchedule';
 import { useKeyboardShortcut } from '../hooks/useKeyboardShortcut';
 import { getShortcutHint } from '../utils/keyboard';
 import { MarkdownTextarea } from './MarkdownTextarea';
@@ -26,6 +27,7 @@ type TimelineEntry =
 interface CommentSectionProps {
   comments: Comment[];
   loading: boolean;
+  visible?: boolean;
   onAddComment: (bodyMd: string) => Promise<void>;
   onUpdateComment: (commentId: number, bodyMd: string) => Promise<void>;
   onDeleteComment: (commentId: number) => Promise<void>;
@@ -43,6 +45,7 @@ interface CommentSectionProps {
 export default function CommentSection({
   comments,
   loading,
+  visible = true,
   onAddComment,
   onUpdateComment,
   onDeleteComment,
@@ -55,6 +58,8 @@ export default function CommentSection({
   onIssueLinkClick,
   issueReferenceTitles,
 }: CommentSectionProps) {
+  const shouldRenderBody = useCommentBodySchedule(comments, visible);
+
   // 親の保存処理を更新しても、本文が同じ行は再描画しない。
   const handlers = useRef({ onUpdateComment, onDeleteComment, onIssueLinkClick });
   useLayoutEffect(() => {
@@ -101,6 +106,7 @@ export default function CommentSection({
                   <CommentRow
                     key={key}
                     comment={entry.comment}
+                    renderBody={shouldRenderBody(entry.comment.id)}
                     issueType={issueType}
                     enableInteractiveTodos={enableInteractiveTodos}
                     showAuthorship={showAuthorship}
@@ -129,10 +135,11 @@ export default function CommentSection({
 type CommentRowProps = Pick<CommentSectionProps,
   'issueType' | 'enableInteractiveTodos' | 'showAuthorship' | 'issueReferenceTitles'
   | 'onUpdateComment' | 'onDeleteComment' | 'onIssueLinkClick'
-> & { comment: Comment };
+> & { comment: Comment; renderBody: boolean };
 
 const CommentRow = memo(function CommentRow({
   comment,
+  renderBody,
   issueType,
   enableInteractiveTodos,
   showAuthorship,
@@ -144,6 +151,7 @@ const CommentRow = memo(function CommentRow({
   return (
     <EditableContent
       content={comment.bodyMd}
+      renderBody={renderBody}
       quoteIssueId={comment.issueId}
       commentDraft={{
         issueType,

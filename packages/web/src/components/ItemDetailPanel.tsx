@@ -4,13 +4,14 @@ import { Link, useNavigate } from 'react-router-dom';
 import { TasksService } from '../api/services/TasksService';
 import { MemosService } from '../api/services/MemosService';
 import { ArticlesService } from '../api/services/ArticlesService';
-import ItemDetail, { type Item, type Comment } from './ItemDetail';
+import ItemDetail, { type Item } from './ItemDetail';
 import LoadingState from './LoadingState';
 import ErrorState from './ErrorState';
 import SidePanel from './SidePanel';
 import type { IssueType } from 'meme-gtd-shared';
 import { memoDetailTitle } from '../utils/memoDetailTitle';
 import { useCopyItemContent } from '../hooks/useCopyItemContent';
+import { useDetailComments } from '../hooks/useDetailComments';
 
 interface BaseItem {
   id: number;
@@ -56,7 +57,8 @@ function SelectedItemDetailPanel({ itemId, itemType, onClose, onItemUpdated }: I
   const [error, setError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [bookmarking, setBookmarking] = useState(false);
-  const [comments, setComments] = useState<Comment[]>([]);
+  const thread = useDetailComments(String(itemId), itemType);
+  const { comments } = thread;
   const { copiedFormat, copy: copyItemContent, copyWithJSON } = useCopyItemContent();
 
   useEffect(() => {
@@ -129,10 +131,6 @@ function SelectedItemDetailPanel({ itemId, itemType, onClose, onItemUpdated }: I
   const handleUpdate = (updatedItem: Item) => {
     setItem(updatedItem as BaseItem | Task);
     onItemUpdated?.();
-  };
-
-  const handleCommentsLoaded = (loadedComments: Comment[]) => {
-    setComments(loadedComments);
   };
 
   const handleCopyAllContents = async () => {
@@ -286,7 +284,7 @@ function SelectedItemDetailPanel({ itemId, itemType, onClose, onItemUpdated }: I
           mode="panel"
           onBeforeNavigate={onClose}
           sidebarActions={sidebarActions}
-          onCommentsLoaded={handleCommentsLoaded}
+          sharedComments={thread}
           onRelationsChanged={onItemUpdated}
         />
       )}

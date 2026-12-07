@@ -1,4 +1,3 @@
-import 'temporal-polyfill/global';
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
@@ -22,6 +21,23 @@ window.addEventListener('vite:preloadError', (event) => {
   event.preventDefault();
   window.location.reload();
 });
+
+// 画面を開く通信が落ち着いてから、オフライン用の全アセットを取得する。
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  const register = () => {
+    void navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`, {
+      scope: import.meta.env.BASE_URL,
+    }).catch(error => console.error('Service worker registration failed:', error));
+  };
+  const scheduleRegistration = () => {
+    window.setTimeout(() => {
+      if (typeof requestIdleCallback === 'function') requestIdleCallback(register, { timeout: 3000 });
+      else register();
+    }, 1000);
+  };
+  if (document.readyState === 'complete') scheduleRegistration();
+  else window.addEventListener('load', scheduleRegistration, { once: true });
+}
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

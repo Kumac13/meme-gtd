@@ -3,7 +3,7 @@ import { issueReferenceKey, NUMERIC_ISSUE_REFERENCE, type IssueReferenceTitles }
  * Markdown rendering utilities for meme-gtd Web UI
  */
 
-import { Children, isValidElement, useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Children, isValidElement, useLayoutEffect, useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
 import type { IssueType } from 'meme-gtd-shared';
 import ReactMarkdown from 'react-markdown';
@@ -25,36 +25,15 @@ import type { PluggableList } from 'unified';
 import type { Element } from 'hast';
 import { InteractiveTodoItem, todoIndexFromSortableId, todoSortableId } from '../components/InteractiveTodoItem';
 import { enumerateTodos, type MoveTodoResult } from './todoMarkdown';
-import { PrismLight as SyntaxHighlighter } from 'react-syntax-highlighter';
-import { oneDark } from 'react-syntax-highlighter/dist/esm/styles/prism';
-import jsLang from 'react-syntax-highlighter/dist/esm/languages/prism/javascript';
-import tsLang from 'react-syntax-highlighter/dist/esm/languages/prism/typescript';
-import jsxLang from 'react-syntax-highlighter/dist/esm/languages/prism/jsx';
-import tsxLang from 'react-syntax-highlighter/dist/esm/languages/prism/tsx';
-import sqlLang from 'react-syntax-highlighter/dist/esm/languages/prism/sql';
-import mdLang from 'react-syntax-highlighter/dist/esm/languages/prism/markdown';
-import bashLang from 'react-syntax-highlighter/dist/esm/languages/prism/bash';
-import jsonLang from 'react-syntax-highlighter/dist/esm/languages/prism/json';
-import pythonLang from 'react-syntax-highlighter/dist/esm/languages/prism/python';
-import cssLang from 'react-syntax-highlighter/dist/esm/languages/prism/css';
 import { CommentParagraph } from '../components/CommentParagraph';
-import { MermaidDiagram } from '../components/MermaidDiagram';
+import { ClipboardIcon, CheckIcon } from '../components/CodeCopyIcons';
 import { remarkEmDashTableDelimiters } from './remarkEmDashTableDelimiters';
 import { highlightKeyword } from './searchHighlight';
 import { rehypeSearchHighlight } from './rehypeSearchHighlight';
+import { plainCommentTree } from './plainCommentTree';
 import { remarkFlattenListParagraphs } from './remarkFlattenListParagraphs';
-
-// Register languages for light Prism build (order matters for dependencies)
-SyntaxHighlighter.registerLanguage('javascript', jsLang);
-SyntaxHighlighter.registerLanguage('typescript', tsLang);
-SyntaxHighlighter.registerLanguage('jsx', jsxLang);
-SyntaxHighlighter.registerLanguage('tsx', tsxLang);
-SyntaxHighlighter.registerLanguage('sql', sqlLang);
-SyntaxHighlighter.registerLanguage('markdown', mdLang);
-SyntaxHighlighter.registerLanguage('bash', bashLang);
-SyntaxHighlighter.registerLanguage('json', jsonLang);
-SyntaxHighlighter.registerLanguage('python', pythonLang);
-SyntaxHighlighter.registerLanguage('css', cssLang);
+import { finishInitialComment } from '../hooks/useInitialComment';
+import { DeferredMermaidBlock, DeferredSyntaxBlock } from '../components/DeferredMarkdownBlocks';
 
 // Map fenced code block language aliases to registered names
 const LANGUAGE_MAP: Record<string, string> = {
@@ -94,71 +73,6 @@ function extractTextFromChildren(children: ReactNode): string {
     }
   }
   return '';
-}
-
-/**
- * Clipboard icon (copy state)
- */
-function ClipboardIcon() {
-  return (
-    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-      <path
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        strokeWidth={2}
-        d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"
-      />
-    </svg>
-  );
-}
-
-/**
- * Checkmark icon (copied state)
- */
-function CheckIcon() {
-  return (
-    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-    </svg>
-  );
-}
-
-/**
- * Syntax highlighted code block with copy button
- * Used when the fenced code block has a recognized language identifier
- */
-function SyntaxHighlightedBlock({ language, code }: { language: string; code: string }) {
-  const [copied, setCopied] = useState(false);
-
-  const handleCopy = async () => {
-    try {
-      await navigator.clipboard.writeText(code.replace(/\n$/, ''));
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
-    } catch (err) {
-      console.error('Failed to copy to clipboard:', err);
-    }
-  };
-
-  return (
-    <div className="relative mb-4">
-      <button
-        onClick={handleCopy}
-        className="absolute top-2 right-2 p-1.5 rounded bg-gray-700/80 hover:bg-gray-600 text-gray-300 hover:text-white transition-colors z-10"
-        title={copied ? 'Copied!' : 'Copy code'}
-        type="button"
-      >
-        {copied ? <CheckIcon /> : <ClipboardIcon />}
-      </button>
-      <SyntaxHighlighter
-        language={language}
-        style={oneDark}
-        customStyle={{ margin: 0, borderRadius: '0.5rem', fontSize: '0.875rem', paddingRight: '3rem' }}
-      >
-        {code.replace(/\n$/, '')}
-      </SyntaxHighlighter>
-    </div>
-  );
 }
 
 /**
@@ -363,37 +277,73 @@ const defaultComponents: Components = {
 
   // Horizontal rule
   hr: () => <hr className="my-6 border-gray-300" />,
+};
 
-  // Pre element wrapper for fenced code blocks with copy button, Mermaid support, and syntax highlighting
-  pre: ({ children, node }) => {
-    const codeChild = node?.children?.[0] as Element | undefined;
-    if (codeChild?.type === 'element' && codeChild?.tagName === 'code') {
-      const className = codeChild.properties?.className;
-      const classNames = Array.isArray(className) ? className : [];
+// Pre element wrapper for fenced code blocks with copy button, Mermaid support, and syntax highlighting
+const renderCodeBlock: Components['pre'] = ({ children, node }) => {
+  const codeChild = node?.children?.[0] as Element | undefined;
+  if (codeChild?.type === 'element' && codeChild?.tagName === 'code') {
+    const className = codeChild.properties?.className;
+    const classNames = Array.isArray(className) ? className : [];
 
-      // Check for Mermaid diagram
-      if (classNames.some((c) => c === 'language-mermaid')) {
-        const textNode = codeChild.children?.[0];
-        if (textNode?.type === 'text') {
-          return <MermaidDiagram chart={textNode.value} />;
-        }
-      }
-
-      // Check for syntax highlighting
-      const langClass = classNames.find((c) => typeof c === 'string' && c.startsWith('language-'));
-      if (langClass) {
-        const langKey = (langClass as string).replace('language-', '');
-        const canonicalLang = LANGUAGE_MAP[langKey];
-        if (canonicalLang) {
-          const textNode = codeChild.children?.[0];
-          const code = textNode?.type === 'text' ? textNode.value : '';
-          return <SyntaxHighlightedBlock language={canonicalLang} code={code} />;
-        }
+    // Check for Mermaid diagram
+    if (classNames.some((c) => c === 'language-mermaid')) {
+      const textNode = codeChild.children?.[0];
+      if (textNode?.type === 'text') {
+        return (
+          <DeferredMermaidBlock
+            block={{ chart: textNode.value }}
+            fallback={<CodeBlockWithCopy>{children}</CodeBlockWithCopy>}
+          />
+        );
       }
     }
-    return <CodeBlockWithCopy>{children}</CodeBlockWithCopy>;
-  },
+
+    // Check for syntax highlighting
+    const langClass = classNames.find((c) => typeof c === 'string' && c.startsWith('language-'));
+    if (langClass) {
+      const langKey = (langClass as string).replace('language-', '');
+      const canonicalLang = LANGUAGE_MAP[langKey];
+      if (canonicalLang) {
+        const textNode = codeChild.children?.[0];
+        const code = textNode?.type === 'text' ? textNode.value : '';
+        return (
+          <DeferredSyntaxBlock
+            block={{ language: canonicalLang, code }}
+            fallback={<CodeBlockWithCopy>{children}</CodeBlockWithCopy>}
+          />
+        );
+      }
+    }
+  }
+  return <CodeBlockWithCopy>{children}</CodeBlockWithCopy>;
 };
+
+const remarkPlugins = [remarkGfm, remarkEmDashTableDelimiters, remarkBreaks, remarkFlattenListParagraphs];
+const staticCommentComponents: Components = {
+  ...defaultComponents,
+  p: CommentParagraph,
+  pre: ({ children }) => (
+    <pre className="bg-gray-900 text-gray-100 py-3 px-4 rounded-lg overflow-x-auto text-sm font-mono">
+      {children}
+    </pre>
+  ),
+};
+
+export function StaticCommentMarkdown({ content }: { content: string }) {
+  const preparedTree = plainCommentTree(content);
+  return (
+    <div className="markdown-content">
+      <ReactMarkdown
+        remarkPlugins={preparedTree ? [] : remarkPlugins}
+        rehypePlugins={preparedTree ? [[restoreCommentTree, preparedTree], rehypeSanitize] : [rehypeRaw, rehypeSanitize]}
+        components={staticCommentComponents}
+      >
+        {preparedTree ? '' : content}
+      </ReactMarkdown>
+    </div>
+  );
+}
 
 const ISSUE_LINK_RE = /^\/(memos|tasks|articles)\/(\d+)(?:\/|$|\?|#)/;
 
@@ -533,6 +483,12 @@ export function MarkdownRenderer({
   issueReferenceTitles,
   onIssueLinkClick,
 }: MarkdownRendererProps) {
+  const renderedBody = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (commentId !== undefined && renderedBody.current) {
+      finishInitialComment(commentId, renderedBody.current);
+    }
+  }, [commentId]);
   const counterRef = useRef(0);
   counterRef.current = 0;
   const [reorderNotice, setReorderNotice] = useState<string | null>(null);
@@ -575,7 +531,7 @@ export function MarkdownRenderer({
 
   const isComment = commentId !== undefined;
   const mergedComponents = useMemo<Components>(() => {
-    const result: Components = { ...defaultComponents };
+    const result: Components = { ...defaultComponents, pre: renderCodeBlock };
     if (isComment) result.p = CommentParagraph;
     if (onIssueLinkClick || issueReferenceTitles || searchQuery) {
       result.a = makeIssueAwareAnchor(onIssueLinkClick, issueReferenceTitles, searchQuery);
@@ -606,23 +562,27 @@ export function MarkdownRenderer({
 
   const cacheId = commentId !== undefined && !searchQuery && cacheableComment(content) ? commentId : undefined;
   const cachedTree = cacheId === undefined ? undefined : cachedCommentTree(cacheId, content);
-  const rehypePlugins: PluggableList = cachedTree ? [[restoreCommentTree, cachedTree]] : [rehypeRaw];
-  if (cacheId !== undefined && !cachedTree) rehypePlugins.push([captureCommentTree, cacheId, content]);
+  const preparedTree = useMemo(
+    () => cachedTree ?? (isComment ? plainCommentTree(content) : undefined),
+    [cachedTree, isComment, content],
+  );
+  const rehypePlugins: PluggableList = preparedTree ? [[restoreCommentTree, preparedTree]] : [rehypeRaw];
+  if (cacheId !== undefined && !preparedTree) rehypePlugins.push([captureCommentTree, cacheId, content]);
   rehypePlugins.push(rehypeSanitize);
   if (searchQuery) rehypePlugins.push([rehypeSearchHighlight, searchQuery]);
 
   const body = (
     <ReactMarkdown
-      remarkPlugins={cachedTree ? [] : [remarkGfm, remarkEmDashTableDelimiters, remarkBreaks, remarkFlattenListParagraphs]}
+      remarkPlugins={preparedTree ? [] : remarkPlugins}
       rehypePlugins={rehypePlugins}
       components={mergedComponents}
     >
-      {cachedTree ? '' : content}
+      {preparedTree ? '' : content}
     </ReactMarkdown>
   );
 
   return (
-    <div className={`markdown-content ${className}`}>
+    <div ref={renderedBody} className={`markdown-content ${className}`}>
       {reorderNotice && (
         <div className="mb-2 px-3 py-1.5 text-xs bg-amber-100 text-amber-800 border border-amber-300 rounded">
           {reorderNotice}
