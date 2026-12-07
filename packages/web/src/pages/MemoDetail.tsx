@@ -40,14 +40,6 @@ interface Memo {
   updatedAt: string;
 }
 
-interface MemoComment {
-  id: number;
-  issueId: number;
-  bodyMd: string;
-  createdAt: string;
-  updatedAt: string;
-}
-
 interface MobileThreadItemProps {
   issueReferenceTitles: IssueReferenceTitles;
   content: string;
@@ -194,13 +186,15 @@ function MemoDetailPage({ id }: { id?: string }) {
   const [bookmarking, setBookmarking] = useState(false);
   const [selectedItem, setSelectedItem] = useState<{ id: number; type: IssueType } | null>(null);
   const { copiedFormat, copy: copyItemContent, copyWithJSON } = useCopyItemContent();
-  const [threadRevision, setThreadRevision] = useState(0);
+  const [activityRevision, setActivityRevision] = useState(0);
   const isCurrentMemo = memo?.id === Number(id);
-  const issueLinks = useDetailIssueLinks(isCurrentMemo ? memo?.id : undefined, 'memo', threadRevision);
+  const issueLinks = useDetailIssueLinks(isCurrentMemo ? memo?.id : undefined, 'memo');
   const [activities, setActivities] = useState<ActivityLogEntry[]>([]);
-  const [threadComments, setThreadComments] = useState<MemoComment[]>([]);
-  const [replyBody, setReplyBody] = useState('');
-  const [replySubmitting, setReplySubmitting] = useState(false);
+  const [threadComments, setThreadComments] = useState<Comment[]>([]);
+  const refreshRelations = useCallback(() => {
+    issueLinks.refresh();
+    setActivityRevision(value => value + 1);
+  }, [issueLinks.refresh]);
 
   const titleText = memo ? memoDetailTitle(memo.bodyMd) : null;
   useDocumentTitle(titleText);
@@ -221,7 +215,7 @@ function MemoDetailPage({ id }: { id?: string }) {
         if (!active) return;
         setMemo(response as Memo);
         const commentResponse = await CommentsService.listMemoComments(id);
-        if (active) setThreadComments(commentResponse as MemoComment[]);
+        if (active) setThreadComments(commentResponse);
       } catch (err) {
         if (!active) return;
         setError(err instanceof Error ? err.message : 'Failed to load memo');
@@ -276,10 +270,6 @@ function MemoDetailPage({ id }: { id?: string }) {
     setSelectedItem(null);
   }, []);
 
-  const handleCommentsLoaded = useCallback((loadedComments: Comment[]) => {
-    setThreadComments(loadedComments as MemoComment[]);
-  }, []);
-
   const handleCopyAllContents = async () => {
     await copyItemContent({
       title: null,
@@ -302,34 +292,31 @@ function MemoDetailPage({ id }: { id?: string }) {
     if (!id || !memo) return;
     const updated = await MemosService.updateMemo(id, { bodyMd });
     applyMemoUpdate(updated);
-    setThreadRevision(value => value + 1);
-  }, [id, memo, applyMemoUpdate]);
+    refreshRelations();
+  }, [id, memo, applyMemoUpdate, refreshRelations]);
 
-  const handleReplySubmit = useCallback(async () => {
-    if (!id || replySubmitting || !replyBody.trim()) return;
-
+  const handleReplySubmit = useCallback(async (bodyMd: string) => {
+    if (!id) return;
     try {
-      setReplySubmitting(true);
-      const created = await CommentsService.createMemoComment(id, { bodyMd: replyBody.trim() });
-      setThreadComments((prev) => [...prev, created as MemoComment]);
-      setReplyBody('');
-      setThreadRevision(value => value + 1);
+      const created = await CommentsService.createMemoComment(id, { bodyMd });
+      setThreadComments(previous => [...previous, created].sort(
+        (a, b) => a.createdAt.localeCompare(b.createdAt) || a.id - b.id,
+      ));
+      refreshRelations();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to add reply');
       console.error('Error creating reply:', err);
-    } finally {
-      setReplySubmitting(false);
     }
-  }, [id, replyBody, replySubmitting]);
+  }, [id, refreshRelations]);
 
   const handleReplyUpdate = useCallback(async (commentId: number, bodyMd: string) => {
     if (!id) return;
     const updated = await CommentsService.updateMemoComment(id, String(commentId), { bodyMd });
     setThreadComments((prev) => prev.map((comment) => (
-      comment.id === commentId ? (updated as MemoComment) : comment
+      comment.id === commentId && comment.updatedAt <= updated.updatedAt ? updated : comment
     )));
-    setThreadRevision(value => value + 1);
-  }, [id]);
+    refreshRelations();
+  }, [id, refreshRelations]);
 
   const handleReplyDelete = useCallback(async (commentId: number) => {
     if (!id) return;
@@ -436,7 +423,7 @@ function MemoDetailPage({ id }: { id?: string }) {
                 itemId={memo.id}
                 itemType="memo"
                 issueLinks={issueLinks}
-                onIssueLinksChanged={() => setThreadRevision(revision => revision + 1)}
+                onIssueLinksChanged={refreshRelations}
               />
             )}
             <ProjectsSection itemId={memo.id} itemType="memo" />
@@ -471,15 +458,7 @@ function MemoDetailPage({ id }: { id?: string }) {
           <div className="mt-3"><ShowLinks id={memo.id} /></div>
         </div>
 
-        <MobileFloatingComposer
-          value={replyBody}
-          onChange={setReplyBody}
-          onSubmit={handleReplySubmit}
-          placeholder="Write a comment..."
-          submitLabel="Comment"
-          disabled={replySubmitting}
-          submitting={replySubmitting}
-        />
+        <MobileReplyComposer onAddReply={handleReplySubmit} />
       </div>
 
       <div className="hidden sm:block">
@@ -523,10 +502,10 @@ function MemoDetailPage({ id }: { id?: string }) {
             </>
           )}
           onItemClick={handleItemClick}
-          threadRevision={threadRevision}
+          activityRevision={activityRevision}
           sharedIssueLinks={issueLinks}
           onActivitiesLoaded={setActivities}
-          onCommentsLoaded={handleCommentsLoaded}
+          sharedComments={{ comments: threadComments, setComments: setThreadComments }}
         />
         <ItemDetailPanel
           itemId={selectedItem?.id ?? null}
@@ -535,5 +514,33 @@ function MemoDetailPage({ id }: { id?: string }) {
         />
       </div>
     </div>
+  );
+}
+
+function MobileReplyComposer({ onAddReply }: { onAddReply: (bodyMd: string) => Promise<void> }) {
+  const [body, setBody] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+
+  const handleSubmit = async () => {
+    if (submitting || !body.trim()) return;
+    setSubmitting(true);
+    try {
+      await onAddReply(body.trim());
+      setBody('');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <MobileFloatingComposer
+      value={body}
+      onChange={setBody}
+      onSubmit={handleSubmit}
+      placeholder="Write a comment..."
+      submitLabel="Comment"
+      disabled={submitting}
+      submitting={submitting}
+    />
   );
 }
