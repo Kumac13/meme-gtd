@@ -103,6 +103,10 @@ nonisolated final class OfflineFirstArticleDataSource: ArticleDataSource {
         return try await onlineWrite { try await remote.unbookmarkArticle(id: resolved) }
     }
 
+    func prepareCommentHistory(issueId: Int) async throws {
+        try await threads.prepareComments(id: issueId) { try await remote.listComments(articleId: issueId) }
+    }
+
     func listComments(articleId: Int) async throws -> [Comment] {
         try await threads.comments(id: articleId) { try await remote.listComments(articleId: articleId) }
     }

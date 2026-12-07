@@ -3,7 +3,7 @@ import Foundation
 /// Data access seam for memos and their comments. Mirrors the API surface the
 /// ViewModels use today so future phases can swap in offline/local
 /// implementations without touching the ViewModels.
-protocol MemoDataSource {
+protocol MemoDataSource: CommentHistoryPreparing {
     func listMemos(queryItems: [URLQueryItem]) async throws -> MemoListResponse
     func getMemo(id: Int) async throws -> Memo
     func createMemo(_ request: CreateMemoRequest) async throws -> Memo

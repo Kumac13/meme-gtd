@@ -17,7 +17,9 @@ struct MarkdownSourceBlocks {
 
     init(markdown: String, lines: [String], collectTables: Bool = true) {
         self.collectTables = collectTables
-        let document = collectTables
+        let canContainTables = collectTables && markdown.utf8.contains(124)
+        guard canContainTables || markdown.contains("```") || markdown.contains("~~~") else { return }
+        let document = canContainTables
             ? Self.documentForTables(markdown: markdown, lines: lines)
             : Document(parsing: markdown, options: .disableSmartOpts)
         collect(document, lines: lines, placement: MarkdownTablePlacement())

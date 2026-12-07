@@ -14,6 +14,9 @@ struct MarkdownBody: View {
     let issueReferenceTitles: IssueReferenceTitles
     let onTodoToggle: ((Int, Bool) -> Void)?
 
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var renderCache = RenderCache()
+
     init(
         _ text: String,
         fontSize: CGFloat = 14,
@@ -35,6 +38,74 @@ struct MarkdownBody: View {
     enum Segment {
         case text(NSAttributedString)
         case block(MarkdownBlock)
+    }
+
+    nonisolated struct RenderInput: Hashable {
+        let text: NSString
+        let fontSize: CGFloat
+        let color: Color
+        let colorScheme: ColorScheme
+        let searchQuery: String?
+        let issueReferenceTitles: IssueReferenceTitles
+        let hasInteractiveTodos: Bool
+    }
+
+    private nonisolated final class SharedRenderKey: NSObject {
+        let input: RenderInput
+
+        init(_ input: RenderInput) {
+            self.input = input
+        }
+
+        override var hash: Int { input.hashValue }
+
+        override func isEqual(_ object: Any?) -> Bool {
+            (object as? SharedRenderKey)?.input == input
+        }
+    }
+
+    private final class SharedRenderEntry: NSObject {
+        let segments: [Segment]
+
+        init(_ segments: [Segment]) {
+            self.segments = segments
+        }
+    }
+
+    private static let sharedRenderCostLimit = 4 * 1024 * 1024
+    private static let sharedRenderCache: NSCache<SharedRenderKey, SharedRenderEntry> = {
+        let cache = NSCache<SharedRenderKey, SharedRenderEntry>()
+        cache.countLimit = 160
+        cache.totalCostLimit = sharedRenderCostLimit
+        return cache
+    }()
+
+    final class RenderCache {
+        var input: RenderInput?
+        var segments: [Segment] = []
+    }
+
+    func cachedSegments(in cache: RenderCache, colorScheme: ColorScheme) -> [Segment] {
+        let input = RenderInput(
+            text: text as NSString, fontSize: fontSize, color: color, colorScheme: colorScheme,
+            searchQuery: searchQuery, issueReferenceTitles: issueReferenceTitles,
+            hasInteractiveTodos: onTodoToggle != nil
+        )
+        if cache.input != input {
+            let key = SharedRenderKey(input)
+            if let cached = Self.sharedRenderCache.object(forKey: key) {
+                cache.segments = cached.segments
+            } else {
+                let rendered = segments()
+                cache.segments = rendered
+                let cost = max(512, text.utf8.count * 8)
+                if cost <= Self.sharedRenderCostLimit {
+                    Self.sharedRenderCache.setObject(SharedRenderEntry(rendered), forKey: key, cost: cost)
+                }
+            }
+            cache.input = input
+        }
+        return cache.segments
     }
 
     func segments() -> [Segment] {
@@ -65,7 +136,7 @@ struct MarkdownBody: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            ForEach(Array(segments().enumerated()), id: \.offset) { _, segment in
+            ForEach(Array(cachedSegments(in: renderCache, colorScheme: colorScheme).enumerated()), id: \.offset) { _, segment in
                 switch segment {
                 case .text(let content):
                     selectableTextView(content)
@@ -409,6 +480,8 @@ func renderInlineMarkdown(
     _ markdown: String,
     issueReferenceTitles: IssueReferenceTitles = .init()
 ) -> AttributedString {
+    // 文字だけの長文は、Foundation の Markdown パーサーに渡さず改行もそのまま保つ。
+    if isPlainInlineMarkdown(markdown) { return AttributedString(markdown) }
     let parsed = (try? AttributedString(
         markdown: markdown,
         options: .init(
@@ -418,6 +491,7 @@ func renderInlineMarkdown(
     )) ?? AttributedString(markdown)
     if issueReferenceTitles.isEmpty { return parsed }
 
+    guard parsed.runs.contains(where: { $0.link != nil }) else { return parsed }
     let source = Array(markdown.utf8)
     let lineStarts = [0] + source.indices.compactMap { source[$0] == 10 ? $0 + 1 : nil }
     var result = AttributedString()
@@ -443,6 +517,14 @@ func renderInlineMarkdown(
         result.append(AttributedString(": \(title)", attributes: run.attributes))
     }
     return result
+}
+
+// インライン構文、文字参照、自動リンクを含むときはFoundationのMarkdown解析を使う。
+private let inlineMarkdownMarkers = CharacterSet(charactersIn: "&*.:<>@[]\\_`~")
+    .union(.controlCharacters.subtracting(CharacterSet(charactersIn: "\n\t")))
+
+private func isPlainInlineMarkdown(_ source: String) -> Bool {
+    source.rangeOfCharacter(from: inlineMarkdownMarkers) == nil && !source.contains("  \n")
 }
 
 // MARK: - Internal issue URL parser
@@ -496,10 +578,19 @@ enum MarkdownBlock {
     case image(alt: String, url: String)
 }
 
+private let blockMarkdownMarkers = CharacterSet(charactersIn: "!#>[*-|`~")
+
 func parseBlocks(_ source: String) -> [MarkdownBlock] {
-    var blocks: [MarkdownBlock] = []
-    let markdown = source.replacingOccurrences(of: "\r\n", with: "\n")
+    let markdown = source.range(of: "\r", options: .literal) == nil ? source : source
+        .replacingOccurrences(of: "\r\n", with: "\n")
         .replacingOccurrences(of: "\r", with: "\n")
+    if markdown.rangeOfCharacter(from: blockMarkdownMarkers) == nil {
+        // 行分割と同じく、先頭の空行だけを除く。空白のある行と末尾改行は本文。
+        let plain = markdown.hasPrefix("\n") ? String(markdown.drop(while: { $0 == "\n" })) : markdown
+        return plain.isEmpty ? [] : [.text(plain)]
+    }
+
+    var blocks: [MarkdownBlock] = []
     let lines = markdown.components(separatedBy: "\n")
     let sourceBlocks = MarkdownSourceBlocks(markdown: markdown, lines: lines)
     let todos = Dictionary(uniqueKeysWithValues: TodoMarkdown
@@ -546,7 +637,7 @@ func parseBlocks(_ source: String) -> [MarkdownBlock] {
         }
 
         // Image (![alt](url))
-        if let match = line.range(of: #"^!\[([^\]]*)\]\(([^)]+)\)$"#, options: .regularExpression) {
+        if line.hasPrefix("!"), let match = line.range(of: #"^!\[([^\]]*)\]\(([^)]+)\)$"#, options: .regularExpression) {
             flushText()
             flushQuote()
             let fullMatch = String(line[match])
@@ -559,7 +650,7 @@ func parseBlocks(_ source: String) -> [MarkdownBlock] {
         }
 
         // Heading (# ## ### ####)
-        if let match = line.range(of: #"^(#{1,4})\s+(.+)$"#, options: .regularExpression) {
+        if line.hasPrefix("#"), let match = line.range(of: #"^(#{1,4})\s+(.+)$"#, options: .regularExpression) {
             flushText()
             flushQuote()
             let fullMatch = String(line[match])
@@ -588,7 +679,8 @@ func parseBlocks(_ source: String) -> [MarkdownBlock] {
         }
 
         // List item (- or * with optional indentation)
-        if let match = line.range(of: #"^(\s*)[*\-]\s+(.+)$"#, options: .regularExpression) {
+        if (line.contains("-") || line.contains("*")),
+           let match = line.range(of: #"^(\s*)[*\-]\s+(.+)$"#, options: .regularExpression) {
             flushText()
             flushQuote()
             let fullMatch = String(line[match])
@@ -622,6 +714,78 @@ func parseBlocks(_ source: String) -> [MarkdownBlock] {
 
 // MARK: - Highlighted code block
 
+@MainActor
+enum CodeHighlightCache {
+    struct Input: Equatable {
+        let code: NSString
+        let language: String
+        let size: CGFloat
+
+        fileprivate var key: NSString {
+            "\(size):\(language.utf8.count):\(language)\(code)" as NSString
+        }
+    }
+
+    @MainActor
+    private final class Entry: NSObject {
+        let text: NSAttributedString
+
+        init(_ text: NSAttributedString) {
+            self.text = text
+        }
+    }
+
+    private static let highlighter = Highlight()
+    private static let costLimit = 2 * 1024 * 1024
+    private static let finished: NSCache<NSString, Entry> = {
+        let cache = NSCache<NSString, Entry>()
+        cache.countLimit = 100
+        cache.totalCostLimit = costLimit
+        return cache
+    }()
+    private static var pending: [NSString: _Concurrency.Task<Entry?, Never>] = [:]
+
+    static func cached(_ input: Input) -> NSAttributedString? {
+        finished.object(forKey: input.key)?.text
+    }
+
+    static func highlight(_ input: Input) async -> NSAttributedString? {
+        let key = input.key
+        if let cached = finished.object(forKey: key) { return cached.text }
+        if let task = pending[key] { return await task.value?.text }
+
+        let code = input.code as String
+        let task = _Concurrency.Task<Entry?, Never> {
+            defer { pending.removeValue(forKey: key) }
+            guard let result = try? await highlighter.attributedText(code, language: input.language, colors: .dark(.atomOne))
+            else { return nil }
+            let entry = Entry(styledHighlight(result, fontSize: input.size))
+            let cost = max(512, code.utf8.count * 8)
+            if cost <= costLimit {
+                finished.setObject(entry, forKey: key, cost: cost)
+            }
+            return entry
+        }
+        pending[key] = task
+        return await task.value?.text
+    }
+
+    private static func styledHighlight(_ highlighted: AttributedString, fontSize: CGFloat) -> NSAttributedString {
+        let font = UIFont.monospacedSystemFont(ofSize: fontSize - 1, weight: .regular)
+        let fallbackColor = UIColor.white.withAlphaComponent(0.85)
+        let source = NSAttributedString(highlighted)
+        let result = NSMutableAttributedString(attributedString: source)
+        source.enumerateAttributes(in: NSRange(location: 0, length: source.length)) { attributes, range, _ in
+            let runFont = (attributes[.font] as? UIFont)?.withSize(font.pointSize) ?? font
+            result.addAttribute(.font, value: runFont, range: range)
+            if attributes[.foregroundColor] == nil {
+                result.addAttribute(.foregroundColor, value: fallbackColor, range: range)
+            }
+        }
+        return result
+    }
+}
+
 private struct HighlightedCodeBlockView: View {
     let language: String
     let code: String
@@ -630,7 +794,19 @@ private struct HighlightedCodeBlockView: View {
     /// Atom One Dark background (#282c34) — matches Web UI's oneDark theme
     private static let darkBg = Color(red: 0x28/255.0, green: 0x2c/255.0, blue: 0x34/255.0)
 
-    @State private var highlightedCode: AttributedString?
+    private typealias Input = CodeHighlightCache.Input
+
+    @State private var rendered: (input: Input, text: NSAttributedString)?
+    @State private var fallback = FallbackCache()
+
+    private final class FallbackCache {
+        var input: Input?
+        var text = NSAttributedString()
+    }
+
+    private var input: Input {
+        Input(code: code as NSString, language: resolvedLanguage, size: fontSize)
+    }
 
     private var resolvedLanguage: String {
         let aliases: [String: String] = [
@@ -643,17 +819,17 @@ private struct HighlightedCodeBlockView: View {
     }
 
     private var renderedCode: NSAttributedString {
-        let font = UIFont.monospacedSystemFont(ofSize: fontSize - 1, weight: .regular)
-        let fallbackColor = UIColor.white.withAlphaComponent(0.85)
-        var highlighted = highlightedCode ?? AttributedString(code)
-        for run in highlighted.runs {
-            let range = run.range
-            highlighted[range].uiKit.font = run.uiKit.font?.withSize(font.pointSize) ?? font
-            if run.uiKit.foregroundColor == nil {
-                highlighted[range].uiKit.foregroundColor = fallbackColor
-            }
+        let input = self.input
+        if let rendered, rendered.input == input { return rendered.text }
+        if !language.isEmpty, let cached = CodeHighlightCache.cached(input) { return cached }
+        if fallback.input != input {
+            fallback.input = input
+            fallback.text = NSAttributedString(string: code, attributes: [
+                .font: UIFont.monospacedSystemFont(ofSize: fontSize - 1, weight: .regular),
+                .foregroundColor: UIColor.white.withAlphaComponent(0.85),
+            ])
         }
-        return NSAttributedString(highlighted)
+        return fallback.text
     }
 
     var body: some View {
@@ -675,12 +851,13 @@ private struct HighlightedCodeBlockView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Self.darkBg)
         .cornerRadius(8)
-        .task(id: code) {
-            highlightedCode = nil
+        .task(id: input) {
             guard !language.isEmpty else { return }
-            let result = try? await Highlight()
-                .attributedText(code, language: resolvedLanguage, colors: .dark(.atomOne))
-            if !_Concurrency.Task.isCancelled { highlightedCode = result }
+            let input = self.input
+            let result = await CodeHighlightCache.highlight(input)
+            if !_Concurrency.Task.isCancelled, let result {
+                rendered = (input, result)
+            }
         }
     }
 }

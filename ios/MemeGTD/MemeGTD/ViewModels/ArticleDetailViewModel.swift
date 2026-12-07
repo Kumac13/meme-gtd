@@ -18,7 +18,11 @@ class ArticleDetailViewModel: ObservableObject, IssueMetadataManaging, IssueRela
     @Published var isBookmarking: Bool = false
     @Published var activityLogs: [ActivityLogEntry] = []
     @Published var comments: [Comment] = []
-    @Published var replyBody: String = ""
+    let replyDraft = IssueReplyDraft()
+    var replyBody: String {
+        get { replyDraft.text }
+        set { replyDraft.text = newValue }
+    }
     @Published var isSubmittingReply: Bool = false
 
     // Activity event types to display in timeline
@@ -94,7 +98,7 @@ class ArticleDetailViewModel: ObservableObject, IssueMetadataManaging, IssueRela
         do {
             let article: Article = try await dataSources.articles.getArticle(id: articleId)
             let activities = (try? await dataSources.issueRelations.listActivityLog(issueId: articleId)) ?? activityLogs
-            let comments = try await dataSources.articles.listComments(articleId: articleId)
+            let comments = try await fetchCommentHistory()
             return (article, comments, activities)
         } catch {
             self.error = error.localizedDescription
@@ -179,9 +183,17 @@ class ArticleDetailViewModel: ObservableObject, IssueMetadataManaging, IssueRela
         }
     }
 
+    private func fetchCommentHistory() async throws -> [Comment] {
+        if dataSources.syncScheduler != nil {
+            try await dataSources.articles.prepareCommentHistory(issueId: articleId)
+            return []
+        }
+        return try await dataSources.articles.listComments(articleId: articleId)
+    }
+
     private func loadComments() async {
         do {
-            let history = try await dataSources.articles.listComments(articleId: articleId)
+            let history = try await fetchCommentHistory()
             if dataSources.syncScheduler == nil { comments = history }
         } catch {
             // Non-critical in offline read-only mode.
@@ -221,7 +233,7 @@ class ArticleDetailViewModel: ObservableObject, IssueMetadataManaging, IssueRela
                 commentId: commentId,
                 UpdateCommentRequest(bodyMd: bodyMd)
             )
-            if let index = comments.firstIndex(where: { $0.id == commentId }) {
+            if let index = comments.firstIndex(where: { $0.id == commentId }), comments[index] != updated {
                 comments[index] = updated
             }
             Task { await loadIssueLinks() }

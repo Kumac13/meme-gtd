@@ -1,7 +1,7 @@
 import Foundation
 
 /// Data access seam for articles.
-protocol ArticleDataSource {
+protocol ArticleDataSource: CommentHistoryPreparing {
     func listArticles(queryItems: [URLQueryItem]) async throws -> ArticleListResponse
     /// Same `/api/articles` endpoint as `listArticles`, but decoded into the
     /// slim shape the link-picker search uses.

@@ -34,7 +34,7 @@ enum TodoMarkdown {
         var items: [TodoItem] = []
 
         for (i, line) in lines.enumerated() {
-            if fencedLines.contains(i) { continue }
+            if fencedLines.contains(i) || !line.utf8.contains(91) { continue }
             let range = NSRange(line.startIndex..<line.endIndex, in: line)
             if blockquoteRegex.firstMatch(in: line, range: range) != nil { continue }
 

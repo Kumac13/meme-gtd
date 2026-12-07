@@ -22,7 +22,9 @@ extension View {
         task(id: id) {
             guard Settings.shared.appMode == .server else { return }
             let endpoint = Settings.shared.effectiveApiUrl
-            let observation = ValueObservation.tracking { db in try ThreadDelivery.read(db, id: id, endpoint: endpoint) }
+            let observation = ValueObservation
+                .tracking { db in try ThreadDelivery.read(db, id: id, endpoint: endpoint) }
+                .removeDuplicates()
             do {
                 for try await value in observation.values(in: AppDatabase.shared.dbWriter) {
                     if Task.isCancelled { return }

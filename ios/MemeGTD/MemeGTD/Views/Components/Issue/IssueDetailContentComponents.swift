@@ -149,39 +149,41 @@ struct IssueTimeline: View {
 
     var body: some View {
         ForEach(entries) { entry in
-            IssueSectionConnector()
+            VStack(spacing: 0) {
+                IssueSectionConnector()
 
-            switch entry {
-            case .comment(let comment):
-                IssueContentCard(
-                    bodyMd: comment.bodyMd,
-                    createdAt: comment.createdAt,
-                    updatedAt: comment.updatedAt,
-                    pending: pendingComments.contains(comment.id),
-                    emptyText: "No comment provided.",
-                    authorship: ContentAuthorship(
-                        createdBy: comment.createdBy, lastEditedBy: comment.lastEditedBy, isComment: true
-                    ),
-                    commentQuote: CommentQuote(bodyMd: comment.bodyMd, issueId: issueId),
-                    onCreateFromComment: onCreateFromComment.map { create in
-                        { kind in create(comment, kind) }
-                    },
-                    deletionDisabled: deletionDisabled,
-                    onEdit: { onEditComment(comment) },
-                    onDelete: { onDeleteComment(comment) },
-                    onIssueTap: onIssueTap,
-                    issueReferenceTitles: issueReferenceTitles,
-                    onTodoToggle: onTodoToggle.map { toggle in
-                        { index, checked in toggle(comment, index, checked) }
-                    }
-                )
-                .id(entry.id)
-            case .activity(let activity):
-                ActivityItemView(
-                    activity: activity, issueId: issueId, isLast: entry.id == entries.last?.id,
-                    issueLinks: issueLinks, onOriginCommentTap: onOriginCommentTap
-                )
+                switch entry {
+                case .comment(let comment):
+                    IssueContentCard(
+                        bodyMd: comment.bodyMd,
+                        createdAt: comment.createdAt,
+                        updatedAt: comment.updatedAt,
+                        pending: pendingComments.contains(comment.id),
+                        emptyText: "No comment provided.",
+                        authorship: ContentAuthorship(
+                            createdBy: comment.createdBy, lastEditedBy: comment.lastEditedBy, isComment: true
+                        ),
+                        commentQuote: CommentQuote(bodyMd: comment.bodyMd, issueId: issueId),
+                        onCreateFromComment: onCreateFromComment.map { create in
+                            { kind in create(comment, kind) }
+                        },
+                        deletionDisabled: deletionDisabled,
+                        onEdit: { onEditComment(comment) },
+                        onDelete: { onDeleteComment(comment) },
+                        onIssueTap: onIssueTap,
+                        issueReferenceTitles: issueReferenceTitles,
+                        onTodoToggle: onTodoToggle.map { toggle in
+                            { index, checked in toggle(comment, index, checked) }
+                        }
+                    )
+                case .activity(let activity):
+                    ActivityItemView(
+                        activity: activity, issueId: issueId, isLast: entry.id == entries.last?.id,
+                        issueLinks: issueLinks, onOriginCommentTap: onOriginCommentTap
+                    )
+                }
             }
+            .id(entry.id)
         }
     }
 }

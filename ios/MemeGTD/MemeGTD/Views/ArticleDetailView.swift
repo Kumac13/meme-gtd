@@ -18,7 +18,7 @@ struct ArticleDetailView: View {
     @State private var showDeleteConfirm: Bool = false
     @StateObject private var linkedIssueNavigation = DeferredSheetActionCoordinator<IssueLink>()
     @State private var showCopiedFeedback: Bool = false
-    @StateObject private var imageAttachment = ImageAttachmentCoordinator()
+    @State private var imageAttachment = ImageAttachmentCoordinator()
     @ObservedObject private var connectivity = ConnectivityMonitor.shared
 
     /// Server mode + Offline Sync ON + offline: the article is served from
@@ -205,8 +205,9 @@ struct ArticleDetailView: View {
                 }
             }
             .safeAreaBar(edge: .bottom) {
-                FloatingComposer(
-                    text: $viewModel.replyBody,
+                IssueDetailComposer(
+                    draft: viewModel.replyDraft,
+                    imageAttachment: imageAttachment,
                     placeholder: viewModel.editingMode == .none ? "Add a comment..." : "Edit...",
                     disabled: viewModel.article == nil || isEditingOnlineOnly,
                     submitting: viewModel.isSubmittingReply,
@@ -215,8 +216,6 @@ struct ArticleDetailView: View {
                         viewModel.editingMode = .none
                         viewModel.replyBody = ""
                     },
-                    onAttachImage: imageAttachment.presentImagePicker,
-                    isUploadingImage: imageAttachment.isUploading,
                     onExpand: {
                         scrollActions.composerDidExpand()
                     },
@@ -304,7 +303,6 @@ struct ArticleDetailView: View {
         } message: {
             Text("Are you sure you want to delete this article? This action cannot be undone.")
         }
-        .imageAttachmentPresentation(coordinator: imageAttachment, text: $viewModel.replyBody)
         .overlay {
             LoadingOverlay(
                 isPresented: viewModel.isLoading && viewModel.article == nil,
@@ -312,10 +310,10 @@ struct ArticleDetailView: View {
             )
         }
         .observeThread(id: articleId) { snapshot in
-            if let resolved = snapshot.serverID { viewModel.resolvedID = resolved }
+            if let resolved = snapshot.serverID, viewModel.resolvedID != resolved { viewModel.resolvedID = resolved }
             let previousDelivery = delivery
             delivery = snapshot
-            viewModel.comments = snapshot.comments
+            if viewModel.comments != snapshot.comments { viewModel.comments = snapshot.comments }
             Task {
                 await viewModel.refreshIssueLinksAfterCommentDelivery(from: previousDelivery, to: snapshot)
             }

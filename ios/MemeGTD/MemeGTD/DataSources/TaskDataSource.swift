@@ -1,7 +1,7 @@
 import Foundation
 
 /// Data access seam for tasks and their comments.
-protocol TaskDataSource {
+protocol TaskDataSource: CommentHistoryPreparing {
     func listTasks(queryItems: [URLQueryItem]) async throws -> TaskListResponse
     /// Same `/api/tasks` endpoint as `listTasks`, but decoded into the slim
     /// shape the link-picker search uses.

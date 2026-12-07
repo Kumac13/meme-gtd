@@ -20,7 +20,7 @@ struct MemoDetailView: View {
     @State private var showCopiedFeedback: Bool = false
     @State private var editingMemo: Bool = false
     @State private var editingCommentId: Int? = nil
-    @StateObject private var imageAttachment = ImageAttachmentCoordinator()
+    @State private var imageAttachment = ImageAttachmentCoordinator()
     @State private var createTaskMode: CreateTaskMode? = nil
 
     init(memoId: Int, initialTitle: String? = nil, commentId: Int? = nil, onMenuTap: @escaping () -> Void, onNavigateToLinkedIssue: ((Int, String, String, Int?) -> Void)? = nil) {
@@ -50,76 +50,78 @@ struct MemoDetailView: View {
                         let allItems = buildTimelineItems(memo: memo, comments: viewModel.comments)
 
                         ForEach(Array(allItems.enumerated()), id: \.element.id) { index, item in
-                            let previousItem = index > 0 ? allItems[index - 1] : nil
+                            VStack(spacing: 0) {
+                                let previousItem = index > 0 ? allItems[index - 1] : nil
 
-                            let currentBucket = TimelineHelpers.getTimelineDateBucket(iso: item.createdAt)
-                            let previousBucket = previousItem.map { TimelineHelpers.getTimelineDateBucket(iso: $0.createdAt) }
-                            let bucketChanged = previousBucket == nil || currentBucket != previousBucket
+                                let currentBucket = TimelineHelpers.getTimelineDateBucket(iso: item.createdAt)
+                                let previousBucket = previousItem.map { TimelineHelpers.getTimelineDateBucket(iso: $0.createdAt) }
+                                let bucketChanged = previousBucket == nil || currentBucket != previousBucket
 
-                            if bucketChanged {
-                                TimelineDateHeader(bucket: currentBucket)
-                            }
+                                if bucketChanged {
+                                    TimelineDateHeader(bucket: currentBucket)
+                                }
 
-                            let showTimestamp = bucketChanged || TimelineHelpers.shouldShowGapTimestamp(
-                                previousIso: previousItem?.createdAt,
-                                currentIso: item.createdAt
-                            )
-
-                            if showTimestamp {
-                                TimelineTimestamp(text: TimelineHelpers.formatTimelineTime(iso: item.createdAt))
-                            }
-
-                            if let activity = item.activity {
-                                ActivityItemView(
-                                    activity: activity, issueId: viewModel.relationIssueId,
-                                    isLast: index == allItems.count - 1, issueLinks: viewModel.issueLinks,
-                                    onOriginCommentTap: scrollActions.scrollToComment
+                                let showTimestamp = bucketChanged || TimelineHelpers.shouldShowGapTimestamp(
+                                    previousIso: previousItem?.createdAt,
+                                    currentIso: item.createdAt
                                 )
-                            } else {
-                                ThreadItem(
-                                    bodyMd: item.bodyMd,
-                                    pending: item.commentId.map(delivery.pendingComments.contains) ?? delivery.parentPending,
-                                    labels: nil,
-                                    onEdit: {
-                                        viewModel.replyBody = item.bodyMd
-                                        if item.isOriginal {
-                                            editingMemo = true
-                                            editingCommentId = nil
-                                        } else {
-                                            editingMemo = false
-                                            editingCommentId = item.commentId
-                                        }
-                                    },
-                                    onDelete: {
-                                        if item.isOriginal {
-                                            showDeleteConfirm = true
-                                        } else {
-                                            Task { await viewModel.deleteComment(item.commentId!) }
-                                        }
-                                    },
-                                    onCopy: {
-                                        UIPasteboard.general.string = item.bodyMd
-                                        HapticManager.notification(.success)
-                                    },
-                                    commentQuote: item.commentId.map { _ in
-                                        CommentQuote(bodyMd: item.bodyMd, issueId: memo.id)
-                                    },
-                                    onCreateFromComment: item.commentId.map { commentId in
-                                        { kind in
-                                            commentCreationDraft = CommentCreationDraft(
-                                                kind: kind,
-                                                origin: CommentOrigin(issueId: memo.id, commentId: commentId),
-                                                bodyMd: item.bodyMd
-                                            )
-                                        }
-                                    },
-                                    onIssueTap: { id, type in
-                                        onNavigateToLinkedIssue?(id, type, "", nil)
-                                    },
-                                    issueReferenceTitles: issueReferenceTitles
-                                )
-                                .id(item.id)
+
+                                if showTimestamp {
+                                    TimelineTimestamp(text: TimelineHelpers.formatTimelineTime(iso: item.createdAt))
+                                }
+
+                                if let activity = item.activity {
+                                    ActivityItemView(
+                                        activity: activity, issueId: viewModel.relationIssueId,
+                                        isLast: index == allItems.count - 1, issueLinks: viewModel.issueLinks,
+                                        onOriginCommentTap: scrollActions.scrollToComment
+                                    )
+                                } else {
+                                    ThreadItem(
+                                        bodyMd: item.bodyMd,
+                                        pending: item.commentId.map(delivery.pendingComments.contains) ?? delivery.parentPending,
+                                        labels: nil,
+                                        onEdit: {
+                                            viewModel.replyBody = item.bodyMd
+                                            if item.isOriginal {
+                                                editingMemo = true
+                                                editingCommentId = nil
+                                            } else {
+                                                editingMemo = false
+                                                editingCommentId = item.commentId
+                                            }
+                                        },
+                                        onDelete: {
+                                            if item.isOriginal {
+                                                showDeleteConfirm = true
+                                            } else {
+                                                Task { await viewModel.deleteComment(item.commentId!) }
+                                            }
+                                        },
+                                        onCopy: {
+                                            UIPasteboard.general.string = item.bodyMd
+                                            HapticManager.notification(.success)
+                                        },
+                                        commentQuote: item.commentId.map { _ in
+                                            CommentQuote(bodyMd: item.bodyMd, issueId: memo.id)
+                                        },
+                                        onCreateFromComment: item.commentId.map { commentId in
+                                            { kind in
+                                                commentCreationDraft = CommentCreationDraft(
+                                                    kind: kind,
+                                                    origin: CommentOrigin(issueId: memo.id, commentId: commentId),
+                                                    bodyMd: item.bodyMd
+                                                )
+                                            }
+                                        },
+                                        onIssueTap: { id, type in
+                                            onNavigateToLinkedIssue?(id, type, "", nil)
+                                        },
+                                        issueReferenceTitles: issueReferenceTitles
+                                    )
+                                }
                             }
+                            .id(item.id)
                         }
                     }
 
@@ -151,8 +153,9 @@ struct MemoDetailView: View {
                 }
             }
             .safeAreaBar(edge: .bottom) {
-                FloatingComposer(
-                    text: $viewModel.replyBody,
+                IssueDetailComposer(
+                    draft: viewModel.replyDraft,
+                    imageAttachment: imageAttachment,
                     placeholder: (editingMemo || editingCommentId != nil) ? "Edit..." : "Add a comment...",
                     disabled: viewModel.memo == nil,
                     submitting: viewModel.isSubmittingReply,
@@ -162,8 +165,6 @@ struct MemoDetailView: View {
                         editingCommentId = nil
                         viewModel.replyBody = ""
                     },
-                    onAttachImage: imageAttachment.presentImagePicker,
-                    isUploadingImage: imageAttachment.isUploading,
                     onExpand: {
                         scrollActions.composerDidExpand()
                     },
@@ -316,7 +317,6 @@ struct MemoDetailView: View {
         } message: {
             Text("Are you sure you want to delete this memo? This action cannot be undone.")
         }
-        .imageAttachmentPresentation(coordinator: imageAttachment, text: $viewModel.replyBody)
         .overlay {
             LoadingOverlay(
                 isPresented: viewModel.isLoading && viewModel.memo == nil,
@@ -326,7 +326,7 @@ struct MemoDetailView: View {
         .observeThread(id: memoId) { snapshot in
             let previousDelivery = delivery
             delivery = snapshot
-            viewModel.comments = snapshot.comments
+            if viewModel.comments != snapshot.comments { viewModel.comments = snapshot.comments }
             Task {
                 await viewModel.refreshIssueLinksAfterCommentDelivery(from: previousDelivery, to: snapshot)
             }

@@ -7,7 +7,11 @@ class TaskDetailViewModel: ObservableObject, IssueMetadataManaging, IssueRelatio
     @Published var comments: [Comment] = []
     @Published var isLoading: Bool = false
     @Published var error: String?
-    @Published var replyBody: String = ""
+    let replyDraft = IssueReplyDraft()
+    var replyBody: String {
+        get { replyDraft.text }
+        set { replyDraft.text = newValue }
+    }
     @Published var isSubmittingReply: Bool = false
     @Published var isBookmarking: Bool = false
     @Published var activityLogs: [ActivityLogEntry] = []
@@ -65,7 +69,7 @@ class TaskDetailViewModel: ObservableObject, IssueMetadataManaging, IssueRelatio
 
         do {
             task = try await dataSources.tasks.getTask(id: taskId)
-            let commentList: [Comment] = try await dataSources.tasks.listComments(taskId: taskId)
+            let commentList = try await fetchCommentHistory()
             if dataSources.syncScheduler == nil { comments = commentList }
         } catch {
             self.error = error.localizedDescription
@@ -85,7 +89,7 @@ class TaskDetailViewModel: ObservableObject, IssueMetadataManaging, IssueRelatio
     func fetchTask() async -> (TaskItem, [Comment], [ActivityLogEntry])? {
         do {
             let task: TaskItem = try await dataSources.tasks.getTask(id: taskId)
-            let commentList: [Comment] = try await dataSources.tasks.listComments(taskId: taskId)
+            let commentList = try await fetchCommentHistory()
             let activities = (try? await dataSources.issueRelations.listActivityLog(issueId: relationIssueId)) ?? activityLogs
             return (task, commentList, activities)
         } catch {
@@ -171,6 +175,14 @@ class TaskDetailViewModel: ObservableObject, IssueMetadataManaging, IssueRelatio
         }
     }
 
+    private func fetchCommentHistory() async throws -> [Comment] {
+        if dataSources.syncScheduler != nil {
+            try await dataSources.tasks.prepareCommentHistory(issueId: taskId)
+            return []
+        }
+        return try await dataSources.tasks.listComments(taskId: taskId)
+    }
+
     // MARK: - Comments
 
     func addComment() async -> Bool {
@@ -210,7 +222,7 @@ class TaskDetailViewModel: ObservableObject, IssueMetadataManaging, IssueRelatio
                 commentId: commentId,
                 request
             )
-            if let index = comments.firstIndex(where: { $0.id == commentId }) {
+            if let index = comments.firstIndex(where: { $0.id == commentId }), comments[index] != updated {
                 comments[index] = updated
             }
             Task { await loadIssueLinks() }
