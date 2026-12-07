@@ -5,13 +5,14 @@ import type { IssueType } from 'meme-gtd-shared';
 import { ApiError } from '../api/core/ApiError';
 import { MemosService } from '../api/services/MemosService';
 import { TasksService } from '../api/services/TasksService';
-import ItemDetail, { type Item, type Comment } from '../components/ItemDetail';
+import ItemDetail, { type Item } from '../components/ItemDetail';
 import { ItemDetailPanel } from '../components/ItemDetailPanel';
 import LoadingState from '../components/LoadingState';
 import ErrorState from '../components/ErrorState';
 import CreateTaskModal from '../components/CreateTaskModal';
 import { useDocumentTitle, truncateForTitle } from '../hooks/useDocumentTitle';
 import { useCopyItemContent } from '../hooks/useCopyItemContent';
+import { useDetailComments } from '../hooks/useDetailComments';
 
 interface Task {
   id: number;
@@ -27,6 +28,10 @@ interface Task {
 
 export default function TaskDetail() {
   const { id } = useParams<{ id: string }>();
+  return <TaskDetailPage key={id} id={id} />;
+}
+
+function TaskDetailPage({ id }: { id?: string }) {
   const navigate = useNavigate();
   const { hash } = useLocation();
   const hasCommentAnchor = /^#comment-\d+$/.test(hash);
@@ -40,7 +45,8 @@ export default function TaskDetail() {
   const [bookmarking, setBookmarking] = useState(false);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [selectedItem, setSelectedItem] = useState<{ id: number; type: IssueType } | null>(null);
-  const [comments, setComments] = useState<Comment[]>([]);
+  const thread = useDetailComments(id, 'task');
+  const { comments } = thread;
   const { copiedFormat, copy: copyItemContent, copyWithJSON } = useCopyItemContent();
 
   // Set document title based on task title or body preview
@@ -122,10 +128,6 @@ export default function TaskDetail() {
 
   const handlePanelClose = useCallback(() => {
     setSelectedItem(null);
-  }, []);
-
-  const handleCommentsLoaded = useCallback((loadedComments: Comment[]) => {
-    setComments(loadedComments);
   }, []);
 
   if (loading) {
@@ -222,7 +224,7 @@ export default function TaskDetail() {
         customActions={customActions}
         sidebarActions={sidebarActions}
         onItemClick={handleItemClick}
-        onCommentsLoaded={handleCommentsLoaded}
+        sharedComments={thread}
       />
       <CreateTaskModal
         isOpen={isCreateModalOpen}

@@ -272,7 +272,14 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   await app.register(searchRoutes, { prefix: '/api/search' });
 
   // Register static file serving for Web UI (after API routes)
+  app.addHook('onSend', async (request, reply) => {
+    if (request.url.startsWith('/assets/')) {
+      const vary = reply.getHeader('vary');
+      reply.header('vary', vary ? `${vary}, Accept-Encoding` : 'Accept-Encoding');
+    }
+  });
   await app.register(import('@fastify/static'), {
+    preCompressed: true,
     root: new URL('../../web/dist', import.meta.url).pathname,
     prefix: '/',
   });

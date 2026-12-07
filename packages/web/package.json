@@ -1,11 +1,11 @@
 {
   "name": "meme-gtd-web",
-  "version": "0.72.3",
+  "version": "0.72.2",
   "description": "Web UI for meme-gtd",
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc && vite build",
+    "build": "tsc && vite build && node scripts/compress-assets.mjs",
     "preview": "vite preview",
     "test": "vitest run --passWithNoTests",
     "test:e2e": "playwright test",

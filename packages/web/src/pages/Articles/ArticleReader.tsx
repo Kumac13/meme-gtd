@@ -1,23 +1,29 @@
 import { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { ArticlesService } from "../../api/services/ArticlesService";
-import ItemDetail, { type Comment, type Item } from "../../components/ItemDetail";
+import ItemDetail, { type Item } from "../../components/ItemDetail";
 import { ItemDetailPanel } from "../../components/ItemDetailPanel";
 import LoadingState from "../../components/LoadingState";
 import ErrorState from "../../components/ErrorState";
 import type { Article } from "meme-gtd-shared";
 import { stripArticleBlockIds } from "../../utils/markdown";
 import { useCopyItemContent } from "../../hooks/useCopyItemContent";
+import { useDetailComments } from "../../hooks/useDetailComments";
 
 export const ArticleReader: React.FC = () => {
   const { id } = useParams<{ id: string }>();
+  return <ArticleReaderPage key={id} id={id} />;
+};
+
+function ArticleReaderPage({ id }: { id?: string }) {
   const navigate = useNavigate();
   const [article, setArticle] = useState<Article | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [bookmarking, setBookmarking] = useState(false);
-  const [comments, setComments] = useState<Comment[]>([]);
+  const thread = useDetailComments(id, "article");
+  const { comments } = thread;
   const { copiedFormat, copy: copyItemContent, copyWithJSON } = useCopyItemContent();
   // Support clicking on linked items within the reader
   const [selectedItem, setSelectedItem] = useState<{ id: number; type: "memo" | "task" | "article" } | null>(null);
@@ -186,7 +192,7 @@ export const ArticleReader: React.FC = () => {
         bookmarking={bookmarking}
         onItemClick={handleItemClick}
         sidebarActions={articleSidebarActions}
-        onCommentsLoaded={setComments}
+        sharedComments={thread}
       />
       <ItemDetailPanel
         itemId={selectedItem?.id ?? null}
@@ -195,4 +201,4 @@ export const ArticleReader: React.FC = () => {
       />
     </>
   );
-};
+}
