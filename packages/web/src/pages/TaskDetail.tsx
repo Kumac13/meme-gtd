@@ -1,3 +1,4 @@
+import { useInitialCommentStatus } from '../hooks/useInitialComment';
 import TaskConversionActions from '../components/TaskConversionActions';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
@@ -47,6 +48,7 @@ function TaskDetailPage({ id }: { id?: string }) {
   const [selectedItem, setSelectedItem] = useState<{ id: number; type: IssueType } | null>(null);
   const thread = useDetailComments(id, 'task');
   const { comments } = thread;
+  useInitialCommentStatus(!loading && (!task || Boolean(error)), thread.loading ? undefined : comments);
   const { copiedFormat, copy: copyItemContent, copyWithJSON } = useCopyItemContent();
 
   // Set document title based on task title or body preview

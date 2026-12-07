@@ -1,5 +1,5 @@
 import Database from 'better-sqlite3';
-import { memoPreviewTitle, nowIso, uuidv7, type Memo, type Comment, type Actor, toBoolean } from 'meme-gtd-shared';
+import { memoPreviewTitle, nowIso, uuidv7, type Memo, type Comment, type IssueType, type Actor, toBoolean } from 'meme-gtd-shared';
 
 export interface CreateMemoInput {
   bodyMd: string;
@@ -564,6 +564,35 @@ export const listComments = (db: Database.Database, memoId: number): Comment[] =
     .all({ memoId }) as any[];
   return rows.map(commentRowToComment);
 };
+
+export interface FirstIssueComment {
+  id: number;
+  bodyMd: string;
+  title: string | null;
+  issueBodyMd: string;
+  commentCount: number;
+}
+
+export function findFirstIssueComment(
+  db: Database.Database,
+  issueId: number,
+  issueType: IssueType,
+): FirstIssueComment | undefined {
+  return db.prepare(`
+    WITH first AS (
+      SELECT c.id, COUNT(*) OVER () AS commentCount
+      FROM issues i
+      JOIN comments c ON c.issue_id = i.id AND c.is_deleted = 0
+      WHERE i.id = ? AND i.type = ? AND i.is_deleted = 0
+      ORDER BY c.created_at ASC, c.id ASC
+      LIMIT 1
+    )
+    SELECT first.id, first.commentCount, c.body_md AS bodyMd, i.title, i.body_md AS issueBodyMd
+    FROM first
+    JOIN comments c ON c.id = first.id
+    JOIN issues i ON i.id = c.issue_id
+  `).get(issueId, issueType) as FirstIssueComment | undefined;
+}
 
 const attachLabels = (db: Database.Database, issueId: number, labels: string[]): void => {
   const insertLabel = db.prepare(

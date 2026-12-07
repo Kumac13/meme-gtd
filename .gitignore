@@ -1,5 +1,6 @@
 node_modules/
 packages/*/dist/
+packages/web/dist-server/
 packages/*/node_modules/
 dist/
 *.log

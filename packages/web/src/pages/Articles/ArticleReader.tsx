@@ -1,3 +1,4 @@
+import { useInitialCommentStatus } from '../../hooks/useInitialComment';
 import { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { ArticlesService } from "../../api/services/ArticlesService";
@@ -24,6 +25,7 @@ function ArticleReaderPage({ id }: { id?: string }) {
   const [bookmarking, setBookmarking] = useState(false);
   const thread = useDetailComments(id, "article");
   const { comments } = thread;
+  useInitialCommentStatus(!loading && (!article || Boolean(error)), thread.loading ? undefined : comments);
   const { copiedFormat, copy: copyItemContent, copyWithJSON } = useCopyItemContent();
   // Support clicking on linked items within the reader
   const [selectedItem, setSelectedItem] = useState<{ id: number; type: "memo" | "task" | "article" } | null>(null);

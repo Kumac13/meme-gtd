@@ -5,11 +5,12 @@ import { Writable } from 'node:stream';
 import type { FastifyInstance } from 'fastify';
 import type { MgtdConfig } from 'meme-gtd-config';
 import { ensureDatabase } from 'meme-gtd-db';
-import { buildApp } from '../../src/server.js';
+import { buildApp, type BuildAppOptions } from '../../src/server.js';
 
 export interface TestServerOptions {
   corsAllowedOrigins?: string[];
   captureLog?: boolean;
+  web?: BuildAppOptions['web'];
 }
 
 export interface LogMessage {
@@ -84,6 +85,7 @@ export async function createTestServer(
   // Build app with test configuration
   const app = await buildApp({
     config,
+    web: options.web,
     corsAllowedOrigins: options.corsAllowedOrigins ?? ['*'],
     logger: logStream
       ? {

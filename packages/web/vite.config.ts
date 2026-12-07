@@ -34,7 +34,18 @@ export default defineConfig({
         mode: 'development',
         globPatterns: ['**/*.{js,css,html,ico,png,svg}'],
         cleanupOutdatedCaches: true,
-        navigateFallbackDenylist: [/^\/(?:assets|api)(?:\/|$)/],
+        navigateFallbackDenylist: [
+          /^\/(?:assets|api)(?:\/|$)/,
+          /^\/(?:articles|memos|tasks)\/\d+\/?(?:\?|$)/,
+        ],
+        // A personalized document always comes from the network. The cached
+        // generic shell is only a fallback when the network is unavailable.
+        runtimeCaching: [{
+          urlPattern: ({ request, sameOrigin, url }) => request.mode === 'navigate' && sameOrigin &&
+            /^\/(?:articles|memos|tasks)\/\d+\/?$/.test(url.pathname),
+          handler: 'NetworkOnly',
+          options: { precacheFallback: { fallbackURL: 'index.html' } },
+        }],
         sourcemap: false,
         maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
       },

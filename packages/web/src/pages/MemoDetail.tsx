@@ -1,3 +1,4 @@
+import { useInitialCommentStatus } from '../hooks/useInitialComment';
 import { preloadCommentTrees } from '../utils/commentRenderCache';
 import { useCommentBodySchedule } from '../hooks/useCommentBodySchedule';
 import { useDetailIssueLinks } from '../hooks/useDetailIssueLinks';
@@ -238,6 +239,7 @@ function MemoDetailPage({ id }: { id?: string }) {
   const issueLinks = useDetailIssueLinks(isCurrentMemo ? memo?.id : undefined, 'memo');
   const [activities, setActivities] = useState<ActivityLogEntry[]>([]);
   const [threadComments, setThreadComments] = useState<Comment[]>([]);
+  useInitialCommentStatus(!loading && Boolean(error), loading ? undefined : threadComments);
   const desktopLayout = useSyncExternalStore(subscribeMemoLayout, isDesktopMemoLayout, () => undefined);
   const shouldRenderMobileComment = useCommentBodySchedule(threadComments, desktopLayout !== true);
   const refreshRelations = useCallback(() => {

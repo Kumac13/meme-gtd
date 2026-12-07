@@ -3,7 +3,7 @@ import { issueReferenceKey, NUMERIC_ISSUE_REFERENCE, type IssueReferenceTitles }
  * Markdown rendering utilities for meme-gtd Web UI
  */
 
-import { Children, isValidElement, useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Children, isValidElement, useLayoutEffect, useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
 import type { IssueType } from 'meme-gtd-shared';
 import ReactMarkdown from 'react-markdown';
@@ -32,6 +32,7 @@ import { highlightKeyword } from './searchHighlight';
 import { rehypeSearchHighlight } from './rehypeSearchHighlight';
 import { plainCommentTree } from './plainCommentTree';
 import { remarkFlattenListParagraphs } from './remarkFlattenListParagraphs';
+import { finishInitialComment } from '../hooks/useInitialComment';
 import { DeferredMermaidBlock, DeferredSyntaxBlock } from '../components/DeferredMarkdownBlocks';
 
 // Map fenced code block language aliases to registered names
@@ -276,47 +277,73 @@ const defaultComponents: Components = {
 
   // Horizontal rule
   hr: () => <hr className="my-6 border-gray-300" />,
+};
 
-  // Pre element wrapper for fenced code blocks with copy button, Mermaid support, and syntax highlighting
-  pre: ({ children, node }) => {
-    const codeChild = node?.children?.[0] as Element | undefined;
-    if (codeChild?.type === 'element' && codeChild?.tagName === 'code') {
-      const className = codeChild.properties?.className;
-      const classNames = Array.isArray(className) ? className : [];
+// Pre element wrapper for fenced code blocks with copy button, Mermaid support, and syntax highlighting
+const renderCodeBlock: Components['pre'] = ({ children, node }) => {
+  const codeChild = node?.children?.[0] as Element | undefined;
+  if (codeChild?.type === 'element' && codeChild?.tagName === 'code') {
+    const className = codeChild.properties?.className;
+    const classNames = Array.isArray(className) ? className : [];
 
-      // Check for Mermaid diagram
-      if (classNames.some((c) => c === 'language-mermaid')) {
-        const textNode = codeChild.children?.[0];
-        if (textNode?.type === 'text') {
-          return (
-            <DeferredMermaidBlock
-              block={{ chart: textNode.value }}
-              fallback={<CodeBlockWithCopy>{children}</CodeBlockWithCopy>}
-            />
-          );
-        }
-      }
-
-      // Check for syntax highlighting
-      const langClass = classNames.find((c) => typeof c === 'string' && c.startsWith('language-'));
-      if (langClass) {
-        const langKey = (langClass as string).replace('language-', '');
-        const canonicalLang = LANGUAGE_MAP[langKey];
-        if (canonicalLang) {
-          const textNode = codeChild.children?.[0];
-          const code = textNode?.type === 'text' ? textNode.value : '';
-          return (
-            <DeferredSyntaxBlock
-              block={{ language: canonicalLang, code }}
-              fallback={<CodeBlockWithCopy>{children}</CodeBlockWithCopy>}
-            />
-          );
-        }
+    // Check for Mermaid diagram
+    if (classNames.some((c) => c === 'language-mermaid')) {
+      const textNode = codeChild.children?.[0];
+      if (textNode?.type === 'text') {
+        return (
+          <DeferredMermaidBlock
+            block={{ chart: textNode.value }}
+            fallback={<CodeBlockWithCopy>{children}</CodeBlockWithCopy>}
+          />
+        );
       }
     }
-    return <CodeBlockWithCopy>{children}</CodeBlockWithCopy>;
-  },
+
+    // Check for syntax highlighting
+    const langClass = classNames.find((c) => typeof c === 'string' && c.startsWith('language-'));
+    if (langClass) {
+      const langKey = (langClass as string).replace('language-', '');
+      const canonicalLang = LANGUAGE_MAP[langKey];
+      if (canonicalLang) {
+        const textNode = codeChild.children?.[0];
+        const code = textNode?.type === 'text' ? textNode.value : '';
+        return (
+          <DeferredSyntaxBlock
+            block={{ language: canonicalLang, code }}
+            fallback={<CodeBlockWithCopy>{children}</CodeBlockWithCopy>}
+          />
+        );
+      }
+    }
+  }
+  return <CodeBlockWithCopy>{children}</CodeBlockWithCopy>;
 };
+
+const remarkPlugins = [remarkGfm, remarkEmDashTableDelimiters, remarkBreaks, remarkFlattenListParagraphs];
+const staticCommentComponents: Components = {
+  ...defaultComponents,
+  p: CommentParagraph,
+  pre: ({ children }) => (
+    <pre className="bg-gray-900 text-gray-100 py-3 px-4 rounded-lg overflow-x-auto text-sm font-mono">
+      {children}
+    </pre>
+  ),
+};
+
+export function StaticCommentMarkdown({ content }: { content: string }) {
+  const preparedTree = plainCommentTree(content);
+  return (
+    <div className="markdown-content">
+      <ReactMarkdown
+        remarkPlugins={preparedTree ? [] : remarkPlugins}
+        rehypePlugins={preparedTree ? [[restoreCommentTree, preparedTree], rehypeSanitize] : [rehypeRaw, rehypeSanitize]}
+        components={staticCommentComponents}
+      >
+        {preparedTree ? '' : content}
+      </ReactMarkdown>
+    </div>
+  );
+}
 
 const ISSUE_LINK_RE = /^\/(memos|tasks|articles)\/(\d+)(?:\/|$|\?|#)/;
 
@@ -456,6 +483,12 @@ export function MarkdownRenderer({
   issueReferenceTitles,
   onIssueLinkClick,
 }: MarkdownRendererProps) {
+  const renderedBody = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (commentId !== undefined && renderedBody.current) {
+      finishInitialComment(commentId, renderedBody.current);
+    }
+  }, [commentId]);
   const counterRef = useRef(0);
   counterRef.current = 0;
   const [reorderNotice, setReorderNotice] = useState<string | null>(null);
@@ -498,7 +531,7 @@ export function MarkdownRenderer({
 
   const isComment = commentId !== undefined;
   const mergedComponents = useMemo<Components>(() => {
-    const result: Components = { ...defaultComponents };
+    const result: Components = { ...defaultComponents, pre: renderCodeBlock };
     if (isComment) result.p = CommentParagraph;
     if (onIssueLinkClick || issueReferenceTitles || searchQuery) {
       result.a = makeIssueAwareAnchor(onIssueLinkClick, issueReferenceTitles, searchQuery);
@@ -540,7 +573,7 @@ export function MarkdownRenderer({
 
   const body = (
     <ReactMarkdown
-      remarkPlugins={preparedTree ? [] : [remarkGfm, remarkEmDashTableDelimiters, remarkBreaks, remarkFlattenListParagraphs]}
+      remarkPlugins={preparedTree ? [] : remarkPlugins}
       rehypePlugins={rehypePlugins}
       components={mergedComponents}
     >
@@ -549,7 +582,7 @@ export function MarkdownRenderer({
   );
 
   return (
-    <div className={`markdown-content ${className}`}>
+    <div ref={renderedBody} className={`markdown-content ${className}`}>
       {reorderNotice && (
         <div className="mb-2 px-3 py-1.5 text-xs bg-amber-100 text-amber-800 border border-amber-300 rounded">
           {reorderNotice}

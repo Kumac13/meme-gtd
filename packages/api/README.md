@@ -1,7 +1,7 @@
 # meme-gtd-api
 
 meme-gtd の REST API サーバー。Fastify 5 ベースで、`meme-gtd-core` のサービス層を再利用してCLIと同一のビジネスロジックを提供する。
-`packages/web/dist` を同一ポートでSPAとして配信する。
+`packages/web/dist` を同一ポートで配信する。詳細画面の初期コメント表示とフォールバックの構成は `docs/architecture.md` を参照。
 
 ## 特徴
 
@@ -67,6 +67,7 @@ src/
 ├── routes/             # ルート定義
 ├── handlers/           # リクエストハンドラ
 ├── schemas/            # Zodバリデーションスキーマ（契約の正）
+├── web/                # 詳細画面の初期コメントHTML配信
 ├── middleware/         # CORS・エラーハンドリング
 └── errors/             # カスタムエラークラス
 ```

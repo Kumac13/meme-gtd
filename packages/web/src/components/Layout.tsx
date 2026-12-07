@@ -1,3 +1,4 @@
+import { useInitialCommentNavigation } from '../hooks/useInitialComment';
 import { Suspense } from "react";
 import LoadingState from "./LoadingState";
 import { Link, Outlet, useLocation } from "react-router-dom";
@@ -5,6 +6,7 @@ import { FRAME_WIDTH } from "../utils/pageWidth";
 
 export default function Layout() {
   const location = useLocation();
+  useInitialCommentNavigation(location.pathname);
   const isMemosRoute = location.pathname === "/" || location.pathname.startsWith("/memos");
   const isMemosActive = location.pathname.startsWith("/memos");
   const isTasksActive = location.pathname.startsWith("/tasks");
