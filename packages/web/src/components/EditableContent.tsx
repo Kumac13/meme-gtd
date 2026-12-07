@@ -200,6 +200,7 @@ export default function EditableContent({
       ) : (
         <div className="prose prose-sm max-w-none mt-1 [overflow-wrap:anywhere]">
           <MarkdownRenderer
+            commentId={commentDraft?.origin.commentId}
             content={enableInteractiveTodos ? displayContent : content}
             interactiveTodos={
               enableInteractiveTodos

@@ -16,10 +16,12 @@ import {
 } from '@dnd-kit/core';
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import remarkGfm from 'remark-gfm';
+import { cacheableComment, cachedCommentTree, captureCommentTree, restoreCommentTree } from './commentRenderCache';
 import remarkBreaks from 'remark-breaks';
 import rehypeRaw from 'rehype-raw';
 import rehypeSanitize from 'rehype-sanitize';
 import type { Components } from 'react-markdown';
+import type { PluggableList } from 'unified';
 import type { Element } from 'hast';
 import { InteractiveTodoItem, todoIndexFromSortableId, todoSortableId } from '../components/InteractiveTodoItem';
 import { enumerateTodos, type MoveTodoResult } from './todoMarkdown';
@@ -35,6 +37,7 @@ import bashLang from 'react-syntax-highlighter/dist/esm/languages/prism/bash';
 import jsonLang from 'react-syntax-highlighter/dist/esm/languages/prism/json';
 import pythonLang from 'react-syntax-highlighter/dist/esm/languages/prism/python';
 import cssLang from 'react-syntax-highlighter/dist/esm/languages/prism/css';
+import { CommentParagraph } from '../components/CommentParagraph';
 import { MermaidDiagram } from '../components/MermaidDiagram';
 import { remarkEmDashTableDelimiters } from './remarkEmDashTableDelimiters';
 import { highlightKeyword } from './searchHighlight';
@@ -485,6 +488,7 @@ interface InteractiveTodosOptions {
 }
 
 interface MarkdownRendererProps {
+  commentId?: number;
   content: string;
   components?: Components;
   className?: string;
@@ -520,6 +524,7 @@ function readCheckedFromChildren(children: ReactNode): boolean {
 }
 
 export function MarkdownRenderer({
+  commentId,
   content,
   components,
   className = '',
@@ -568,8 +573,10 @@ export function MarkdownRenderer({
     [showNotice],
   );
 
+  const isComment = commentId !== undefined;
   const mergedComponents = useMemo<Components>(() => {
     const result: Components = { ...defaultComponents };
+    if (isComment) result.p = CommentParagraph;
     if (onIssueLinkClick || issueReferenceTitles || searchQuery) {
       result.a = makeIssueAwareAnchor(onIssueLinkClick, issueReferenceTitles, searchQuery);
     }
@@ -595,17 +602,22 @@ export function MarkdownRenderer({
     }
     if (components) Object.assign(result, components);
     return result;
-  }, [interactiveTodos?.enabled, interactiveTodos?.onToggle, sortable, onIssueLinkClick, issueReferenceTitles, searchQuery, components]);
+  }, [interactiveTodos?.enabled, interactiveTodos?.onToggle, sortable, onIssueLinkClick, issueReferenceTitles, searchQuery, components, isComment]);
+
+  const cacheId = commentId !== undefined && !searchQuery && cacheableComment(content) ? commentId : undefined;
+  const cachedTree = cacheId === undefined ? undefined : cachedCommentTree(cacheId, content);
+  const rehypePlugins: PluggableList = cachedTree ? [[restoreCommentTree, cachedTree]] : [rehypeRaw];
+  if (cacheId !== undefined && !cachedTree) rehypePlugins.push([captureCommentTree, cacheId, content]);
+  rehypePlugins.push(rehypeSanitize);
+  if (searchQuery) rehypePlugins.push([rehypeSearchHighlight, searchQuery]);
 
   const body = (
     <ReactMarkdown
-      remarkPlugins={[remarkGfm, remarkEmDashTableDelimiters, remarkBreaks, remarkFlattenListParagraphs]}
-      rehypePlugins={searchQuery
-        ? [rehypeRaw, rehypeSanitize, [rehypeSearchHighlight, searchQuery]]
-        : [rehypeRaw, rehypeSanitize]}
+      remarkPlugins={cachedTree ? [] : [remarkGfm, remarkEmDashTableDelimiters, remarkBreaks, remarkFlattenListParagraphs]}
+      rehypePlugins={rehypePlugins}
       components={mergedComponents}
     >
-      {content}
+      {cachedTree ? '' : content}
     </ReactMarkdown>
   );
 

@@ -54,3 +54,26 @@ mark[data-search-highlight] {
     font-size: 16px;
   }
 }
+
+@supports (content-visibility: auto) and (contain-intrinsic-block-size: 1lh) {
+  .markdown-content > .comment-paragraph {
+    container-type: inline-size;
+  }
+
+  .comment-paragraph-lines {
+    display: contents;
+  }
+
+  /* この幅では各ソース行が収まり、スクロール前から高さを確定できる。 */
+  @container (min-width: 40em) {
+    .markdown-content > .comment-paragraph > .comment-paragraph-lines {
+      display: block;
+      content-visibility: auto;
+    }
+
+    /* ブロック境界の改行と重複させない。狭幅では元の改行を使う。 */
+    .markdown-content > .comment-paragraph > .comment-paragraph-lines:not(:last-child) > br:last-child {
+      display: none;
+    }
+  }
+}

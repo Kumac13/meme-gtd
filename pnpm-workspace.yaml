@@ -1,2 +1,6 @@
 packages:
   - "packages/*"
+
+patchedDependencies:
+  micromark@4.0.2: patches/micromark@4.0.2.patch
+  react-syntax-highlighter@16.1.0: patches/react-syntax-highlighter@16.1.0.patch

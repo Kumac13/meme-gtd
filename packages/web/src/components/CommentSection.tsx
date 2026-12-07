@@ -1,6 +1,6 @@
 import type { IssueReferenceTitles } from '../utils/issueReferenceTitles';
 import type { CommentIssueType } from '../utils/commentOrigin';
-import { useState, useRef, useMemo } from 'react';
+import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Actor, IssueType } from 'meme-gtd-shared';
 import EditableContent from './EditableContent';
 import { useKeyboardShortcut } from '../hooks/useKeyboardShortcut';
@@ -55,6 +55,16 @@ export default function CommentSection({
   onIssueLinkClick,
   issueReferenceTitles,
 }: CommentSectionProps) {
+  // 親の保存処理を更新しても、本文が同じ行は再描画しない。
+  const handlers = useRef({ onUpdateComment, onDeleteComment, onIssueLinkClick });
+  useLayoutEffect(() => {
+    handlers.current = { onUpdateComment, onDeleteComment, onIssueLinkClick };
+  }, [onUpdateComment, onDeleteComment, onIssueLinkClick]);
+
+  const updateComment = useCallback((id: number, body: string) => handlers.current.onUpdateComment(id, body), []);
+  const deleteComment = useCallback((id: number) => handlers.current.onDeleteComment(id), []);
+  const openIssueLink = useCallback((id: number, type: IssueType) => handlers.current.onIssueLinkClick?.(id, type), []);
+
   const timelineEntries = useMemo<TimelineEntry[]>(() => {
     const commentEntries: TimelineEntry[] = comments.map((c) => ({ type: 'comment', comment: c }));
     const activityEntries: TimelineEntry[] = activities.map((a) => ({ type: 'activity', activity: a }));
@@ -88,26 +98,15 @@ export default function CommentSection({
 
               if (entry.type === 'comment') {
                 return (
-                  <EditableContent
+                  <CommentRow
                     key={key}
-                    content={entry.comment.bodyMd}
-                    quoteIssueId={entry.comment.issueId}
-                    commentDraft={{
-                      issueType,
-                      origin: { issueId: entry.comment.issueId, commentId: entry.comment.id },
-                      bodyMd: entry.comment.bodyMd,
-                    }}
-                    createdAt={entry.comment.createdAt}
-                    updatedAt={entry.comment.updatedAt}
-                    authorship={showAuthorship ? {
-                      createdBy: entry.comment.createdBy,
-                      lastEditedBy: entry.comment.lastEditedBy,
-                      aiCreationLabel: 'AI commented',
-                    } : undefined}
-                    onSave={(newBody) => onUpdateComment(entry.comment.id, newBody)}
-                    onDelete={() => onDeleteComment(entry.comment.id)}
+                    comment={entry.comment}
+                    issueType={issueType}
                     enableInteractiveTodos={enableInteractiveTodos}
-                    onIssueLinkClick={onIssueLinkClick}
+                    showAuthorship={showAuthorship}
+                    onUpdateComment={updateComment}
+                    onDeleteComment={deleteComment}
+                    onIssueLinkClick={onIssueLinkClick ? openIssueLink : undefined}
                     issueReferenceTitles={issueReferenceTitles}
                   />
                 );
@@ -126,6 +125,46 @@ export default function CommentSection({
     </div>
   );
 }
+
+type CommentRowProps = Pick<CommentSectionProps,
+  'issueType' | 'enableInteractiveTodos' | 'showAuthorship' | 'issueReferenceTitles'
+  | 'onUpdateComment' | 'onDeleteComment' | 'onIssueLinkClick'
+> & { comment: Comment };
+
+const CommentRow = memo(function CommentRow({
+  comment,
+  issueType,
+  enableInteractiveTodos,
+  showAuthorship,
+  issueReferenceTitles,
+  onUpdateComment,
+  onDeleteComment,
+  onIssueLinkClick,
+}: CommentRowProps) {
+  return (
+    <EditableContent
+      content={comment.bodyMd}
+      quoteIssueId={comment.issueId}
+      commentDraft={{
+        issueType,
+        origin: { issueId: comment.issueId, commentId: comment.id },
+        bodyMd: comment.bodyMd,
+      }}
+      createdAt={comment.createdAt}
+      updatedAt={comment.updatedAt}
+      authorship={showAuthorship ? {
+        createdBy: comment.createdBy,
+        lastEditedBy: comment.lastEditedBy,
+        aiCreationLabel: 'AI commented',
+      } : undefined}
+      onSave={(body) => onUpdateComment(comment.id, body)}
+      onDelete={() => onDeleteComment(comment.id)}
+      enableInteractiveTodos={enableInteractiveTodos}
+      onIssueLinkClick={onIssueLinkClick}
+      issueReferenceTitles={issueReferenceTitles}
+    />
+  );
+});
 
 function NewCommentForm({ onAddComment }: Pick<CommentSectionProps, 'onAddComment'>) {
   const [newCommentBody, setNewCommentBody] = useState('');

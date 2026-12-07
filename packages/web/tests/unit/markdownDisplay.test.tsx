@@ -414,6 +414,28 @@ describe('Detail issue reference titles', () => {
     expect(result.current.titles.get('task:12')).toBe('Newest');
   });
 
+  it('keeps the title map when refreshed link metadata changes, and replaces it when a title changes', async () => {
+    const link = makeLink(12, 'task', 'Original title');
+    const laterLink = { ...link, targetIssue: { ...link.targetIssue, status: 'done' } };
+    vi.spyOn(LinksService, 'listIssueLinks')
+      .mockImplementationOnce(() => Promise.resolve([link]) as ReturnType<typeof LinksService.listIssueLinks>)
+      .mockImplementationOnce(() => Promise.resolve([laterLink]) as ReturnType<typeof LinksService.listIssueLinks>)
+      .mockImplementationOnce(() => Promise.resolve([
+        { ...laterLink, targetIssue: { ...laterLink.targetIssue, title: 'Renamed target' } },
+      ]) as ReturnType<typeof LinksService.listIssueLinks>);
+    const { result } = renderHook(() => useDetailIssueLinks(1, 'task'));
+
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    const titles = result.current.titles;
+    act(() => result.current.refresh());
+    await waitFor(() => expect(result.current.links[0].targetIssue.status).toBe('done'));
+    expect(result.current.titles).toBe(titles);
+
+    act(() => result.current.refresh());
+    await waitFor(() => expect(result.current.titles.get('task:12')).toBe('Renamed target'));
+    expect(result.current.titles).not.toBe(titles);
+  });
+
   it('keeps both Memo layouts in sync without reparsing or reloading their comments', async () => {
     const task = makeLink(12, 'task', 'Initial task (deleted)');
     const article = makeLink(13, 'article', 'New article');
@@ -424,14 +446,14 @@ describe('Detail issue reference titles', () => {
       ...reply, id: 3, bodyMd: 'Existing paragraph with **Markdown**.\n\n'.repeat(100),
     };
     const renderMarkdown = vi.spyOn(markdown, 'MarkdownRenderer');
-    let posted = false;
+    let posts = 0;
     const fetch = vi.fn(async (url: string, init?: RequestInit) => {
-      if (url === '/api/issues/1/links') return jsonResponse(posted ? [task, article] : [task]);
+      if (url === '/api/issues/1/links') return jsonResponse(posts > 1 ? [task, article] : [{ ...task }]);
       if (url === '/api/memos/1') return jsonResponse(memo);
       if (url === '/api/memos/1/comments') {
         if (init?.method === 'POST') {
-          posted = true;
-          return jsonResponse(reply);
+          posts += 1;
+          return jsonResponse(posts === 1 ? { ...reply, id: 4, bodyMd: 'Short reply' } : reply);
         }
         return jsonResponse([existingComment]);
       }
@@ -461,20 +483,28 @@ describe('Detail issue reference titles', () => {
 
     const [mobileComposer, desktopComposer] = screen.getAllByPlaceholderText('Write a comment...');
     fireEvent.change(desktopComposer, { target: { value: 'Desktop draft' } });
-    fireEvent.change(mobileComposer, { target: { value: '#13' } });
+    fireEvent.change(mobileComposer, { target: { value: 'Short reply' } });
     expect(renderMarkdown.mock.calls.filter(([props]) => props.content === existingComment.bodyMd)).toHaveLength(0);
+    await act(async () => fireEvent.keyDown(mobileComposer, { key: 'Enter', ctrlKey: true }));
+    expect(screen.getAllByText('Short reply')).toHaveLength(2);
+    expect(issueRequests()).toHaveLength(2);
+    expect(activityRequests()).toHaveLength(2);
+    expect(renderMarkdown.mock.calls.filter(([props]) => props.content === existingComment.bodyMd)).toHaveLength(0);
+
+    fireEvent.change(mobileComposer, { target: { value: '#13' } });
     fireEvent.keyDown(mobileComposer, { key: 'Enter', ctrlKey: true });
     await waitFor(() => expect(renderedTitles('#13: New article')).toHaveLength(2));
-    expect(issueRequests()).toHaveLength(2);
+    expect(issueRequests()).toHaveLength(3);
     expect(commentRequests()).toHaveLength(1);
-    expect(activityRequests()).toHaveLength(2);
+    expect(activityRequests()).toHaveLength(3);
     expect(desktopComposer).toHaveValue('Desktop draft');
   });
 
   it('keeps independently saved desktop comments and ignores a save completed on another detail', async () => {
     const createdAt = '2026-11-27T00:00:00';
     const item = { id: 1, bodyMd: 'Issue body', title: null, isBookmarked: false, createdAt, updatedAt: createdAt };
-    const comments = ['First', 'Second'].map((bodyMd, index) => ({
+    const renderMarkdown = vi.spyOn(markdown, 'MarkdownRenderer');
+    const comments = ['First', 'Second', 'Unchanged'].map((bodyMd, index) => ({
       id: index + 30, issueId: 1, bodyMd, createdAt, updatedAt: createdAt,
     }));
     const saves: Array<(response: Response) => void> = [];
@@ -504,6 +534,7 @@ describe('Detail issue reference titles', () => {
     );
     const { rerender } = render(detail(1));
     await screen.findByText('First');
+    renderMarkdown.mockClear();
     const edit = (oldBody: string, newBody: string) => {
       const card = screen.getByText(oldBody).closest('.rounded-lg') as HTMLElement;
       fireEvent.click(within(card).getByRole('button', { name: 'More options' }));
@@ -519,7 +550,8 @@ describe('Detail issue reference titles', () => {
     expect(screen.getByText('First updated')).toBeInTheDocument();
     expect(screen.getByText('Second updated')).toBeInTheDocument();
     expect(onCommentsLoaded.mock.lastCall?.[0].map((comment: { bodyMd: string }) => comment.bodyMd))
-      .toEqual(['First updated', 'Second updated']);
+      .toEqual(['First updated', 'Second updated', 'Unchanged']);
+    expect(renderMarkdown.mock.calls.filter(([props]) => props.content === 'Unchanged')).toHaveLength(0);
     expect(fetch.mock.calls.filter(([url, init]) => url === '/api/memos/1/comments' && init?.method === 'GET'))
       .toHaveLength(1);
 

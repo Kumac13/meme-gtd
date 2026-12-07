@@ -1,10 +1,11 @@
+import { preloadCommentTrees } from '../utils/commentRenderCache';
 import { useDetailIssueLinks } from '../hooks/useDetailIssueLinks';
 import type { IssueReferenceTitles } from '../utils/issueReferenceTitles';
 import LinkSection from '../components/LinkSection';
 import ShowLinks from '../components/ShowLinks';
 import { ActivityRow } from '../components/CommentSection';
 import type { ActivityLogEntry } from '../utils/activityLogHelpers';
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { memo, useState, useEffect, useCallback, useRef } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import type { IssueType } from 'meme-gtd-shared';
 import { MemosService } from '../api/services/MemosService';
@@ -155,7 +156,11 @@ function MobileThreadItem({
         </div>
       ) : (
         <div className="prose prose-sm prose-p:my-0 prose-li:my-0 prose-p:text-[13px] prose-p:leading-6 max-w-none [overflow-wrap:anywhere] pr-8 text-gray-700">
-          <MarkdownRenderer content={content} issueReferenceTitles={issueReferenceTitles} />
+          <MarkdownRenderer
+            content={content}
+            issueReferenceTitles={issueReferenceTitles}
+            commentId={commentDraft?.origin.commentId}
+          />
         </div>
       )}
 
@@ -169,6 +174,34 @@ function MobileThreadItem({
     </div>
   );
 }
+
+interface MobileCommentRowProps {
+  comment: Comment;
+  issueReferenceTitles: IssueReferenceTitles;
+  onSave: (commentId: number, bodyMd: string) => Promise<void>;
+  onDelete: (commentId: number) => Promise<void>;
+}
+
+const MobileCommentRow = memo(function MobileCommentRow({
+  comment, issueReferenceTitles, onSave, onDelete,
+}: MobileCommentRowProps) {
+  return (
+    <MobileThreadItem
+      content={comment.bodyMd}
+      quoteIssueId={comment.issueId}
+      commentDraft={{
+        issueType: 'memo',
+        origin: { issueId: comment.issueId, commentId: comment.id },
+        bodyMd: comment.bodyMd,
+      }}
+      issueReferenceTitles={issueReferenceTitles}
+      createdAt={comment.createdAt}
+      showMenu
+      onSave={(bodyMd) => onSave(comment.id, bodyMd)}
+      onDelete={() => onDelete(comment.id)}
+    />
+  );
+});
 
 export default function MemoDetail() {
   const { id } = useParams<{ id: string }>();
@@ -215,6 +248,7 @@ function MemoDetailPage({ id }: { id?: string }) {
         if (!active) return;
         setMemo(response as Memo);
         const commentResponse = await CommentsService.listMemoComments(id);
+        if (active) await preloadCommentTrees(commentResponse);
         if (active) setThreadComments(commentResponse);
       } catch (err) {
         if (!active) return;
@@ -398,19 +432,11 @@ function MemoDetailPage({ id }: { id?: string }) {
                   {shouldShowGapTimestamp(prevCreatedAt, comment.createdAt) && (
                     <div className="pb-1 text-[11px] text-gray-400">{formatTimelineTime(comment.createdAt)}</div>
                   )}
-                  <MobileThreadItem
-                    content={comment.bodyMd}
-                    quoteIssueId={comment.issueId}
-                    commentDraft={{
-                      issueType: 'memo',
-                      origin: { issueId: comment.issueId, commentId: comment.id },
-                      bodyMd: comment.bodyMd,
-                    }}
+                  <MobileCommentRow
+                    comment={comment}
                     issueReferenceTitles={issueLinks.titles}
-                    createdAt={comment.createdAt}
-                    showMenu
-                    onSave={(bodyMd) => handleReplyUpdate(comment.id, bodyMd)}
-                    onDelete={() => handleReplyDelete(comment.id)}
+                    onSave={handleReplyUpdate}
+                    onDelete={handleReplyDelete}
                   />
                 </div>
               );

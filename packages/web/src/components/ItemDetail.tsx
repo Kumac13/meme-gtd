@@ -1,3 +1,4 @@
+import { preloadCommentTrees } from '../utils/commentRenderCache';
 import ShowLinks from './ShowLinks';
 import React, { useState, useEffect, useLayoutEffect, useRef, type Dispatch, type SetStateAction } from 'react';
 import type { Actor, IssueType, TaskKind } from 'meme-gtd-shared';
@@ -159,7 +160,8 @@ function ItemDetailView({
       : itemType === 'article'
         ? CommentsService.listArticleComments(String(item.id))
         : CommentsService.listTaskComments(String(item.id));
-    void request.then(response => {
+    void request.then(async response => {
+      if (active) await preloadCommentTrees(response);
       if (active) setLocalComments(response);
     }).catch(error => {
       if (active) console.error('Error fetching comments:', error);
