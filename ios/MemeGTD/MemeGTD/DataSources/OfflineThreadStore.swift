@@ -27,11 +27,15 @@ nonisolated struct OfflineThreadStore {
         return value
     }
 
-    func comments(id: Int, fetch: () async throws -> [Comment]) async throws -> [Comment] {
+    func prepareComments(id: Int, fetch: () async throws -> [Comment]) async throws {
         let key = try await database.dbWriter.read { db in try parent(db, id: id) }
         if key.hasPrefix("server-id:") {
             _ = try? await loadBeforeInitialPull(kind: "comments", id: id, fetch: fetch)
         }
+    }
+
+    func comments(id: Int, fetch: () async throws -> [Comment]) async throws -> [Comment] {
+        try await prepareComments(id: id, fetch: fetch)
         return try await database.dbWriter.read { db in
             try ThreadDelivery.read(db, id: id, endpoint: endpoint).comments
         }

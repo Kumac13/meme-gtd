@@ -1,7 +1,7 @@
 import GRDB
 import Foundation
 
-nonisolated struct ThreadDelivery {
+nonisolated struct ThreadDelivery: Equatable {
     var historyAvailable = true
     var parentPending = false
     var statusPending = false
@@ -43,10 +43,15 @@ nonisolated struct ThreadDelivery {
         let uuid: String = parent?["uuid"] ?? "server-id:\(id)"
         let serverID: Int? = parent?["server_id"]
         let complete = try String.fetchOne(db, sql: "SELECT value FROM sync_meta WHERE key = 'initial_pull_complete'") == "1"
-        let cache = try String.fetchOne(db, sql: "SELECT value FROM sync_meta WHERE key = ?", arguments: ["thread.\(endpoint).comments.\(id)"])
-        let history = cache.flatMap { Data(base64Encoded: $0) }.flatMap { try? JSONDecoder().decode([Comment].self, from: $0) }
+        let history: [Comment]?
+        if !complete || parent == nil {
+            let cache = try String.fetchOne(db, sql: "SELECT value FROM sync_meta WHERE key = ?", arguments: ["thread.\(endpoint).comments.\(id)"])
+            history = cache.flatMap { Data(base64Encoded: $0) }.flatMap { try? JSONDecoder().decode([Comment].self, from: $0) }
+        } else {
+            history = nil
+        }
         var comments = try LocalCommentStore.listComments(db, issueUuid: uuid, issueId: id)
-        if !complete || parent == nil, let history {
+        if let history {
             let ids = Set(comments.map(\.id))
             comments = history.filter { !ids.contains($0.id) } + comments
         }

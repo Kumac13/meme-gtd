@@ -27,7 +27,7 @@ struct TaskDetailView: View {
     @State private var createTaskMode: CreateTaskMode? = nil
     @StateObject private var newTaskCreation = CreationPresentationCoordinator<CreateTaskModeKind>()
     @State private var beginNewTaskAfterInfoDismiss = false
-    @StateObject private var imageAttachment = ImageAttachmentCoordinator()
+    @State private var imageAttachment = ImageAttachmentCoordinator()
     @ObservedObject private var connectivity = ConnectivityMonitor.shared
 
     private var isOfflineReadOnly: Bool {
@@ -180,8 +180,9 @@ struct TaskDetailView: View {
                 }
             }
             .safeAreaBar(edge: .bottom) {
-                FloatingComposer(
-                    text: $viewModel.replyBody,
+                IssueDetailComposer(
+                    draft: viewModel.replyDraft,
+                    imageAttachment: imageAttachment,
                     placeholder: composerPlaceholder,
                     disabled: viewModel.task == nil || isEditingOnlineOnly,
                     submitting: viewModel.isSubmittingReply,
@@ -190,8 +191,6 @@ struct TaskDetailView: View {
                         editingMode = .none
                         viewModel.replyBody = ""
                     },
-                    onAttachImage: imageAttachment.presentImagePicker,
-                    isUploadingImage: imageAttachment.isUploading,
                     onExpand: {
                         scrollActions.composerDidExpand()
                     },
@@ -370,7 +369,6 @@ struct TaskDetailView: View {
         } message: {
             Text("Are you sure you want to delete this task? This action cannot be undone.")
         }
-        .imageAttachmentPresentation(coordinator: imageAttachment, text: $viewModel.replyBody)
         .overlay {
             LoadingOverlay(
                 isPresented: viewModel.isLoading && viewModel.task == nil,
@@ -381,7 +379,7 @@ struct TaskDetailView: View {
             let justSynced = taskId < 0 && delivery.serverID == nil && snapshot.serverID != nil
             let previousDelivery = delivery
             delivery = snapshot
-            viewModel.comments = snapshot.comments
+            if viewModel.comments != snapshot.comments { viewModel.comments = snapshot.comments }
             Task {
                 await viewModel.refreshIssueLinksAfterCommentDelivery(from: previousDelivery, to: snapshot)
             }

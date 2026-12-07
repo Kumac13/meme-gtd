@@ -23,7 +23,7 @@ nonisolated struct ContentAuthorship {
     }
 }
 
-struct Comment: Codable, Identifiable {
+nonisolated struct Comment: Codable, Equatable, Identifiable {
     let id: Int
     let issueId: Int
     let bodyMd: String

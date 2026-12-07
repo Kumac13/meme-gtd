@@ -11,7 +11,11 @@ class MemoDetailViewModel: ObservableObject, IssueMetadataManaging, IssueRelatio
     @Published var comments: [Comment] = []
     @Published var isLoading: Bool = false
     @Published var error: String?
-    @Published var replyBody: String = ""
+    let replyDraft = IssueReplyDraft()
+    var replyBody: String {
+        get { replyDraft.text }
+        set { replyDraft.text = newValue }
+    }
     @Published var isSubmittingReply: Bool = false
     @Published var isBookmarking: Bool = false
 
@@ -48,7 +52,7 @@ class MemoDetailViewModel: ObservableObject, IssueMetadataManaging, IssueRelatio
 
         do {
             memo = try await dataSources.memos.getMemo(id: memoId)
-            let commentList: [Comment] = try await dataSources.memos.listComments(memoId: memoId)
+            let commentList = try await fetchCommentHistory()
             if dataSources.syncScheduler == nil { comments = commentList }
         } catch {
             self.error = error.localizedDescription
@@ -68,7 +72,7 @@ class MemoDetailViewModel: ObservableObject, IssueMetadataManaging, IssueRelatio
     func fetchMemo() async -> (Memo, [Comment])? {
         do {
             let memo: Memo = try await dataSources.memos.getMemo(id: memoId)
-            let commentList: [Comment] = try await dataSources.memos.listComments(memoId: memoId)
+            let commentList = try await fetchCommentHistory()
             await relationDidChange()
             return (memo, commentList)
         } catch {
@@ -132,6 +136,14 @@ class MemoDetailViewModel: ObservableObject, IssueMetadataManaging, IssueRelatio
         isBookmarking = false
     }
 
+    private func fetchCommentHistory() async throws -> [Comment] {
+        if dataSources.syncScheduler != nil {
+            try await dataSources.memos.prepareCommentHistory(issueId: memoId)
+            return []
+        }
+        return try await dataSources.memos.listComments(memoId: memoId)
+    }
+
     // MARK: - Comments
 
     func addComment() async -> Bool {
@@ -169,7 +181,7 @@ class MemoDetailViewModel: ObservableObject, IssueMetadataManaging, IssueRelatio
                 commentId: commentId,
                 request
             )
-            if let index = comments.firstIndex(where: { $0.id == commentId }) {
+            if let index = comments.firstIndex(where: { $0.id == commentId }), comments[index] != updated {
                 comments[index] = updated
             }
             Task { await loadIssueLinks(); await relationDidChange() }

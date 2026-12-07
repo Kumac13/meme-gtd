@@ -220,6 +220,10 @@ nonisolated final class OfflineFirstMemoDataSource: MemoDataSource {
 
     // MARK: - Comments
 
+    func prepareCommentHistory(issueId: Int) async throws {
+        try await threads.prepareComments(id: issueId) { try await remote.listComments(memoId: issueId) }
+    }
+
     func listComments(memoId: Int) async throws -> [Comment] {
         try await threads.comments(id: memoId) { try await remote.listComments(memoId: memoId) }
     }

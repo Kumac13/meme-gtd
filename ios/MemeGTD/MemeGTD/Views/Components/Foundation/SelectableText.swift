@@ -47,15 +47,13 @@ struct SelectableText: UIViewRepresentable {
         context.coordinator.didSelect = didSelect
         context.coordinator.didRequestLinkAction = didRequestLinkAction
         // 親ビューが更新されても、本文が同じなら現在の選択範囲を保つ。
-        if view.attributedText != content {
-            view.attributedText = content
-        }
+        context.coordinator.apply(content, to: view)
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: UITextView, context: Context) -> CGSize? {
         guard let width = proposal.width, width.isFinite, width > 0 else { return nil }
-        let size = uiView.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
-        return CGSize(width: width, height: ceil(size.height))
+        let height = context.coordinator.fittingHeight(for: uiView, width: width)
+        return CGSize(width: width, height: height)
     }
 
     func makeCoordinator() -> Coordinator {
@@ -66,6 +64,40 @@ struct SelectableText: UIViewRepresentable {
         var openURL: OpenURLAction?
         var didSelect: ((UITextView) -> Void)?
         var didRequestLinkAction: (() -> Void)?
+
+        private var appliedContent: NSAttributedString?
+        private var measuredTraits: UITraitCollection?
+        private var measuredDirection: UIUserInterfaceLayoutDirection?
+        private var measuredHeights: [CGFloat: CGFloat] = [:]
+
+        func apply(_ content: NSAttributedString, to view: UITextView) {
+            if let appliedContent, appliedContent === content || appliedContent.isEqual(to: content) { return }
+            let oldText = appliedContent?.string as NSString?
+            let selection = oldText == content.string as NSString ? view.selectedRange : nil
+            appliedContent = content
+            measuredHeights.removeAll(keepingCapacity: true)
+            view.attributedText = content
+            if let selection, selection.length > 0 {
+                view.selectedRange = selection
+            }
+        }
+
+        func fittingHeight(for view: UITextView, width: CGFloat) -> CGFloat {
+            let traits = view.traitCollection
+            let direction = view.effectiveUserInterfaceLayoutDirection
+            if measuredTraits != traits || measuredDirection != direction {
+                measuredTraits = traits
+                measuredDirection = direction
+                measuredHeights.removeAll(keepingCapacity: true)
+            }
+            if let measured = measuredHeights[width] { return measured }
+
+            let size = view.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
+            let height = ceil(size.height)
+            if measuredHeights.count == 4 { measuredHeights.removeAll(keepingCapacity: true) }
+            measuredHeights[width] = height
+            return height
+        }
 
         func textViewDidChangeSelection(_ textView: UITextView) {
             if textView.selectedRange.length > 0 { didSelect?(textView) }

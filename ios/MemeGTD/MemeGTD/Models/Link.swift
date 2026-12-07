@@ -77,7 +77,7 @@ struct IssueLink: Identifiable, Codable {
     var iconName: String { typeFromCurrentIssue?.iconName ?? "arrow.turn.down.right" }
 }
 
-struct IssueReferenceTitles {
+nonisolated struct IssueReferenceTitles: Hashable {
     private struct Key: Hashable {
         let id: Int
         let type: String
@@ -85,7 +85,12 @@ struct IssueReferenceTitles {
 
     private let titles: [Key: String]
 
-    init(links: [IssueLink] = []) {
+    init() {
+        titles = [:]
+    }
+
+    @MainActor
+    init(links: [IssueLink]) {
         var titles: [Key: String] = [:]
         for link in links {
             let target = link.targetIssue

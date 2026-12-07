@@ -61,6 +61,10 @@ nonisolated final class OfflineFirstTaskDataSource: TaskDataSource {
         return try await threads.loadBeforeInitialPull(kind: "task", id: id) { try await remote.getTask(id: id) }
     }
 
+    func prepareCommentHistory(issueId: Int) async throws {
+        try await threads.prepareComments(id: issueId) { try await remote.listComments(taskId: issueId) }
+    }
+
     func listComments(taskId: Int) async throws -> [Comment] {
         try await threads.comments(id: taskId) { try await remote.listComments(taskId: taskId) }
     }
