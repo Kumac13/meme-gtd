@@ -16,7 +16,7 @@ export function registerMemoArticleTools(context: ToolContext): void {
       labels: labelsFilter,
       projectIds: projectIdsFilter,
       noProject: noProjectFilter,
-      search: z.string().min(1).optional().describe('Free-text search over the memo body.'),
+      search: z.string().min(1).optional().describe('Partial match in the memo body. Digits prioritize the exact issue ID, and #ID matches only the exact issue ID.'),
       createdFrom: dateOnly().optional().describe('Only memos created on or after this date (YYYY-MM-DD).'),
       createdTo: dateOnly().optional().describe('Only memos created on or before this date (YYYY-MM-DD).'),
       order: z.enum(['asc', 'desc']).optional().describe('Sort by creation time. Default "desc" (newest first).'),
@@ -52,7 +52,7 @@ export function registerMemoArticleTools(context: ToolContext): void {
     description: 'Use this when the user wants to browse or filter articles (web pages the user saved, or documents written by hand) by label, project, bookmark, origin or text. Returns one page with total/limit/offset; each item includes the full Markdown body. Articles cannot be created, edited or deleted through these tools.',
     kind: 'read',
     input: {
-      search: z.string().min(1).optional().describe('Search over article title and content.'),
+      search: z.string().min(1).optional().describe('Partial match in article title or content. Digits prioritize the exact issue ID, and #ID matches only the exact issue ID.'),
       labels: labelsFilter,
       projectIds: projectIdsFilter,
       bookmarked: z.boolean().optional().describe('true: only bookmarked articles. false: only articles that are not bookmarked.'),

@@ -62,10 +62,10 @@ nonisolated extension LocalArticleStore {
             conditions.append("COALESCE(i.origin, CASE WHEN json_extract(i.meta, '$.originalUrl') IS NULL THEN 'manual' ELSE 'web' END) = ?")
             arguments.append(origin)
         }
-        if let search = query.search, !search.isEmpty {
-            conditions.append("(i.title LIKE ? OR i.body_md LIKE ?)")
-            let pattern = "%\(search)%"
-            arguments.append(contentsOf: [pattern, pattern])
+        let search = query.search.flatMap { $0.isEmpty ? nil : LocalIssueSearch(query: IssueSearchQuery($0)) }
+        if let search {
+            conditions.append(search.predicate(matching: "i.title LIKE ? OR i.body_md LIKE ?"))
+            arguments.append(contentsOf: [search.pattern, search.pattern])
         }
 
         let whereClause = conditions.joined(separator: " AND ")
@@ -78,7 +78,7 @@ nonisolated extension LocalArticleStore {
 
         var sql = rowSelect + """
              WHERE \(whereClause)
-            ORDER BY i.created_at DESC
+            ORDER BY \(search?.priorityOrder ?? "")i.created_at DESC
             """
         if let limit = query.limit {
             sql += " LIMIT ? OFFSET ?"

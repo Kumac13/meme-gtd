@@ -27,7 +27,7 @@ http://localhost:3001/api
 | `status` | string | ステータスでフィルタ。有効値は `inbox`, `open`, `next`, `waiting`, `scheduled`, `someday`, `done`, `canceled` の8種 | `open`, `next` |
 | `bookmarked` | string | ブックマーク状態でフィルタ | `true`, `false` |
 | `label` | string | ラベル名でフィルタ。カンマ区切りでOR条件 | `bug`, `bug,enhancement` |
-| `search` | string | title・bodyを全文検索（FTS5）。複数語はAND条件 | `authentication`, `login OAuth` |
+| `search` | string | タイトルの部分一致または Issue ID 検索 | `authentication`, `login OAuth` |
 | `projectId` | string | プロジェクトIDでフィルタ。カンマ区切りでOR条件。`none` で未所属を指定（`none,1` の併用可） | `1`, `1,2,3`, `none` |
 | `scheduledFrom` | string | 予定日がこの日付以降のタスク（YYYY-MM-DD） | `2025-11-01` |
 | `scheduledTo` | string | 予定日がこの日付以前のタスク（YYYY-MM-DD） | `2025-11-30` |
@@ -93,54 +93,14 @@ curl "http://localhost:3001/api/tasks?label=bug,enhancement&bookmarked=true"
 curl "http://localhost:3001/api/tasks?status=next&label=urgent"
 ```
 
-#### 全文検索
+#### 検索
 
-`search` パラメータによる一覧内検索はSQLite FTS5（`issues_fts`）を使用し、複数語は自動的にAND条件になる。
-
-なお、タイプ横断のキーワード検索エンドポイント `GET /api/search/keyword` はFTS5ではなく**LIKE部分一致**を使用する（FTS5のトークナイザーが日本語の単語境界を認識しないための意図的な設計）。詳細は `docs/architecture.md` の「検索アーキテクチャ」を参照。
+`search` はタイトルの部分一致と [Issue ID 検索](#issue-id-検索) に対応する。
 
 ```bash
-# "authentication" を含むタスクを検索
-curl http://localhost:3001/api/tasks?search=authentication
-
-# 複数語検索（両方の語を含むタスクが返る）
-curl "http://localhost:3001/api/tasks?search=login+OAuth"
-
-# ラベルフィルタとの組み合わせ
-curl "http://localhost:3001/api/tasks?search=authentication&label=bug"
-
-# ステータスフィルタとの組み合わせ
 curl "http://localhost:3001/api/tasks?search=OAuth&status=open"
-
-# 複数フィルタとの組み合わせ
-curl "http://localhost:3001/api/tasks?search=login&label=bug,enhancement&status=open"
+curl "http://localhost:3001/api/tasks?search=42&status=open"
 ```
-
-**検索時のレスポンス（プレビュー付き）:**
-```json
-{
-  "data": [
-    {
-      "id": 2,
-      "title": "Implement login feature",
-      "bodyMd": "OAuth integration",
-      "preview": "Implement <mark>login</mark> feature",
-      "status": "open",
-      "labels": ["feature"],
-      ...
-    }
-  ],
-  "total": 1,
-  "limit": 100,
-  "offset": 0
-}
-```
-
-**検索の特徴:**
-- **複数語AND**: `search=login OAuth` は両方の語を含むタスクを返す
-- **部分一致**: FTS5による前方一致・部分語マッチをサポート
-- **大文字小文字を区別しない**
-- **プレビュー**: 検索時のみ `preview` フィールドが付与され、マッチ箇所が `<mark>` タグでハイライトされる
 
 #### エラーハンドリング
 
@@ -169,7 +129,7 @@ curl http://localhost:3001/api/tasks?status=invalid
 |-----------|------|-------------|---------|
 | `bookmarked` | string | ブックマーク状態でフィルタ | `true`, `false` |
 | `label` | string | ラベル名でフィルタ。カンマ区切りでOR条件 | `idea`, `idea,meeting-notes` |
-| `search` | string | メモ本文を全文検索（FTS5）。複数語はAND条件 | `meeting`, `action items` |
+| `search` | string | 本文の部分一致または Issue ID 検索 | `meeting`, `action items` |
 | `projectId` | string | プロジェクトIDでフィルタ。カンマ区切りでOR条件。`none` で未所属を指定 | `1`, `none` |
 | `createdFrom` | string | 作成日がこの日付以降のメモ（YYYY-MM-DD） | `2025-11-01` |
 | `createdTo` | string | 作成日がこの日付以前のメモ（YYYY-MM-DD） | `2025-11-30` |
@@ -201,40 +161,21 @@ curl "http://localhost:3001/api/memos?label=idea&bookmarked=true"
 curl "http://localhost:3001/api/memos?label=inbox,todo&bookmarked=true"
 ```
 
-#### 全文検索
+#### 検索
 
-タスクと同様、`search` パラメータによる一覧内検索はSQLite FTS5を使用し、複数語は自動的にAND条件になる（横断検索 `GET /api/search/keyword` はLIKE部分一致。詳細は `docs/architecture.md` の「検索アーキテクチャ」を参照）。
+`search` は本文の部分一致と [Issue ID 検索](#issue-id-検索) に対応する。
 
 ```bash
-# "meeting" を含むメモを検索
-curl http://localhost:3001/api/memos?search=meeting
-
-# 複数語検索（両方の語を含むメモが返る）
-curl "http://localhost:3001/api/memos?search=action+items"
-
-# ラベルフィルタとの組み合わせ
-curl "http://localhost:3001/api/memos?search=requirements&label=meeting-notes"
-
-# ブックマークフィルタとの組み合わせ
 curl "http://localhost:3001/api/memos?search=important&bookmarked=true"
 ```
 
-**検索時のレスポンス（プレビュー付き）:**
-```json
-{
-  "data": [
-    {
-      "id": 4,
-      "bodyMd": "Attended project meeting and discussed requirements",
-      "preview": "Attended project <mark>meeting</mark> and discussed requirements",
-      "labels": ["meeting-notes"],
-      ...
-    }
-  ],
-  "total": 1,
-  "limit": 100,
-  "offset": 0
-}
+## Issue ID 検索
+
+Task・Memo・Article 一覧の `search` と、キーワード検索・Links グラフの `q` に使える。入力全体が数字の場合は、ID の完全一致が既存のテキスト一致結果より先に並ぶ。入力全体が `#42` のように `#` と数字の場合は、ID の完全一致だけを検索する。既存のフィルタ条件を適用してからページングや件数制限を行う。キーワード検索では、ID だけに一致した項目の `matches` は空配列になる。
+
+```bash
+curl "http://localhost:3001/api/articles?search=42"
+curl "http://localhost:3001/api/search/keyword?q=%2342"
 ```
 
 ## Links エンドポイント
@@ -251,7 +192,7 @@ curl "http://localhost:3001/api/memos?search=important&bookmarked=true"
 |---|---|
 | `rootId` | 起点の正の整数 ID。入出両方向にリンクをたどる |
 | `depth` | 起点からの最大距離。正の整数。省略すると全到達範囲 |
-| `q` | タイトル・Markdown 本文・非削除コメントへの部分一致（既存 keyword の LIKE と同じ） |
+| `q` | タイトル・Markdown 本文・非削除コメントへの部分一致、または Issue ID 検索 |
 | `label` | カンマ区切りのラベル名。複数は OR |
 | `projectId` | カンマ区切りの正の整数 ID または `none`（所属なし）。複数は OR |
 | `bookmarked` | `true` でブックマーク済みに絞る。省略または `false` で全件 |
@@ -261,7 +202,7 @@ curl "http://localhost:3001/api/memos?search=important&bookmarked=true"
 
 `rootId`・`depth` の省略値はレスポンスで `null`。空結果は 200 と空配列、不正な値や起点なしの `depth` は 400、存在しない・削除済み・対象外種別の起点は 404。成功レスポンスは `Cache-Control: no-store`。
 
-起点ありの Issue は起点、最短距離、ID の順、起点なしは更新日時の降順と ID の昇順。返却上限は `limits`（Issue 5,000、辺 20,000、ラベル 2,000、付与 20,000）で返す。上限を超えると `truncated: true`。返却中の Issue・ラベルを端点に持つ付与を返す。外部 URL と本文の閲覧には既存の個別詳細 API を使う。
+起点ありの Issue は起点、最短距離、ID の順、起点なしは更新日時の降順と ID の昇順。ID の完全一致は起点に続き、ほかの検索結果より先に並ぶ。返却上限は `limits`（Issue 5,000、辺 20,000、ラベル 2,000、付与 20,000）で返す。上限を超えると `truncated: true`。返却中の Issue・ラベルを端点に持つ付与を返す。外部 URL と本文の閲覧には既存の個別詳細 API を使う。
 
 ## Sync エンドポイント（iOSオフライン同期）
 

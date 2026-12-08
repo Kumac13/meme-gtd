@@ -44,14 +44,19 @@ struct MemoListView: View {
         viewModel.createdTo != nil
     }
 
-    private var reversedMemos: [Memo] {
-        // Date filter fetches ascending from the API (see buildListQueryItems),
-        // so the array already runs oldest → newest. Keep order; otherwise the
-        // API's newest-first array gets reversed for the chat-style layout.
+    private var exactMemoMatch: Memo? {
+        guard let id = viewModel.searchedIssueID else { return nil }
+        return memoStore.memos.first { $0.id == id }
+    }
+
+    private var displayedMemos: [Memo] {
+        // Keep the timeline's oldest-first order for the other results.
         if viewModel.isDateFiltered {
             return memoStore.memos
         }
-        return memoStore.memos.reversed()
+        let chronological = memoStore.memos.reversed()
+        guard let exactMemoMatch else { return Array(chronological) }
+        return [exactMemoMatch] + chronological.filter { $0.id != exactMemoMatch.id }
     }
 
     private var referenceLoad: MemoListViewModel.ReferenceLoad {
@@ -73,8 +78,9 @@ struct MemoListView: View {
                                 .padding(.vertical, 12)
                         }
 
-                    ForEach(Array(reversedMemos.enumerated()), id: \.element.id) { index, memo in
-                        let previousMemo = index > 0 ? reversedMemos[index - 1] : nil
+                    let memos = displayedMemos
+                    ForEach(Array(memos.enumerated()), id: \.element.id) { index, memo in
+                        let previousMemo = index > 0 ? memos[index - 1] : nil
 
                         let currentBucket = TimelineHelpers.getTimelineDateBucket(iso: memo.createdAt)
                         let previousBucket = previousMemo.map { TimelineHelpers.getTimelineDateBucket(iso: $0.createdAt) }
@@ -112,6 +118,7 @@ struct MemoListView: View {
                             onOpen: openMemo
                         )
                         .padding(.horizontal, 16)
+                        .id(memo.id)
                     }
 
                     Color.clear.frame(height: 1)
@@ -119,6 +126,10 @@ struct MemoListView: View {
                 }
             }
             .contentMargins(.bottom, composerHeight + composerBottomSpacing, for: .scrollContent)
+            .onChange(of: exactMemoMatch?.id) { _, id in
+                guard let id else { return }
+                proxy.scrollTo(id, anchor: .top)
+            }
             .scrollDismissesKeyboard(.immediately)
             .onScrollPhaseChange { _, phase in
                 if phase == .interacting && inputActive { inputActive = false }

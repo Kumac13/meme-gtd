@@ -4,7 +4,7 @@ import { z } from 'zod';
  * Schema for keyword search query parameters
  */
 export const KeywordSearchQuerySchema = z.object({
-  q: z.string().min(1, 'Search query is required').describe('Search query text'),
+  q: z.string().min(1, 'Search query is required').describe('Search query text. A numeric query prioritizes the exact issue ID and includes text matches. #ID matches only the exact issue ID.'),
   limit: z.coerce.number().int().positive().max(100).default(20).describe('Maximum number of results to return'),
   offset: z.coerce.number().int().nonnegative().default(0).describe('Pagination offset'),
   types: z.string().optional().describe('Comma-separated issue types to include (memo,task,article)'),

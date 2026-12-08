@@ -213,8 +213,11 @@ Links は `ListPageLayout` と一覧用フィルタを共有し、起点選択�
 
 | モード | 方式 | 検索対象 | 用途 |
 |--------|------|---------|------|
-| タイプ内一覧検索 | FTS5（`issues_fts`） | title, body_md | `mgtd task list --search`, `GET /api/tasks?search=` などの一覧フィルタ |
+| タイプ内一覧検索 | LIKE 部分一致 | Task のタイトル、Memo の本文、Article のタイトルと本文 | `mgtd task list --search`, `GET /api/tasks?search=` などの一覧フィルタ |
+| Task の明示的なフィールド検索 | FTS5（`issues_fts`） | title, body_md | `mgtd task list --search-title`, `mgtd task list --search-body` |
 | 横断キーワード検索 | LIKE部分一致 | title, body_md, comments | `mgtd search keyword`, `GET /api/search/keyword` |
+
+一覧・リンク候補・Links グラフは、それぞれ異なる経路で Issue を取得する。ID の照合は各経路の件数制限より前に行い、複数種類の候補をクライアントで統合するときも ID 一致を優先する。iOS の端末内検索は画面に表示する Issue ID を使う。入力仕様は `docs/requirement.md` の「検索（keyword）」を参照。
 
 ### keyword検索の設計意図
 

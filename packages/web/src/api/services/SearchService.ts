@@ -9,7 +9,7 @@ export class SearchService {
     /**
      * Keyword search
      * Search issues by keyword using partial text matching across title, body, and comments
-     * @param q Search query text
+     * @param q Search query text. A numeric query prioritizes the exact issue ID and includes text matches. #ID matches only the exact issue ID.
      * @param limit Maximum number of results to return
      * @param offset Pagination offset
      * @param types Comma-separated issue types to include (memo,task,article)

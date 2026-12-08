@@ -32,7 +32,7 @@ export type UpdateArticleRequest = z.infer<typeof UpdateArticleRequestSchema>;
 export const ListArticlesQuerySchema = z.object({
   limit: z.coerce.number().int().positive().optional().describe('Maximum number of articles to return'),
   offset: z.coerce.number().int().nonnegative().optional().describe('Number of articles to skip'),
-  search: z.string().optional().describe('Search articles by title or content'),
+  search: z.string().optional().describe('Search articles by title or content. A numeric query prioritizes the exact issue ID and includes text matches. #ID matches only the exact issue ID.'),
   label: z.string().optional().describe('Filter by label name(s). Supports comma-separated values for OR logic (e.g., wine,book)'),
   projectId: z.string().optional().describe('Filter by project ID(s). Supports comma-separated values for OR logic (e.g., 1,2,3)'),
   bookmarked: z.enum(['true', 'false']).optional().describe('Filter by bookmark status'),

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.73.0 - 2026-12-08
+
+### New Features
+
+- Web・iOS の Task・Memo・Article 一覧とリンク候補で、数字だけを入力して Issue ID を検索できる。ID 一致を先頭に表示し、同じ数字を含むほかの検索結果も表示する。
+- Web の Links グラフで、Issue ID を使って起点を選んだり、グラフを絞り込んだりできる。
+
 ## 0.72.7 - 2026-12-07
 
 ### Bug Fixes

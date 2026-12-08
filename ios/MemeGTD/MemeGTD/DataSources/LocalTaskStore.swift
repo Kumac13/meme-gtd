@@ -105,9 +105,10 @@ nonisolated enum LocalTaskStore {
         if query.bookmarked {
             conditions.append("i.is_bookmarked = 1")
         }
-        if let search = query.search, !search.isEmpty {
-            conditions.append("i.title LIKE ?")
-            arguments.append("%\(search)%")
+        let search = query.search.flatMap { $0.isEmpty ? nil : LocalIssueSearch(query: IssueSearchQuery($0)) }
+        if let search {
+            conditions.append(search.predicate(matching: "i.title LIKE ?"))
+            arguments.append(contentsOf: [search.pattern])
         }
         if let from = query.scheduledFrom, let to = query.scheduledTo {
             conditions.append("""
@@ -145,7 +146,7 @@ nonisolated enum LocalTaskStore {
 
         var sql = rowSelect + """
              WHERE \(whereClause)
-            ORDER BY i.updated_at DESC
+            ORDER BY \(search?.priorityOrder ?? "")i.updated_at DESC
             """
         if let limit = query.limit {
             sql += " LIMIT ? OFFSET ?"

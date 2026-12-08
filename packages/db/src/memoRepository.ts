@@ -1,6 +1,8 @@
 import Database from 'better-sqlite3';
 import { memoPreviewTitle, nowIso, uuidv7, type Memo, type Comment, type IssueType, type Actor, toBoolean } from 'meme-gtd-shared';
 
+import { issueIdOrder, issueSearchCondition } from './issueSearch.js';
+
 export interface CreateMemoInput {
   bodyMd: string;
   labels?: string[];
@@ -90,7 +92,8 @@ const buildMemoConditions = (filters: ListMemoFilters): { conditions: string[]; 
   // Search filter (search body)
   const searchTerm = filters.search || filters.searchBody;
   if (searchTerm) {
-    conditions.push('body_md LIKE @search');
+    const condition = 'i.body_md LIKE @search';
+    conditions.push(filters.search ? issueSearchCondition(searchTerm, condition, params) : condition);
     params.search = `%${searchTerm}%`;
   }
 
@@ -113,7 +116,7 @@ export const countMemos = (db: Database.Database, filters: ListMemoFilters = {})
 
   const sql = `
     SELECT COUNT(*) as count
-    FROM issues
+    FROM issues i
     WHERE ${conditions.join(' AND ')}
   `;
 
@@ -198,79 +201,15 @@ export const getMemo = (db: Database.Database, id: number): Memo => {
 };
 
 export const listMemos = (db: Database.Database, filters: ListMemoFilters = {}): Memo[] => {
-  const conditions = ["type = 'memo'", 'is_deleted = 0'];
-  const params: Record<string, any> = {};
-
-  if (filters.label) {
-    conditions.push(
-      `id IN (SELECT issue_id FROM issue_labels il JOIN labels l ON l.id = il.label_id WHERE l.name = @label)`
-    );
-    params.label = filters.label;
-  }
-
-  if (filters.labels && filters.labels.length > 0) {
-    const labelPlaceholders = filters.labels.map((_, i) => `@label${i}`).join(', ');
-    conditions.push(
-      `id IN (SELECT issue_id FROM issue_labels il JOIN labels l ON l.id = il.label_id WHERE l.name IN (${labelPlaceholders}))`
-    );
-    filters.labels.forEach((labelName, i) => {
-      params[`label${i}`] = labelName;
-    });
-  }
-
-  if (filters.isBookmarked !== undefined) {
-    conditions.push('is_bookmarked = @isBookmarked');
-    params.isBookmarked = filters.isBookmarked ? 1 : 0;
-  }
-
-  // Project filter (duplicated from buildMemoConditions for listMemos inline path)
-  const hasProjectIds = filters.projectIds && filters.projectIds.length > 0;
-  const hasNoProject = filters.includeNoProject;
-
-  if (hasProjectIds && hasNoProject) {
-    const projectPlaceholders = filters.projectIds!.map((_, i) => `@projectId${i}`).join(', ');
-    conditions.push(
-      `(id IN(SELECT issue_id FROM project_items WHERE project_id IN(${projectPlaceholders})) OR id NOT IN(SELECT issue_id FROM project_items))`
-    );
-    filters.projectIds!.forEach((projectId, i) => {
-      params[`projectId${i}`] = projectId;
-    });
-  } else if (hasProjectIds) {
-    const projectPlaceholders = filters.projectIds!.map((_, i) => `@projectId${i}`).join(', ');
-    conditions.push(
-      `id IN(SELECT issue_id FROM project_items WHERE project_id IN(${projectPlaceholders}))`
-    );
-    filters.projectIds!.forEach((projectId, i) => {
-      params[`projectId${i}`] = projectId;
-    });
-  } else if (hasNoProject) {
-    conditions.push(
-      `id NOT IN(SELECT issue_id FROM project_items)`
-    );
-  }
-
-  // Date range filter (created_at)
-  if (filters.createdFrom) {
-    conditions.push("DATE(created_at, 'localtime') >= @createdFrom");
-    params.createdFrom = filters.createdFrom;
-  }
-  if (filters.createdTo) {
-    conditions.push("DATE(created_at, 'localtime') <= @createdTo");
-    params.createdTo = filters.createdTo;
-  }
-
-  let orderBy = 'created_at DESC';
-  if (filters.order === 'asc') {
-    orderBy = 'created_at ASC';
-  }
-
+  const { conditions, params } = buildMemoConditions(filters);
+  const order = filters.order === 'asc' ? 'ASC' : 'DESC';
   let sql = `
     SELECT i.*,
       (SELECT COUNT(*) FROM comments c
        WHERE c.issue_id = i.id AND c.is_deleted = 0) as comment_count
     FROM issues i
     WHERE ${conditions.join(' AND ')}
-    ORDER BY ${orderBy}`;
+    ORDER BY ${issueIdOrder(params)}i.created_at ${order}`;
   if (filters.limit) {
     sql += ' LIMIT @limit';
     params.limit = filters.limit;
@@ -278,67 +217,6 @@ export const listMemos = (db: Database.Database, filters: ListMemoFilters = {}):
   if (filters.offset !== undefined) {
     sql += ' OFFSET @offset';
     params.offset = filters.offset;
-  }
-
-  // Handle search filters (search or searchBody - both search body for memos)
-  const searchTerm = filters.search || filters.searchBody;
-
-  if (searchTerm) {
-    const searchConditions = ["i.type = 'memo'", 'i.is_deleted = 0'];
-    // Use LIKE for simple substring matching (supports %Memo% style search)
-    searchConditions.push('i.body_md LIKE @search');
-    params.search = `%${searchTerm}%`;
-
-    if (filters.label) {
-      searchConditions.push(
-        `i.id IN (SELECT issue_id FROM issue_labels il JOIN labels l ON l.id = il.label_id WHERE l.name = @label)`
-      );
-    }
-    if (filters.labels && filters.labels.length > 0) {
-      const labelPlaceholders = filters.labels.map((_, i) => `@label${i}`).join(', ');
-      searchConditions.push(
-        `i.id IN (SELECT issue_id FROM issue_labels il JOIN labels l ON l.id = il.label_id WHERE l.name IN (${labelPlaceholders}))`
-      );
-    }
-    if (filters.isBookmarked !== undefined) {
-      searchConditions.push('i.is_bookmarked = @isBookmarked');
-    }
-    // Project filter for search path
-    if (hasProjectIds && hasNoProject) {
-      const projectPlaceholders = filters.projectIds!.map((_, i) => `@projectId${i}`).join(', ');
-      searchConditions.push(
-        `(i.id IN(SELECT issue_id FROM project_items WHERE project_id IN(${projectPlaceholders})) OR i.id NOT IN(SELECT issue_id FROM project_items))`
-      );
-    } else if (hasProjectIds) {
-      const projectPlaceholders = filters.projectIds!.map((_, i) => `@projectId${i}`).join(', ');
-      searchConditions.push(
-        `i.id IN(SELECT issue_id FROM project_items WHERE project_id IN(${projectPlaceholders}))`
-      );
-    } else if (hasNoProject) {
-      searchConditions.push(
-        `i.id NOT IN(SELECT issue_id FROM project_items)`
-      );
-    }
-    if (filters.createdFrom) {
-      searchConditions.push("DATE(i.created_at, 'localtime') >= @createdFrom");
-    }
-    if (filters.createdTo) {
-      searchConditions.push("DATE(i.created_at, 'localtime') <= @createdTo");
-    }
-    sql = `
-      SELECT i.*,
-        NULL as preview,
-        (SELECT COUNT(*) FROM comments c
-         WHERE c.issue_id = i.id AND c.is_deleted = 0) as comment_count
-      FROM issues i
-      WHERE ${searchConditions.join(' AND ')}
-      ORDER BY i.created_at ${filters.order === 'asc' ? 'ASC' : 'DESC'}`;
-    if (filters.limit) {
-      sql += ' LIMIT @limit';
-    }
-    if (filters.offset !== undefined) {
-      sql += ' OFFSET @offset';
-    }
   }
 
   const rows = db.prepare(sql).all(params);

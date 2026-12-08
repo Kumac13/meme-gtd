@@ -63,6 +63,66 @@ final class LocalSearchDataSourceTests: XCTestCase {
         XCTAssertEqual(taskHit.title, "Buy bananas")
     }
 
+    @MainActor
+    func testNumericKeywordPrioritizesExactIssueBeforePaginationAndKeepsTextMatches() async throws {
+        let exact = try await makeTask("Old issue", status: "open")
+        let text = try await makeTask("Reference 2219", status: "done")
+        let exactRowID = -exact.id
+        try await database.dbWriter.write { db in
+            try db.execute(
+                sql: "UPDATE issues SET server_id = 2219, updated_at = '2020-01-01' WHERE rowid = ?",
+                arguments: [exactRowID]
+            )
+        }
+
+        let limit = URLQueryItem(name: "limit", value: "1")
+        let first = try await keyword(" 2219 ", extra: [limit])
+        XCTAssertEqual(first.results.map(\.id), [2219])
+        XCTAssertTrue(first.results.first?.matches.isEmpty == true)
+
+        let second = try await keyword("2219", extra: [limit, URLQueryItem(name: "offset", value: "1")])
+        XCTAssertEqual(second.results.map(\.id), [text.id])
+        XCTAssertEqual(second.results.first?.matches.first?.text, "Reference 2219")
+
+        let idOnly = try await keyword("#02219")
+        XCTAssertEqual(idOnly.results.map(\.id), [2219])
+
+        let filtered = try await keyword("2219", extra: [URLQueryItem(name: "status", value: "done")])
+        XCTAssertEqual(filtered.results.map(\.id), [text.id])
+    }
+
+    @MainActor
+    func testLocalListSearchFindsNegativeIDBeforePaginationAcrossIssueTypes() async throws {
+        let articles = LocalArticleDataSource(database: database)
+        let task = try await makeTask("Original task")
+        let memo = try await memos.createMemo(CreateMemoRequest(bodyMd: "Original memo"))
+        let article = try await articles.createArticle(CreateManualArticleRequest(title: "Original article", bodyMd: "", labels: nil))
+        _ = try await makeTask("Mention of \(task.id)")
+        _ = try await memos.createMemo(CreateMemoRequest(bodyMd: "Mention of \(memo.id)"))
+        _ = try await articles.createArticle(CreateManualArticleRequest(title: "Mention of \(article.id)", bodyMd: "", labels: nil))
+        let originalRowIDs = StatementArguments([-task.id, -memo.id, -article.id])
+        try await database.dbWriter.write { db in
+            try db.execute(
+                sql: "UPDATE issues SET created_at = '2020-01-01', updated_at = '2020-01-01' WHERE rowid IN (?, ?, ?)",
+                arguments: originalRowIDs
+            )
+        }
+
+        func query(_ id: Int) -> [URLQueryItem] {
+            [URLQueryItem(name: "limit", value: "1"), URLQueryItem(name: "search", value: String(id))]
+        }
+
+        let taskResults = try await tasks.searchTasks(queryItems: query(task.id))
+        let memoResults = try await memos.listMemos(queryItems: query(memo.id))
+        let articleResults = try await articles.searchArticles(queryItems: query(article.id))
+        XCTAssertEqual(taskResults.data.map(\.id), [task.id])
+        XCTAssertEqual(memoResults.data.map(\.id), [memo.id])
+        XCTAssertEqual(articleResults.data.map(\.id), [article.id])
+
+        let idOnly = try await keyword("#\(article.id)")
+        XCTAssertEqual(idOnly.results.map(\.id), [article.id])
+    }
+
     func testTypesFilterRestrictsToOneType() async throws {
         _ = try await memos.createMemo(CreateMemoRequest(bodyMd: "apple pie"))
         let task = try await makeTask("apple harvest")

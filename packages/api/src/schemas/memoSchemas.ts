@@ -105,7 +105,7 @@ export const MemoQuerySchema = z.object({
   bookmarked: z.enum(['true', 'false']).optional().describe('Filter by bookmark status'),
   label: z.string().optional().describe('Filter by label name(s). Supports comma-separated values for OR logic (e.g., idea,meeting-notes)'),
   projectId: z.string().optional().describe('Filter by project ID(s). Supports comma-separated values for OR logic (e.g., 1,2,3). Use "none" to filter memos not assigned to any project. Can be combined: "none,1".'),
-  search: z.string().optional().describe('Search memos by body content using free-text partial matching'),
+  search: z.string().optional().describe('Search memos by body content using free-text partial matching. A numeric query prioritizes the exact issue ID and includes text matches. #ID matches only the exact issue ID.'),
   createdFrom: z.string().date().optional().describe('Filter memos created on or after this date (YYYY-MM-DD)'),
   createdTo: z.string().date().optional().describe('Filter memos created on or before this date (YYYY-MM-DD)'),
   limit: z.coerce.number().int().min(1).max(1000).optional().describe('Maximum number of memos to return (default: 100, max: 1000)'),

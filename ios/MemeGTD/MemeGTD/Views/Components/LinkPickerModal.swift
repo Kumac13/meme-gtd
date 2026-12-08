@@ -196,6 +196,9 @@ struct IssueLinkPicker: View {
         let selection = selectedIssues.first { $0.targetIssueId == item.id }
         return HStack(spacing: 8) {
             IssuePickerItemSummary(item: item)
+            Text(verbatim: "#\(item.id)")
+                .font(.system(size: 11))
+                .foregroundColor(.textSecondary)
             Spacer()
 
             if processingTargetIds.contains(item.id) {

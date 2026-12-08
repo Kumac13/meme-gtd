@@ -152,6 +152,10 @@ class MemoListViewModel: ObservableObject, IssueListStateProviding {
         return result
     }
 
+    var searchedIssueID: Int? {
+        IssueSearchQuery(parseSearchQuery(searchQuery).freeText).id
+    }
+
     /// Whether the current request should use a search API
     var isSearching: Bool {
         if searchQuery.isEmpty { return false }

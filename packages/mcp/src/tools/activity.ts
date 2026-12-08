@@ -79,7 +79,7 @@ export function registerActivityTools(context: ToolContext): void {
     description: 'Use this when the user wants to find tasks, memos or articles by a word or phrase and you do not know which type holds it. Matches title, body and comments by partial match, and returns each matching issue with where it matched. Returns one page with total/limit/offset.',
     kind: 'read',
     input: {
-      q: z.string().min(1).describe('Word or phrase to look for. Matched as-is, not split into terms.'),
+      q: z.string().min(1).describe('Search text matched as-is. Digits prioritize the exact issue ID, and #ID matches only the exact issue ID.'),
       types: z.array(z.enum(['memo', 'task', 'article'])).min(1).optional().describe('Only these issue types. Omit for all.'),
       status: z.string().min(1).optional().describe('Only issues in this task status (e.g. "next", "done").'),
       labels: labelsFilter,

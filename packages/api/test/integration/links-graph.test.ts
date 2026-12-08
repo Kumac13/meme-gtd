@@ -95,6 +95,19 @@ describe('GET /api/links/graph', () => {
     assert.deepEqual(ids(await get(`rootId=${article}&depth=1`)), [article, root, memo, third]);
   });
 
+  it('includes exact ID matches in graph search and preserves the selected root', async () => {
+    const root = issue();
+    const exact = issue({ bookmark: 1 });
+    const literal = issue({ title: `Literal #${exact}`, updated: '2021-01-01' });
+    link(root, exact);
+    link(root, literal);
+
+    assert.deepEqual(ids(await get(`q=${exact}`)), [exact, literal]);
+    assert.deepEqual(ids(await get(`q=%23${exact}`)), [exact]);
+    assert.deepEqual(ids(await get(`q=${exact}&bookmarked=true`)), [exact]);
+    assert.deepEqual(ids(await get(`q=%23${exact}&rootId=${root}&depth=1`)), [root, exact]);
+  });
+
   it('applies title, body and active-comment search and combines filters after traversal', async () => {
     const root = issue();
     const middle = issue();

@@ -1,3 +1,4 @@
+import { parseIssueIdQuery } from 'meme-gtd-shared';
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { TasksService } from '../api/services/TasksService';
@@ -273,8 +274,13 @@ export default function TasksList() {
 
   // 直接の親が同じ一覧に出ている Task を、その親の直下に一段下げて並べる
   const hierarchyRows = useMemo(
-    () => arrangeByParent(filteredTasks, parentIds),
-    [filteredTasks, parentIds]
+    () => {
+      const rows = arrangeByParent(filteredTasks, parentIds);
+      const requestedId = parseIssueIdQuery(filters.parsedQuery.freeText)?.id;
+      const exact = rows.find(row => row.item.id === requestedId);
+      return exact ? [{ ...exact, depth: 0 }, ...rows.filter(row => row !== exact)] : rows;
+    },
+    [filteredTasks, parentIds, filters.parsedQuery.freeText]
   );
   const arrangedTasks = useMemo(() => hierarchyRows.map((row) => row.item), [hierarchyRows]);
   const indentLevels = useMemo(() => {

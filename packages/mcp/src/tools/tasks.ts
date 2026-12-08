@@ -22,7 +22,7 @@ export function registerTaskTools(context: ToolContext): void {
       labels: labelsFilter,
       projectIds: projectIdsFilter,
       noProject: noProjectFilter,
-      search: z.string().min(1).optional().describe('Free-text search over task title and body.'),
+      search: z.string().min(1).optional().describe('Partial match in task title. Digits prioritize the exact issue ID, and #ID matches only the exact issue ID.'),
       scheduledFrom: dateOnly().optional().describe('Only tasks scheduled on or after this date (YYYY-MM-DD).'),
       scheduledTo: dateOnly().optional().describe('Only tasks scheduled on or before this date (YYYY-MM-DD).'),
       ...pageInput(100, 20),

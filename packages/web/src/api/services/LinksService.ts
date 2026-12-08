@@ -11,7 +11,7 @@ export class LinksService {
      * Read the active issue graph in one snapshot. Reachability is computed before filters, and the root is always included.
      * @param rootId Start from this active Task, Memo or Article
      * @param depth Maximum distance from rootId. Omit for all reachable issues
-     * @param q Partial match in title, Markdown body or non-deleted comments
+     * @param q Partial match in title, Markdown body or non-deleted comments. A numeric query prioritizes the exact issue ID and includes text matches. #ID matches only the exact issue ID.
      * @param label Comma-separated label names (OR)
      * @param projectId Comma-separated positive project IDs or none (OR)
      * @param bookmarked Filter to bookmarked issues

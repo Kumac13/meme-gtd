@@ -149,7 +149,7 @@ MCP から Task とコメントを作成できます。AI はすべての Task �
 
 | インターフェース | 使い方 | 詳細 |
 |---|---|---|
-| Web UI | 検索ボックスはフリーテキスト専用。ラベル・ステータスはドロップダウンで絞り込み | — |
+| Web・iOS | Issue 一覧やリンク候補で番号（例 `42`）を入力すると、ID が一致する Issue を先頭に表示。`#42` は ID の完全一致のみ。Web の Links グラフも番号で絞り込める | — |
 | CLI | `--label` / `--status` / `--search` フラグ、横断検索は `mgtd search keyword` | [docs/cli-commands.md](./docs/cli-commands.md) |
 | API | クエリパラメータ（`?label=` / `?status=` / `?search=`）、横断検索は `/api/search/*` | [docs/api-filtering.md](./docs/api-filtering.md) |
 

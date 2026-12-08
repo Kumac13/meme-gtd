@@ -1,6 +1,8 @@
 import Database from 'better-sqlite3';
 import { addComment as addIssueComment, listComments } from './memoRepository.js';
-import { nowIso, uuidv7, type Task, type Comment, toBoolean, type TaskStatus, type TaskKind, type Actor } from 'meme-gtd-shared';
+import { nowIso, parseIssueIdQuery, uuidv7, type Task, type Comment, toBoolean, type TaskStatus, type TaskKind, type Actor } from 'meme-gtd-shared';
+
+import { issueIdOrder, issueSearchCondition } from './issueSearch.js';
 
 export interface CreateTaskInput {
   title: string;
@@ -262,7 +264,7 @@ const buildTaskConditions = (filters: ListTaskFilters): { conditions: string[]; 
 
   // Search filter (LIKE for title)
   if (filters.search) {
-    conditions.push('title LIKE @search');
+    conditions.push(issueSearchCondition(filters.search, 'i.title LIKE @search', params));
     params.search = `%${filters.search}%`;
   }
 
@@ -275,7 +277,7 @@ export const countTasks = (db: Database.Database, filters: ListTaskFilters = {})
 
   const sql = `
     SELECT COUNT(*) as count
-    FROM issues
+    FROM issues i
     WHERE ${conditions.join(' AND ')}
   `;
 
@@ -371,13 +373,19 @@ export const listTasks = (db: Database.Database, filters: ListTaskFilters = {}):
     orderBy = 'updated_at ASC';
   }
 
+  const idQuery = parseIssueIdQuery(filters.search);
+  if (idQuery && filters.search) {
+    conditions.push(issueSearchCondition(filters.search, 'i.title LIKE @search', params));
+    params.search = `%${filters.search}%`;
+  }
+
   let sql = `
     SELECT i.*,
   (SELECT COUNT(*) FROM comments c
        WHERE c.issue_id = i.id AND c.is_deleted = 0) as comment_count
     FROM issues i
     WHERE ${conditions.join(' AND ')}
-    ORDER BY ${orderBy} `;
+    ORDER BY ${issueIdOrder(params)}${orderBy} `;
   if (filters.limit) {
     sql += ' LIMIT @limit';
     params.limit = filters.limit;
@@ -390,7 +398,7 @@ export const listTasks = (db: Database.Database, filters: ListTaskFilters = {}):
   // Handle search filters (search, searchTitle, searchBody)
   const hasSearch = filters.search || filters.searchTitle || filters.searchBody;
 
-  if (hasSearch) {
+  if (hasSearch && !idQuery) {
     const searchConditions = ["i.type = 'task'", 'i.is_deleted = 0'];
     let useFts = false;
 
