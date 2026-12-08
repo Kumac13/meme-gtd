@@ -4,13 +4,25 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    groups:
+      npm:
+        patterns:
+          - "*"
 
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+    groups:
+      github-actions:
+        patterns:
+          - "*"
 
   - package-ecosystem: swift
     directory: /ios/MemeGTD
     schedule:
       interval: weekly
+    groups:
+      swift:
+        patterns:
+          - "*"
