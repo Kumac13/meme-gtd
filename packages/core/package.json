@@ -11,17 +11,17 @@
     "test": "node --import tsx/esm --test test/*.test.ts"
   },
   "dependencies": {
-    "better-sqlite3": "^9.0.0",
-    "fs-extra": "^11.2.0",
+    "better-sqlite3": "^13.2.0",
+    "fs-extra": "^11.4.1",
     "meme-gtd-config": "workspace:*",
     "meme-gtd-db": "workspace:*",
     "meme-gtd-shared": "workspace:*"
   },
   "devDependencies": {
-    "@types/better-sqlite3": "^7.6.8",
-    "@types/node": "^22.0.0",
-    "rimraf": "^5.0.7",
-    "tsx": "^4.15.0",
-    "typescript": "^5.5.4"
+    "@types/better-sqlite3": "^9.6.0",
+    "@types/node": "^26.6.11",
+    "rimraf": "^6.1.4",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
   }
 }
