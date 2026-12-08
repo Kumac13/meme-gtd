@@ -169,6 +169,10 @@ curl "http://localhost:3001/api/memos?label=inbox,todo&bookmarked=true"
 curl "http://localhost:3001/api/memos?search=important&bookmarked=true"
 ```
 
+## キーワード検索のページング
+
+`GET /api/search/keyword` の `limit` と `offset` は Issue 単位で適用する。`total` は全ページにわたる一致 Issue 数を返す。同じ Issue の本文や複数のコメントに一致しても、1 件と数える。
+
 ## Issue ID 検索
 
 Task・Memo・Article 一覧の `search` と、キーワード検索・Links グラフの `q` に使える。入力全体が数字の場合は、ID の完全一致が既存のテキスト一致結果より先に並ぶ。入力全体が `#42` のように `#` と数字の場合は、ID の完全一致だけを検索する。既存のフィルタ条件を適用してからページングや件数制限を行う。キーワード検索では、ID だけに一致した項目の `matches` は空配列になる。

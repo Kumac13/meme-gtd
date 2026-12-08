@@ -7,6 +7,8 @@
  * - Ellipsis for large page counts
  */
 
+import type { ReactNode } from 'react';
+
 interface PaginationProps {
   /** Current page number (1-indexed) */
   currentPage: number;
@@ -14,6 +16,7 @@ interface PaginationProps {
   totalPages: number;
   /** Callback when page changes */
   onPageChange: (page: number) => void;
+  trailing?: ReactNode;
 }
 
 /**
@@ -57,9 +60,10 @@ export default function Pagination({
   currentPage,
   totalPages,
   onPageChange,
+  trailing,
 }: PaginationProps) {
   if (totalPages <= 1) {
-    return null;
+    return trailing ? <div className="flex justify-center mt-6">{trailing}</div> : null;
   }
 
   const pageNumbers = getPageNumbers(currentPage, totalPages);
@@ -68,7 +72,7 @@ export default function Pagination({
 
   return (
     <nav
-      className="flex items-center justify-center gap-2 mt-6"
+      className="flex flex-wrap items-center justify-center gap-2 mt-6"
       aria-label="Pagination"
     >
       {/* Previous Button */}
@@ -122,22 +126,25 @@ export default function Pagination({
         })}
       </div>
 
-      {/* Next Button */}
-      <button
-        onClick={() => onPageChange(currentPage + 1)}
-        disabled={!hasNext}
-        className={`flex items-center gap-1 px-2 py-1 text-sm ${
-          hasNext
-            ? 'text-github-green-500 hover:text-github-green-600 cursor-pointer'
-            : 'text-gray-400 cursor-not-allowed'
-        }`}
-        aria-label="Next page"
-      >
-        Next
-        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-        </svg>
-      </button>
+      <div className="flex items-center gap-2">
+        {/* Next Button */}
+        <button
+          onClick={() => onPageChange(currentPage + 1)}
+          disabled={!hasNext}
+          className={`flex items-center gap-1 px-2 py-1 text-sm ${
+            hasNext
+              ? 'text-github-green-500 hover:text-github-green-600 cursor-pointer'
+              : 'text-gray-400 cursor-not-allowed'
+          }`}
+          aria-label="Next page"
+        >
+          Next
+          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+          </svg>
+        </button>
+        {trailing}
+      </div>
     </nav>
   );
 }

@@ -70,7 +70,21 @@ import { sortProjectsByStatus } from '../utils/projectStatus';
 
 const statusOptions = ['all', 'inbox', 'open', 'next', 'waiting', 'scheduled', 'someday', 'done', 'canceled'];
 
-const PAGE_SIZE = 20;
+const TASK_PAGE_SIZE_KEY = 'task-list-page-size';
+
+function parsePageSize(value: string | null) {
+  if (value === '50') return 50;
+  if (value === '100') return 100;
+  return undefined;
+}
+
+function loadPageSize() {
+  try {
+    return parsePageSize(localStorage.getItem(TASK_PAGE_SIZE_KEY)) ?? 50;
+  } catch {
+    return 50;
+  }
+}
 
 /**
  * 表示中の Task それぞれの直接の親の ID を、既存の Issue リンク API から集める。
@@ -101,12 +115,11 @@ export default function TasksList() {
   const { filters } = useUrlFilters();
   const statusFilter = validateStatus(searchParams.get('status'));
   const bookmarkFilter = validateBookmarked(searchParams.get('bookmarked'));
+  const isDefaultStatusView = !searchParams.get('status');
 
   // Label filter from URL
-  const selectedLabels = useMemo(
-    () => parseLabelParam(searchParams.get('label')),
-    [searchParams]
-  );
+  const labelsParam = searchParams.get('label');
+  const selectedLabels = useMemo(() => parseLabelParam(labelsParam), [labelsParam]);
 
   // Project filter from URL
   const projectIdParam = searchParams.get('projectId') || '';
@@ -131,8 +144,22 @@ export default function TasksList() {
     [searchParams]
   );
 
-  // Pagination state from URL
-  const currentPage = Math.max(1, parseInt(searchParams.get('page') || '1', 10));
+  const [preferredPageSize, setPreferredPageSize] = useState(loadPageSize);
+  const urlPageSize = parsePageSize(searchParams.get('pageSize'));
+  const pageSize = urlPageSize ?? preferredPageSize;
+  const requestedPage = Number(searchParams.get('page') ?? '1');
+  const currentPage = Number.isSafeInteger(requestedPage) && requestedPage >= 1
+    && Number.isSafeInteger((requestedPage - 1) * pageSize)
+    ? requestedPage
+    : 1;
+
+  // 履歴ごとの表示件数を固定し、戻る・進むで同じページ範囲を復元する。
+  useEffect(() => {
+    if (urlPageSize !== undefined) return;
+    const params = new URLSearchParams(searchParams);
+    params.set('pageSize', String(pageSize));
+    setSearchParams(params, { replace: true });
+  }, [pageSize, searchParams, setSearchParams, urlPageSize]);
 
   // Set document title for tasks list
   useDocumentTitle('Tasks');
@@ -146,7 +173,7 @@ export default function TasksList() {
   // 単一の status で絞った一覧のときだけ持つ、Task ID から直接の親の ID 一覧への対応
   const [parentIds, setParentIds] = useState<Map<number, number[]>>(new Map());
 
-  const totalPages = Math.ceil(total / PAGE_SIZE);
+  const totalPages = Math.ceil(total / pageSize);
 
   // Load projects for filter dropdown
   useEffect(() => {
@@ -156,7 +183,10 @@ export default function TasksList() {
     }).catch(console.error);
   }, []);
 
+  const searchParam = filters.parsedQuery.freeText;
   useEffect(() => {
+    let active = true;
+
     async function fetchTasks() {
       try {
         setError(null);
@@ -166,20 +196,16 @@ export default function TasksList() {
           ? Array.from(selectedLabels).join(',')
           : undefined;
 
-        // Free-text search from parsed query
-        const searchParam = filters.parsedQuery.freeText;
-
         // If searching (labels or free-text) and on the default "next" view (status param absent),
         // broaden the search to all statuses.
         const isSearching = !!(selectedLabels.size > 0 || searchParam);
-        const isDefaultStatusView = !searchParams.get('status');
 
         const effectiveStatus = isSearching && isDefaultStatusView
           ? undefined
           : (statusFilter !== 'all' ? statusFilter : undefined);
 
         // Calculate offset for pagination
-        const offset = (currentPage - 1) * PAGE_SIZE;
+        const offset = (currentPage - 1) * pageSize;
 
         // Build projectId parameter
         const projectIdFilter = (() => {
@@ -194,13 +220,14 @@ export default function TasksList() {
           const searchStatus = statusFilter !== 'all' ? statusFilter : undefined;
           const response = await SearchService.keywordSearch(
             searchParam,
-            PAGE_SIZE,
+            pageSize,
             offset,
             'task',
             searchStatus || undefined,
             labelParam,
             bookmarkFilter ? 'true' : undefined,
           );
+          if (!active) return;
           const mapped = response.results.map((r) => ({
             id: r.id,
             type: r.type,
@@ -229,13 +256,13 @@ export default function TasksList() {
             }
           }
           const parents = searchStatus ? await loadParentIds(mapped) : new Map<number, number[]>();
+          if (!active) return;
           setMatchSnippets(snippets);
           setTasks(mapped);
           setParentIds(parents);
           setTotal(response.total);
         } else {
           // Use list API
-          setMatchSnippets({});
           const response = await TasksService.listTasks(
             effectiveStatus as 'inbox' | 'open' | 'next' | 'waiting' | 'scheduled' | 'someday' | 'done' | 'canceled' | undefined,
             undefined,
@@ -244,26 +271,34 @@ export default function TasksList() {
             undefined,
             scheduledFrom || undefined,
             scheduledTo || undefined,
-            PAGE_SIZE,
+            pageSize,
             offset
           );
+          if (!active) return;
           const loaded: Task[] = response?.data || [];
           // 親子を表すのは同じ status の中だけ。all（status 指定なし）は並びも字下げも変えない
           const parents = effectiveStatus ? await loadParentIds(loaded) : new Map<number, number[]>();
+          if (!active) return;
+          setMatchSnippets({});
           setTasks(loaded);
           setParentIds(parents);
           setTotal(response?.total || 0);
         }
       } catch (err) {
+        if (!active) return;
         setError(err instanceof Error ? err.message : 'Failed to load tasks');
         console.error('Error fetching tasks:', err);
       } finally {
-        setInitialLoading(false);
+        if (active) setInitialLoading(false);
       }
     }
 
     fetchTasks();
-  }, [statusFilter, filters.searchQuery, currentPage, projectIdParam, selectedLabels, bookmarkFilter, scheduledFrom, scheduledTo]);
+    return () => { active = false; };
+  }, [
+    statusFilter, searchParam, isDefaultStatusView, currentPage, pageSize, selectedProjectIds,
+    selectedNoneProject, selectedLabels, bookmarkFilter, scheduledFrom, scheduledTo,
+  ]);
 
   const filteredTasks = useMemo(() => {
     return tasks.filter((task) => {
@@ -322,7 +357,6 @@ export default function TasksList() {
     // the same set the user sees. Label-only filtering on the default status
     // view broadens to all statuses (see fetchTasks's effectiveStatus); the
     // keyword and plain-list paths otherwise respect the selected status.
-    const isDefaultStatusView = !searchParams.get('status');
     const broadened =
       !filters.parsedQuery.freeText && selectedLabels.size > 0 && isDefaultStatusView;
     if (!broadened && statusFilter && statusFilter !== 'all') {
@@ -338,7 +372,7 @@ export default function TasksList() {
     selectedProjectIds,
     selectedNoneProject,
     statusFilter,
-    searchParams,
+    isDefaultStatusView,
   ]);
   const copyExportItemIds = useMemo(
     () => filteredTasks.map((t) => t.id),
@@ -462,6 +496,24 @@ export default function TasksList() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, [searchParams, setSearchParams]);
 
+  const handlePageSizeChange = (value: string) => {
+    const nextPageSize = parsePageSize(value);
+    if (!nextPageSize || nextPageSize === pageSize) return;
+
+    setPreferredPageSize(nextPageSize);
+    try {
+      localStorage.setItem(TASK_PAGE_SIZE_KEY, String(nextPageSize));
+    } catch (err) {
+      console.error('Failed to save task page size:', err);
+    }
+
+    const params = new URLSearchParams(searchParams);
+    params.set('pageSize', String(nextPageSize));
+    params.delete('page');
+    setSearchParams(params);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   const handleDelete = async (id: number) => {
     await TasksService.deleteTask(String(id));
     setTasks(tasks.filter((task) => task.id !== id));
@@ -555,15 +607,22 @@ export default function TasksList() {
           }
           submessage={statusFilter === 'all' && !bookmarkFilter ? 'Create your first task to get started' : undefined}
         />}
+      footer={<Pagination
+        currentPage={currentPage}
+        totalPages={totalPages}
+        onPageChange={handlePageChange}
+        trailing={<select
+          aria-label="Tasks per page"
+          className="rounded-md border border-gray-300 bg-white px-2 py-1 text-sm text-gray-700"
+          value={pageSize}
+          onChange={(event) => handlePageSizeChange(event.target.value)}
+        >
+          <option value={50}>50 per page</option>
+          <option value={100}>100 per page</option>
+        </select>}
+      />}
     >
-        <>
-          <ItemList items={arrangedTasks} indentLevels={indentLevels} itemType="task" basePath="/tasks" currentFilters={searchParams} onDelete={handleDelete} matchSnippets={matchSnippets} searchQuery={filters.parsedQuery.freeText} />
-          <Pagination
-            currentPage={currentPage}
-            totalPages={totalPages}
-            onPageChange={handlePageChange}
-          />
-        </>
+      <ItemList items={arrangedTasks} indentLevels={indentLevels} itemType="task" basePath="/tasks" currentFilters={searchParams} onDelete={handleDelete} matchSnippets={matchSnippets} searchQuery={filters.parsedQuery.freeText} />
     </ListPageLayout>
   );
 }

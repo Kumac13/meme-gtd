@@ -13,13 +13,14 @@ interface ListPageLayoutProps {
   empty: boolean;
   emptyState: ReactNode;
   children: ReactNode;
+  footer?: ReactNode;
   className?: string;
 }
 
 const createClass = 'inline-flex items-center px-4 py-2 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-github-green-600 hover:bg-github-green-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-github-green-500 whitespace-nowrap';
 
 /** Shared search/filter/result/pagination chrome for resource list pages. */
-export function ListPageLayout({ search, createTo, createLabel, onCreate, filters, secondaryFilters, summary, empty, emptyState, children, className = '' }: ListPageLayoutProps) {
+export function ListPageLayout({ search, createTo, createLabel, onCreate, filters, secondaryFilters, summary, empty, emptyState, children, footer, className = '' }: ListPageLayoutProps) {
   return <div className={`${WIDE_PAGE_WIDTH} mx-auto py-2 ${className}`.trim()}>
     <div className="flex items-center gap-2 mb-4">
       {search}
@@ -31,5 +32,6 @@ export function ListPageLayout({ search, createTo, createLabel, onCreate, filter
     {secondaryFilters}
     {summary && <div className="text-sm text-gray-500 mb-2">{summary}</div>}
     {empty ? emptyState : children}
+    {footer}
   </div>;
 }

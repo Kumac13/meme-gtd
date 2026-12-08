@@ -6,7 +6,7 @@ import {
   ArticleService,
 } from 'meme-gtd-core';
 import type Database from 'better-sqlite3';
-import { searchByKeyword } from 'meme-gtd-db';
+import { searchByKeyword, searchKeywordPage } from 'meme-gtd-db';
 import type { TaskStatus } from 'meme-gtd-shared';
 import type {
   KeywordSearchQuery,
@@ -114,7 +114,7 @@ export async function keywordSearchHandler(
 
   const typeFilter = types ? types.split(',').map((t) => t.trim()).filter(Boolean) : undefined;
   const labelFilter = label ? label.split(',').map((l) => l.trim()).filter(Boolean) : undefined;
-  const results = searchByKeyword(db, q, {
+  const page = searchKeywordPage(db, q, {
     types: typeFilter,
     status,
     labels: labelFilter,
@@ -125,8 +125,7 @@ export async function keywordSearchHandler(
   });
 
   return reply.status(200).send({
-    results,
-    total: results.length,
+    ...page,
     limit,
     offset,
   });

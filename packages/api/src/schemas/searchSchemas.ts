@@ -38,7 +38,7 @@ export const KeywordSearchResultItemSchema = z.object({
 
 export const KeywordSearchResponseSchema = z.object({
   results: z.array(KeywordSearchResultItemSchema).describe('Search results grouped by issue'),
-  total: z.number().int().nonnegative().describe('Total number of results'),
+  total: z.number().int().nonnegative().describe('Number of matching issues before pagination'),
   limit: z.number().int().positive().describe('Page size'),
   offset: z.number().int().nonnegative().describe('Current offset'),
 });

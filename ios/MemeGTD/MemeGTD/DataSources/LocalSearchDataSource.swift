@@ -208,11 +208,9 @@ nonisolated final class LocalSearchDataSource: SearchDataSource {
                 )
             }
 
-            // The server responds with total == results.length (the page it
-            // returned, not the overall match count); mirror that shape.
             return KeywordSearchResponse(
                 results: results,
-                total: results.count,
+                total: orderedUuids.count,
                 limit: query.limit,
                 offset: query.offset
             )

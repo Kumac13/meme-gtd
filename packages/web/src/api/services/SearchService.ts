@@ -93,7 +93,7 @@ export class SearchService {
             }>;
         }>;
         /**
-         * Total number of results
+         * Number of matching issues before pagination
          */
         total: number;
         /**

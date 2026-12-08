@@ -192,6 +192,7 @@ export {
 // Search repository exports
 export {
   searchByKeyword,
+  searchKeywordPage,
   getIssueLabels,
   getIssueComments,
   type KeywordSearchResult,

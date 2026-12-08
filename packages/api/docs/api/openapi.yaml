@@ -10964,7 +10964,7 @@ paths:
                   total:
                     type: integer
                     minimum: 0
-                    description: Total number of results
+                    description: Number of matching issues before pagination
                   limit:
                     type: integer
                     exclusiveMinimum: true
