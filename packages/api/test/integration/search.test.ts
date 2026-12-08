@@ -1,10 +1,12 @@
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { URLSearchParams } from 'node:url';
 import { createTestServer } from '../helpers/testServer.js';
 import type { FastifyInstance } from 'fastify';
 import {
   createMemo,
   createTask,
+  createArticle,
   addComment,
   attachLabelToIssue,
   createLabel,
@@ -26,6 +28,61 @@ describe('Keyword Search', () => {
 
   after(async () => {
     await cleanup();
+  });
+
+  it('prioritizes an exact ID before pagination and preserves real keyword matches', async () => {
+    const exact = createTask(app.db, { title: 'Direct match', bodyMd: '', status: 'done' });
+    const text = createMemo(app.db, { bodyMd: `Text references #${exact.id}` });
+    const comment = addComment(app.db, exact.id, `Comment references ${exact.id}`);
+    app.db.prepare("UPDATE issues SET updated_at = '2000-01-01' WHERE id = ?").run(exact.id);
+
+    const keyword = async (q: string, filters: Record<string, string> = {}) => {
+      const search = new URLSearchParams({ q, ...filters });
+      const response = await app.inject(`/api/search/keyword?${search}`);
+      assert.equal(response.statusCode, 200, response.body);
+      return response.json().results;
+    };
+
+    const [first] = await keyword(String(exact.id), { limit: '1' });
+    assert.equal(first.id, exact.id);
+    assert.deepEqual(first.matches.map((match: { commentId: number | null }) => match.commentId), [comment.id]);
+    const [second] = await keyword(String(exact.id), { limit: '1', offset: '1' });
+    assert.equal(second.id, text.id);
+    const explicit = await keyword(`#00${exact.id}`);
+    assert.deepEqual(explicit.map((result: { id: number }) => result.id), [exact.id]);
+    assert.deepEqual(explicit[0].matches, []);
+    assert.deepEqual(await keyword(`#${exact.id}`, { types: 'memo' }), []);
+    assert.deepEqual(await keyword(`#${exact.id}`, { status: 'next' }), []);
+    assert.deepEqual(await keyword(`#${exact.id}`, { bookmarked: 'true' }), []);
+    assert.deepEqual(await keyword('#9007199254740993'), []);
+  });
+
+  it('finds IDs in typed lists before pagination while keeping filters and text matches', async () => {
+    const createByRoute = {
+      tasks: (title: string, bodyMd: string) => createTask(app.db, { title, bodyMd }),
+      memos: (_title: string, bodyMd: string) => createMemo(app.db, { bodyMd }),
+      articles: (title: string, bodyMd: string) => createArticle(app.db, { title, bodyMd, origin: 'manual' }),
+    };
+    for (const [route, create] of Object.entries(createByRoute)) {
+      const { id } = create('Direct match', 'Direct body');
+      const { id: text } = create(`Text #${id}`, `Body #${id}`);
+      const older = '2000-01-01T00:00:00.000Z';
+      app.db.prepare('UPDATE issues SET created_at = ?, updated_at = ? WHERE id = ?').run(older, older, id);
+      app.db.prepare('UPDATE issues SET is_bookmarked = 1 WHERE id = ?').run(text);
+      const list = async (search: string, filters: Record<string, string> = {}) => {
+        const query = new URLSearchParams({ search, ...filters });
+        const response = await app.inject(`/api/${route}?${query}`);
+        assert.equal(response.statusCode, 200, response.body);
+        const { data, total } = response.json();
+        return { ids: data.map((result: { id: number }) => result.id), total };
+      };
+      assert.deepEqual(await list(String(id), { limit: '1' }), { ids: [id], total: 2 });
+      assert.deepEqual(await list(String(id), { limit: '1', offset: '1' }), { ids: [text], total: 2 });
+      assert.deepEqual(await list(`#${id}`), { ids: [id], total: 1 });
+      assert.deepEqual(await list(String(id), { bookmarked: 'true' }), { ids: [text], total: 1 });
+      app.db.prepare('UPDATE issues SET is_deleted = 1 WHERE id = ?').run(id);
+      assert.deepEqual(await list(`#${id}`), { ids: [], total: 0 });
+    }
   });
 
   it('should find issues matching keyword in body and title', () => {

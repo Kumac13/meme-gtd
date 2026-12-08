@@ -10,6 +10,7 @@
  */
 
 import { useState, useEffect, useRef, useCallback } from 'react';
+import { parseIssueIdQuery } from 'meme-gtd-shared';
 import type { IssuePickerItem } from '../types/links';
 import { TasksService } from '../api/services/TasksService';
 import { MemosService } from '../api/services/MemosService';
@@ -122,7 +123,11 @@ export default function IssuePicker({
 
       // Merge and sort by updatedAt (descending)
       let merged = [...taskItems, ...memoItems, ...articleItems];
-      merged.sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
+      const requestedId = parseIssueIdQuery(search)?.id;
+      merged.sort((a, b) =>
+        Number(b.id === requestedId) - Number(a.id === requestedId) ||
+        new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
+      );
 
       // Exclude self if specified
       if (excludeId !== undefined) {

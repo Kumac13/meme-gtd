@@ -1,3 +1,4 @@
+import { parseIssueIdQuery } from 'meme-gtd-shared';
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { MemosService } from '../api/services/MemosService';
@@ -246,11 +247,18 @@ export default function MemosList() {
     return titles;
   }, [filteredMemos, referenceTitlesByMemo]);
 
-  // Reversed order for mobile: oldest at top, newest at bottom (chat-like)
-  const mobileFilteredMemos = useMemo(
-    () => [...filteredMemos].reverse(),
-    [filteredMemos]
-  );
+  const requestedId = parseIssueIdQuery(filters.parsedQuery.freeText)?.id;
+  const exactMemo = filteredMemos.find(memo => memo.id === requestedId);
+
+  // モバイルの時系列を維持し、ID の完全一致だけ先頭へ移す。
+  const mobileFilteredMemos = useMemo(() => {
+    const timeline = [...filteredMemos].reverse();
+    return exactMemo ? [exactMemo, ...timeline.filter(memo => memo !== exactMemo)] : timeline;
+  }, [filteredMemos, exactMemo]);
+
+  useEffect(() => {
+    if (exactMemo && scrollContainerRef.current) scrollContainerRef.current.scrollTop = 0;
+  }, [exactMemo]);
 
   // Build the filter snapshot used by the Copy Results buttons so the backend
   // export call records the same filters the user is currently looking at.

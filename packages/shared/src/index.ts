@@ -260,3 +260,11 @@ export function memoPreviewTitle(body: string): string {
   const characters = Array.from(text);
   return characters.length > 30 ? characters.slice(0, 30).join('') + '…' : text;
 }
+
+/** 検索欄全体が数字または # と数字の場合に Issue ID として扱う。 */
+export function parseIssueIdQuery(query: string | undefined): { id: number; idOnly: boolean } | undefined {
+  const match = /^(#?)([0-9]+)$/.exec(query?.trim() ?? '');
+  if (!match) return undefined;
+  const id = Number(match[2]);
+  return { id: Number.isSafeInteger(id) && id > 0 ? id : 0, idOnly: match[1] === '#' };
+}

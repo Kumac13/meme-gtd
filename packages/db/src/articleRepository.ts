@@ -1,3 +1,4 @@
+import { issueIdOrder, issueSearchCondition } from './issueSearch.js';
 import Database from "better-sqlite3";
 import { nowIso, uuidv7, type Article, type ArticleMeta, type ArticleOrigin, toBoolean } from "meme-gtd-shared";
 
@@ -126,7 +127,7 @@ const buildArticleFilterConditions = (
   const conditions = ["type = 'article'", "is_deleted = 0"];
 
   if (filters.search) {
-    conditions.push("(title LIKE @search OR body_md LIKE @search)");
+    conditions.push(issueSearchCondition(filters.search, "(i.title LIKE @search OR i.body_md LIKE @search)", params));
     params.search = `%${filters.search}%`;
   }
   if (filters.labels && filters.labels.length > 0) {
@@ -173,7 +174,7 @@ export const listArticles = (db: Database.Database, filters: ListArticleFilters 
     (SELECT COUNT(*) FROM comments c WHERE c.issue_id = i.id AND c.is_deleted = 0) as comment_count
     FROM issues i
     WHERE ${conditions.join(" AND ")}
-    ORDER BY created_at DESC
+    ORDER BY ${issueIdOrder(params)}i.created_at DESC
   `;
 
   if (filters.limit) {
@@ -201,7 +202,7 @@ export const countArticles = (db: Database.Database, filters: ListArticleFilters
 
   const sql = `
     SELECT COUNT(*) as count
-    FROM issues
+    FROM issues i
     WHERE ${conditions.join(" AND ")}
   `;
 

@@ -107,9 +107,10 @@ nonisolated enum LocalMemoStore {
                 """)
             arguments.append(contentsOf: query.labels)
         }
-        if let search = query.search, !search.isEmpty {
-            conditions.append("i.body_md LIKE ?")
-            arguments.append("%\(search)%")
+        let search = query.search.flatMap { $0.isEmpty ? nil : LocalIssueSearch(query: IssueSearchQuery($0)) }
+        if let search {
+            conditions.append(search.predicate(matching: "i.body_md LIKE ?"))
+            arguments.append(contentsOf: [search.pattern])
         }
         if let from = query.createdFrom {
             conditions.append("DATE(i.created_at, 'localtime') >= ?")
@@ -130,7 +131,7 @@ nonisolated enum LocalMemoStore {
 
         var sql = memoSelect + """
              WHERE \(whereClause)
-            ORDER BY i.created_at \(query.ascending ? "ASC" : "DESC")
+            ORDER BY \(search?.priorityOrder ?? "")i.created_at \(query.ascending ? "ASC" : "DESC")
             """
         if let limit = query.limit {
             sql += " LIMIT ? OFFSET ?"

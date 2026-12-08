@@ -290,7 +290,7 @@ paths:
           in: query
           name: search
           required: false
-          description: Search memos by body content using free-text partial matching
+          description: "Search memos by body content using free-text partial matching. A numeric query prioritizes the exact issue ID and includes text matches. #ID matches only the exact issue ID."
         - schema:
             type: string
             format: date
@@ -1767,7 +1767,7 @@ paths:
           in: query
           name: search
           required: false
-          description: Search tasks by title using free-text partial matching
+          description: "Search tasks by title using free-text partial matching. A numeric query prioritizes the exact issue ID and includes text matches. #ID matches only the exact issue ID."
         - schema:
             type: string
             format: date
@@ -4894,7 +4894,7 @@ paths:
           in: query
           name: q
           required: false
-          description: Partial match in title, Markdown body or non-deleted comments
+          description: "Partial match in title, Markdown body or non-deleted comments. A numeric query prioritizes the exact issue ID and includes text matches. #ID matches only the exact issue ID."
         - schema:
             type: string
           in: query
@@ -9144,7 +9144,7 @@ paths:
           in: query
           name: search
           required: false
-          description: Search articles by title or content
+          description: "Search articles by title or content. A numeric query prioritizes the exact issue ID and includes text matches. #ID matches only the exact issue ID."
         - schema:
             type: string
           in: query
@@ -10820,7 +10820,7 @@ paths:
           in: query
           name: q
           required: true
-          description: Search query text
+          description: "Search query text. A numeric query prioritizes the exact issue ID and includes text matches. #ID matches only the exact issue ID."
         - schema:
             type: integer
             exclusiveMinimum: true

@@ -90,10 +90,16 @@ struct IssuePickerSearchService {
         async let memos = searchMemos(queryItems)
         async let articles = searchArticles(queryItems)
         let results = await tasks + memos + articles
+        let searchedID = IssueSearchQuery(trimmed).id
 
         return results
             .filter { !excludingIDs.contains($0.id) }
-            .sorted { $0.updatedAt > $1.updatedAt }
+            .sorted { lhs, rhs in
+                let lhsMatchesID = lhs.id == searchedID
+                let rhsMatchesID = rhs.id == searchedID
+                if lhsMatchesID != rhsMatchesID { return lhsMatchesID }
+                return lhs.updatedAt > rhs.updatedAt
+            }
             .prefix(limit)
             .map { $0 }
     }

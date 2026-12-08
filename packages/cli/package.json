@@ -1,6 +1,6 @@
 {
   "name": "meme-gtd-cli",
-  "version": "0.72.7",
+  "version": "0.73.0",
   "private": false,
   "type": "module",
   "description": "CLI entry point for meme-gtd",

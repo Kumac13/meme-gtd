@@ -96,7 +96,7 @@ const BooleanQuerySchema = z.enum(['true', 'false']);
 export const LinksGraphQuerySchema = z.object({
   rootId: PositiveIntegerQuerySchema.optional().describe('Start from this active Task, Memo or Article'),
   depth: PositiveIntegerQuerySchema.optional().describe('Maximum distance from rootId. Omit for all reachable issues'),
-  q: z.string().optional().describe('Partial match in title, Markdown body or non-deleted comments'),
+  q: z.string().optional().describe('Partial match in title, Markdown body or non-deleted comments. A numeric query prioritizes the exact issue ID and includes text matches. #ID matches only the exact issue ID.'),
   label: z.string().optional().describe('Comma-separated label names (OR)'),
   projectId: z.string().optional().describe('Comma-separated positive project IDs or none (OR)'),
   bookmarked: BooleanQuerySchema.optional().describe('Filter to bookmarked issues'),

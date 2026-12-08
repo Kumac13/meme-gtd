@@ -74,7 +74,8 @@ nonisolated final class LocalSearchDataSource: SearchDataSource {
             return KeywordSearchResponse(results: [], total: 0, limit: query.limit, offset: query.offset)
         }
         // Same pattern the server builds (`%${query}%`, no wildcard escaping).
-        let pattern = "%\(query.q)%"
+        let search = LocalIssueSearch(query: IssueSearchQuery(query.q))
+        let pattern = search.pattern
 
         return try await database.dbWriter.read { db in
             // Extra filters mirror searchByKeyword: types / status / labels
@@ -119,12 +120,13 @@ nonisolated final class LocalSearchDataSource: SearchDataSource {
                          i.body_md, i.status, i.is_bookmarked, i.created_at, i.updated_at,
                          (SELECT COUNT(*) FROM comments c2
                           WHERE c2.issue_uuid = i.uuid AND c2.is_deleted = 0) AS comment_count,
+                         (\(search.idPredicate)) AS matches_id,
                          'issue' AS match_field,
                          NULL AS match_comment_server_id,
                          NULL AS match_comment_rowid,
-                         CASE WHEN i.title LIKE ? THEN i.title ELSE i.body_md END AS matched_text
+                         CASE WHEN i.title LIKE ? THEN i.title WHEN i.body_md LIKE ? THEN i.body_md END AS matched_text
                   FROM issues i
-                  WHERE i.is_deleted = 0 AND (i.title LIKE ? OR i.body_md LIKE ?)\(extraSql)
+                  WHERE i.is_deleted = 0 AND \(search.predicate(matching: "i.title LIKE ? OR i.body_md LIKE ?"))\(extraSql)
 
                   UNION ALL
 
@@ -132,6 +134,7 @@ nonisolated final class LocalSearchDataSource: SearchDataSource {
                          i.body_md, i.status, i.is_bookmarked, i.created_at, i.updated_at,
                          (SELECT COUNT(*) FROM comments c2
                           WHERE c2.issue_uuid = i.uuid AND c2.is_deleted = 0) AS comment_count,
+                         (\(search.idPredicate)) AS matches_id,
                          'comment' AS match_field,
                          c.server_id AS match_comment_server_id,
                          c.rowid AS match_comment_rowid,
@@ -140,10 +143,10 @@ nonisolated final class LocalSearchDataSource: SearchDataSource {
                   JOIN comments c ON c.issue_uuid = i.uuid AND c.is_deleted = 0
                   WHERE i.is_deleted = 0 AND c.body_md LIKE ?\(extraSql)
                 )
-                ORDER BY updated_at \(query.ascending ? "ASC" : "DESC")
+                ORDER BY matches_id DESC, updated_at \(query.ascending ? "ASC" : "DESC")
                 """
             let arguments: [DatabaseValueConvertible]
-                = [pattern, pattern, pattern] + extraArguments
+                = [pattern, pattern, pattern, pattern] + extraArguments
                 + [pattern] + extraArguments
 
             let rows = try Row.fetchAll(db, sql: sql, arguments: StatementArguments(arguments))
@@ -159,6 +162,7 @@ nonisolated final class LocalSearchDataSource: SearchDataSource {
                     orderedUuids.append(uuid)
                     firstRow[uuid] = row
                 }
+                guard let matchedText: String = row["matched_text"] else { continue }
                 let commentId: Int?
                 if row["match_field"] == "comment" {
                     let commentServerId: Int? = row["match_comment_server_id"]
@@ -170,7 +174,7 @@ nonisolated final class LocalSearchDataSource: SearchDataSource {
                 matches[uuid, default: []].append(KeywordMatch(
                     field: row["match_field"],
                     commentId: commentId,
-                    text: row["matched_text"] ?? ""
+                    text: matchedText
                 ))
             }
 

@@ -1,3 +1,4 @@
+import { issueIdOrder, issueSearchCondition } from './issueSearch.js';
 import Database from 'better-sqlite3';
 import { nowIso, type Link } from 'meme-gtd-shared';
 import { keywordCommentMatch, keywordIssueMatch } from './searchRepository.js';
@@ -329,9 +330,9 @@ export function getGraphNodes(
 
   if (filters.q) {
     params.q = `%${filters.q}%`;
-    conditions.push(`(${keywordIssueMatch('i', '@q')} OR i.id IN (
+    conditions.push(issueSearchCondition(filters.q, `(${keywordIssueMatch('i', '@q')} OR i.id IN (
       SELECT c.issue_id FROM comments c WHERE ${keywordCommentMatch('c', '@q')}
-    ))`);
+    ))`, params));
   }
   if (filters.labels?.length) {
     params.labels = JSON.stringify(filters.labels);
@@ -364,19 +365,21 @@ export function getGraphNodes(
   const filter = conditions.length
     ? `AND (${filters.rootId !== undefined ? 'i.id = @rootId OR ' : ''}(${conditions.join(' AND ')}))`
     : '';
+  const rootOrder = filters.rootId !== undefined && params.searchIssueId !== undefined ? 'i.id = @rootId DESC, ' : '';
+  const idOrder = rootOrder + issueIdOrder(params);
   return db.prepare(`
     WITH chosen AS MATERIALIZED (
       SELECT i.id, ${orderedIds ? 'candidates.key' : 'i.updated_at'} AS sort_key
       FROM issues i
       ${candidates}
       WHERE ${activeGraphIssue('i')} ${filter}
-      ORDER BY sort_key ${orderedIds ? 'ASC' : 'DESC'}, i.id ASC
+      ORDER BY ${idOrder}sort_key ${orderedIds ? 'ASC' : 'DESC'}, i.id ASC
       LIMIT @limit
     )
     SELECT i.id, i.type,
       CASE WHEN i.type = 'memo' THEN i.body_md ELSE i.title END AS title, i.status
     FROM chosen JOIN issues i ON i.id = chosen.id
-    ORDER BY chosen.sort_key ${orderedIds ? 'ASC' : 'DESC'}, i.id ASC
+    ORDER BY ${idOrder}chosen.sort_key ${orderedIds ? 'ASC' : 'DESC'}, i.id ASC
   `).all(params) as GraphNodeRow[];
 }
 

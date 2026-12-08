@@ -1,3 +1,4 @@
+import { parseIssueIdQuery } from 'meme-gtd-shared';
 import type Database from 'better-sqlite3';
 import { listComments } from './memoRepository.js';
 
@@ -61,6 +62,7 @@ export const searchByKeyword = (
   const offset = options.offset ?? 0;
   const order = options.order === 'asc' ? 'ASC' : 'DESC';
   const q = `%${query}%`;
+  const idQuery = parseIssueIdQuery(query);
 
   // Templates (type='template') are scaffolds, not user content. Callers that
   // scope to explicit types never include 'template'; when no types are given
@@ -83,38 +85,48 @@ export const searchByKeyword = (
   const extraFilters = `${typesFilter} ${statusFilter} ${labelFilter} ${bookmarkedFilter}`;
   const extraParams = [...typesParams, ...statusParams, ...labelParams];
 
-  const sql = `
-    SELECT id, type, title, body_md, status, is_bookmarked, created_at, updated_at,
-           comment_count, match_field, match_comment_id, matched_text
-    FROM (
-      SELECT i.id, i.type, i.title, i.body_md, i.status,
-             i.is_bookmarked, i.created_at, i.updated_at,
-             (SELECT COUNT(*) FROM comments c2 WHERE c2.issue_id = i.id AND c2.is_deleted = 0) AS comment_count,
-             'issue' AS match_field, NULL AS match_comment_id,
-             CASE WHEN i.title LIKE ? THEN i.title ELSE i.body_md END AS matched_text
-      FROM issues i
-      WHERE i.is_deleted = 0 AND ${keywordIssueMatch('i', '?')}
-      ${extraFilters}
-
-      UNION ALL
-
-      SELECT i.id, i.type, i.title, i.body_md, i.status,
-             i.is_bookmarked, i.created_at, i.updated_at,
-             (SELECT COUNT(*) FROM comments c2 WHERE c2.issue_id = i.id AND c2.is_deleted = 0) AS comment_count,
-             'comment' AS match_field, c.id AS match_comment_id,
-             c.body_md AS matched_text
-      FROM issues i
-      JOIN comments c ON c.issue_id = i.id
-      WHERE i.is_deleted = 0 AND ${keywordCommentMatch('c', '?')}
-      ${extraFilters}
-    )
-    ORDER BY updated_at ${order}
+  const issueMatches = `
+    SELECT i.id, i.type, i.title, i.body_md, i.status,
+           i.is_bookmarked, i.created_at, i.updated_at,
+           (SELECT COUNT(*) FROM comments c2 WHERE c2.issue_id = i.id AND c2.is_deleted = 0) AS comment_count,
+           'issue' AS match_field, NULL AS match_comment_id,
+           CASE WHEN i.title LIKE ? THEN i.title ELSE i.body_md END AS matched_text
+    FROM issues i
+    WHERE i.is_deleted = 0 AND ${keywordIssueMatch('i', '?')}
+    ${extraFilters}
+  `;
+  const commentMatches = `
+    SELECT i.id, i.type, i.title, i.body_md, i.status,
+           i.is_bookmarked, i.created_at, i.updated_at,
+           (SELECT COUNT(*) FROM comments c2 WHERE c2.issue_id = i.id AND c2.is_deleted = 0) AS comment_count,
+           'comment' AS match_field, c.id AS match_comment_id,
+           c.body_md AS matched_text
+    FROM issues i
+    JOIN comments c ON c.issue_id = i.id
+    WHERE i.is_deleted = 0 AND ${keywordCommentMatch('c', '?')}
+    ${extraFilters}
+  `;
+  const idMatches = `
+    SELECT i.id, i.type, i.title, i.body_md, i.status,
+           i.is_bookmarked, i.created_at, i.updated_at,
+           (SELECT COUNT(*) FROM comments c2 WHERE c2.issue_id = i.id AND c2.is_deleted = 0) AS comment_count,
+           'id' AS match_field, NULL AS match_comment_id, '' AS matched_text
+    FROM issues i
+    WHERE i.is_deleted = 0 AND i.id = ?
+    ${extraFilters}
   `;
 
-  const params = [
-    q, q, q, ...extraParams,
-    q, ...extraParams,
-  ];
+  const queries = idQuery?.idOnly ? [] : [issueMatches, commentMatches];
+  const params: (string | number)[] = idQuery?.idOnly ? [] : [q, q, q, ...extraParams, q, ...extraParams];
+  if (idQuery) {
+    queries.push(idMatches);
+    params.push(idQuery.id, ...extraParams, idQuery.id);
+  }
+
+  const sql = `
+    SELECT * FROM (${queries.join(' UNION ALL ')})
+    ORDER BY ${idQuery ? 'id = ? DESC, ' : ''}updated_at ${order}
+  `;
 
   const rows = db.prepare(sql).all(...params) as RawSearchRow[];
 
@@ -122,15 +134,14 @@ export const searchByKeyword = (
   const grouped = new Map<number, { row: RawSearchRow; matches: KeywordMatch[] }>();
   for (const row of rows) {
     const existing = grouped.get(row.id);
-    const match: KeywordMatch = {
-      field: row.match_field as 'issue' | 'comment',
-      commentId: row.match_comment_id,
-      text: row.matched_text,
-    };
-    if (existing) {
-      existing.matches.push(match);
-    } else {
-      grouped.set(row.id, { row, matches: [match] });
+    const entry = existing ?? { row, matches: [] };
+    if (!existing) grouped.set(row.id, entry);
+    if (row.match_field !== 'id') {
+      entry.matches.push({
+        field: row.match_field as KeywordMatch['field'],
+        commentId: row.match_comment_id,
+        text: row.matched_text,
+      });
     }
   }
 

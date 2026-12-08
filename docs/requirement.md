@@ -221,6 +221,7 @@ stateDiagram-v2
 ### 4.11 検索（keyword）
 
 - **keyword 検索**: title / body_md / コメントを対象とした LIKE 部分一致。日本語の単語境界に対応するため FTS5 ではなく LIKE を採用。マッチ箇所を issue 単位でグルーピングして返す。
+- Issue 一覧・リンク候補は、数字だけの入力で ID が完全一致する Issue を優先し、文字列一致も表示する。`#` 付きの番号は ID のみを照合する。Web の Links グラフでも同じ入力で表示範囲を絞り込める。
 - CLI（`mgtd search keyword`）・API（`/api/search/*`）・Web・iOS の全クライアントから利用可能。
 
 ### 4.12 添付ファイル（画像）

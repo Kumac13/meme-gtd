@@ -99,7 +99,7 @@ export class MemosService {
      * @param bookmarked Filter by bookmark status
      * @param label Filter by label name(s). Supports comma-separated values for OR logic (e.g., idea,meeting-notes)
      * @param projectId Filter by project ID(s). Supports comma-separated values for OR logic (e.g., 1,2,3). Use "none" to filter memos not assigned to any project. Can be combined: "none,1".
-     * @param search Search memos by body content using free-text partial matching
+     * @param search Search memos by body content using free-text partial matching. A numeric query prioritizes the exact issue ID and includes text matches. #ID matches only the exact issue ID.
      * @param createdFrom Filter memos created on or after this date (YYYY-MM-DD)
      * @param createdTo Filter memos created on or before this date (YYYY-MM-DD)
      * @param limit Maximum number of memos to return (default: 100, max: 1000)

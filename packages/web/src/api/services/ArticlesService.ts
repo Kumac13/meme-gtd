@@ -127,7 +127,7 @@ export class ArticlesService {
      * List all articles with optional filters
      * @param limit Maximum number of articles to return
      * @param offset Number of articles to skip
-     * @param search Search articles by title or content
+     * @param search Search articles by title or content. A numeric query prioritizes the exact issue ID and includes text matches. #ID matches only the exact issue ID.
      * @param label Filter by label name(s). Supports comma-separated values for OR logic (e.g., wine,book)
      * @param projectId Filter by project ID(s). Supports comma-separated values for OR logic (e.g., 1,2,3)
      * @param bookmarked Filter by bookmark status
