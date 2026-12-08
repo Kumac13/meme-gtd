@@ -11,6 +11,8 @@ xcodebuild test -project MemeGTD.xcodeproj -scheme MemeGTD -destination 'platfor
 
 ビルド・デプロイの完全な手順は ios-deploy スキルを使うこと。
 
+iOS の変更をユーザーが試す場合は ios-deploy の対象指定に従い、指定がなければ到達可能な実機へのインストールまで進める。UI 変更はシミュレーターで該当操作を行い、同じ画面の既存表示と見比べる。ユーザーの判断に必要な画面をスクリーンショットで提示する。
+
 ## ファイル追加とターゲット所属
 
 - Xcodeプロジェクトは synchronized folders 方式。フォルダに .swift を置くだけで対応ターゲットに入る（pbxproj の手編集・Xcode GUI での追加は不要）
