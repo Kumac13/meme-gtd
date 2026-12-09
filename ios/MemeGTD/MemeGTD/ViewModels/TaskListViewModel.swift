@@ -38,7 +38,7 @@ class TaskListViewModel: ObservableObject, IssueListStateProviding {
     /// the environment (same wiring point as `store`).
     var dataSources = DataSourceProvider()
 
-    private let pageSize = 20
+    private let pageSize = 50
 
     private static let dateFormatter: DateFormatter = {
         let f = DateFormatter()
