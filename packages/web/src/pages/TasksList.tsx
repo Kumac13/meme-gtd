@@ -17,7 +17,7 @@ import Pagination from '../components/Pagination';
 import CopyResultsButtons from '../components/CopyResultsButtons';
 import ProjectFilterDropdown from '../components/ProjectFilterDropdown';
 import { ListPageLayout } from '../components/ListPageLayout';
-import { ToggleFilterButton } from '../components/FilterControls';
+import { ItemsPerPageMenu, ToggleFilterButton } from '../components/FilterControls';
 import { useUrlFilters } from '../hooks/useUrlFilters';
 import {
   validateStatus,
@@ -614,20 +614,7 @@ export default function TasksList() {
           totalPages={totalPages}
           onPageChange={handlePageChange}
         />
-        <div className="flex items-center gap-2" role="group" aria-label="Rows">
-          <span className="text-sm text-gray-500">Rows</span>
-          {TASK_PAGE_SIZES.map((size) => (
-            <ToggleFilterButton
-              key={size}
-              active={pageSize === size}
-              aria-pressed={pageSize === size}
-              onToggle={() => handlePageSizeChange(size)}
-              className="focus:outline-hidden focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-github-green-600"
-            >
-              {size}
-            </ToggleFilterButton>
-          ))}
-        </div>
+        <ItemsPerPageMenu sizes={TASK_PAGE_SIZES} size={pageSize} onChange={handlePageSizeChange} />
       </div>}
     >
       <ItemList items={arrangedTasks} indentLevels={indentLevels} itemType="task" basePath="/tasks" currentFilters={searchParams} onDelete={handleDelete} matchSnippets={matchSnippets} searchQuery={filters.parsedQuery.freeText} />

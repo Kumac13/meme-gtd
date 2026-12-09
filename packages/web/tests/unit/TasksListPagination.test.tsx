@@ -53,6 +53,12 @@ function task(title: string) {
   };
 }
 
+async function changePageSize(size: 50 | 100) {
+  const trigger = await screen.findByRole('button', { name: /^Items per page/ });
+  fireEvent.click(trigger);
+  fireEvent.click(screen.getByRole('menuitemradio', { name: String(size) }));
+}
+
 describe('Task list pagination', () => {
   beforeEach(() => {
     vi.mocked(TasksService.listTasks).mockReset();
@@ -64,38 +70,72 @@ describe('Task list pagination', () => {
   it('starts at 50, then keeps each page size and offset in history', async () => {
     vi.mocked(TasksService.listTasks).mockResolvedValue({ data: [task('Next task')], total: 130 });
     const view = renderTasks();
-    const rows = await screen.findByRole('group', { name: 'Rows' });
-    const show50 = within(rows).getByRole('button', { name: '50', pressed: true });
-    const show100 = within(rows).getByRole('button', { name: '100', pressed: false });
+    const pageSize = await screen.findByRole('button', { name: 'Items per page 50' });
     const pagination = screen.getByRole('navigation', { name: 'Pagination' });
     const next = within(pagination).getByRole('button', { name: 'Next page' });
-    expect(pagination.nextElementSibling).toBe(rows);
+    expect(pagination.nextElementSibling).toContainElement(pageSize);
 
     const requestRange = () => vi.mocked(TasksService.listTasks).mock.lastCall?.slice(-2);
     expect(requestRange()).toEqual([50, 0]);
     fireEvent.click(next);
     await waitFor(() => expect(requestRange()).toEqual([50, 50]));
-    fireEvent.click(show100);
+    await changePageSize(100);
     await waitFor(() => expect(requestRange()).toEqual([100, 0]));
     expect(screen.getByTestId('location')).toHaveTextContent(/^\?pageSize=100$/);
 
     fireEvent.click(screen.getByRole('button', { name: 'Back in history' }));
     await waitFor(() => expect(requestRange()).toEqual([50, 50]));
-    expect(show50).toHaveAttribute('aria-pressed', 'true');
+    expect(pageSize).toHaveAccessibleName('Items per page 50');
     fireEvent.click(screen.getByRole('button', { name: 'Forward in history' }));
     await waitFor(() => expect(requestRange()).toEqual([100, 0]));
 
     view.unmount();
     renderTasks();
-    expect(await screen.findByRole('button', { name: '100', pressed: true })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Items per page 100' })).toBeInTheDocument();
+  });
+
+  it('exposes the selected option and restores focus after closing or choosing', async () => {
+    vi.mocked(TasksService.listTasks).mockResolvedValue({ data: [task('Next task')], total: 1 });
+    renderTasks();
+    const trigger = await screen.findByRole('button', { name: 'Items per page 50' });
+    expect(screen.queryByRole('navigation', { name: 'Pagination' })).toBeNull();
+    expect(trigger).toHaveAttribute('aria-expanded', 'false');
+
+    trigger.focus();
+    fireEvent.keyDown(trigger, { key: 'ArrowDown' });
+    const menu = screen.getByRole('menu', { name: 'Items per page' });
+    const show50 = within(menu).getByRole('menuitemradio', { name: '50', checked: true });
+    const show100 = within(menu).getByRole('menuitemradio', { name: '100', checked: false });
+    expect(menu).toHaveAttribute('id', trigger.getAttribute('aria-controls'));
+    expect(within(menu).getAllByRole('menuitemradio')).toHaveLength(2);
+    expect(show50).toHaveFocus();
+    fireEvent.keyDown(show50, { key: 'ArrowUp' });
+    expect(show100).toHaveFocus();
+    fireEvent.keyDown(show100, { key: 'ArrowDown' });
+    expect(show50).toHaveFocus();
+    fireEvent.keyDown(show50, { key: 'Escape' });
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(trigger).toHaveFocus();
+
+    fireEvent.keyDown(trigger, { key: 'ArrowUp' });
+    const lastOption = screen.getByRole('menuitemradio', { name: '100' });
+    expect(lastOption).toHaveFocus();
+    fireEvent.click(lastOption);
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(trigger).toHaveAccessibleName('Items per page 100');
+    expect(trigger).toHaveFocus();
+
+    fireEvent.click(trigger);
+    fireEvent.mouseDown(document.body);
+    expect(screen.queryByRole('menu')).toBeNull();
   });
 
   it('resets a search to page one even when the current page is empty', async () => {
     vi.mocked(SearchService.keywordSearch).mockResolvedValue({ results: [], total: 0 });
     renderTasks('/tasks?q=example&status=waiting&label=work&page=2');
-    const show100 = await screen.findByRole('button', { name: '100', pressed: false });
+    await screen.findByRole('button', { name: 'Items per page 50' });
     expect(SearchService.keywordSearch).toHaveBeenLastCalledWith('example', 50, 50, 'task', 'waiting', 'work', undefined);
-    fireEvent.click(show100);
+    await changePageSize(100);
     await waitFor(() => expect(SearchService.keywordSearch).toHaveBeenLastCalledWith('example', 100, 0, 'task', 'waiting', 'work', undefined));
     expect(screen.getByTestId('location')).toHaveTextContent('?q=example&status=waiting&label=work&pageSize=100');
   });
@@ -110,9 +150,8 @@ describe('Task list pagination', () => {
     listTasks.mockReturnValueOnce(older as ReturnType<typeof TasksService.listTasks>);
     listTasks.mockResolvedValueOnce({ data: [task('Current task')], total: 10 });
     renderTasks();
-    const show100 = await screen.findByRole('button', { name: '100', pressed: false });
-    fireEvent.click(show100);
-    fireEvent.click(screen.getByRole('button', { name: '50', pressed: false }));
+    await changePageSize(100);
+    await changePageSize(50);
     expect(await screen.findByText('Current task')).toBeInTheDocument();
     await act(async () => resolveOlder({ data: [task('Outdated task')], total: 10 }));
     expect(screen.queryByText('Outdated task')).toBeNull();
