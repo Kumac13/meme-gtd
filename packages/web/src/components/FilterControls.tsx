@@ -1,8 +1,26 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { useOutsideClick } from '../hooks/useOutsideClick';
 
-export function ToggleFilterButton({ active, onToggle, children }: { active: boolean; onToggle: () => void; children: ReactNode }) {
-  return <button type="button" onClick={onToggle} className={`px-3 py-1 rounded-md text-sm font-medium transition-colors ${active ? 'bg-github-green-600 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'}`}>{children}</button>;
+interface ToggleFilterButtonProps {
+  active: boolean;
+  onToggle: () => void;
+  children: ReactNode;
+  'aria-pressed'?: boolean;
+  className?: string;
+}
+
+export function ToggleFilterButton({ active, onToggle, children, 'aria-pressed': pressed, className = '' }: ToggleFilterButtonProps) {
+  const stateClass = active ? 'bg-github-green-600 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200';
+  return (
+    <button
+      type="button"
+      aria-pressed={pressed}
+      onClick={onToggle}
+      className={`px-3 py-1 rounded-md text-sm font-medium transition-colors ${stateClass} ${className}`.trim()}
+    >
+      {children}
+    </button>
+  );
 }
 
 /** Shared multi-select row for filter popovers. */

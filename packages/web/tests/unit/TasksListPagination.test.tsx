@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TasksService } from '../../src/api/services/TasksService';
@@ -64,36 +64,38 @@ describe('Task list pagination', () => {
   it('starts at 50, then keeps each page size and offset in history', async () => {
     vi.mocked(TasksService.listTasks).mockResolvedValue({ data: [task('Next task')], total: 130 });
     const view = renderTasks();
-    const select = await screen.findByRole('combobox', { name: 'Tasks per page' });
-    expect(select).toHaveValue('50');
-    const next = screen.getByRole('button', { name: 'Next page' });
-    expect(next.nextElementSibling).toBe(select);
+    const rows = await screen.findByRole('group', { name: 'Rows' });
+    const show50 = within(rows).getByRole('button', { name: '50', pressed: true });
+    const show100 = within(rows).getByRole('button', { name: '100', pressed: false });
+    const pagination = screen.getByRole('navigation', { name: 'Pagination' });
+    const next = within(pagination).getByRole('button', { name: 'Next page' });
+    expect(pagination.nextElementSibling).toBe(rows);
 
     const requestRange = () => vi.mocked(TasksService.listTasks).mock.lastCall?.slice(-2);
     expect(requestRange()).toEqual([50, 0]);
     fireEvent.click(next);
     await waitFor(() => expect(requestRange()).toEqual([50, 50]));
-    fireEvent.change(select, { target: { value: '100' } });
+    fireEvent.click(show100);
     await waitFor(() => expect(requestRange()).toEqual([100, 0]));
     expect(screen.getByTestId('location')).toHaveTextContent(/^\?pageSize=100$/);
 
     fireEvent.click(screen.getByRole('button', { name: 'Back in history' }));
     await waitFor(() => expect(requestRange()).toEqual([50, 50]));
-    expect(select).toHaveValue('50');
+    expect(show50).toHaveAttribute('aria-pressed', 'true');
     fireEvent.click(screen.getByRole('button', { name: 'Forward in history' }));
     await waitFor(() => expect(requestRange()).toEqual([100, 0]));
 
     view.unmount();
     renderTasks();
-    expect(await screen.findByRole('combobox', { name: 'Tasks per page' })).toHaveValue('100');
+    expect(await screen.findByRole('button', { name: '100', pressed: true })).toBeInTheDocument();
   });
 
   it('resets a search to page one even when the current page is empty', async () => {
     vi.mocked(SearchService.keywordSearch).mockResolvedValue({ results: [], total: 0 });
     renderTasks('/tasks?q=example&status=waiting&label=work&page=2');
-    const select = await screen.findByRole('combobox', { name: 'Tasks per page' });
+    const show100 = await screen.findByRole('button', { name: '100', pressed: false });
     expect(SearchService.keywordSearch).toHaveBeenLastCalledWith('example', 50, 50, 'task', 'waiting', 'work', undefined);
-    fireEvent.change(select, { target: { value: '100' } });
+    fireEvent.click(show100);
     await waitFor(() => expect(SearchService.keywordSearch).toHaveBeenLastCalledWith('example', 100, 0, 'task', 'waiting', 'work', undefined));
     expect(screen.getByTestId('location')).toHaveTextContent('?q=example&status=waiting&label=work&pageSize=100');
   });
@@ -108,9 +110,9 @@ describe('Task list pagination', () => {
     listTasks.mockReturnValueOnce(older as ReturnType<typeof TasksService.listTasks>);
     listTasks.mockResolvedValueOnce({ data: [task('Current task')], total: 10 });
     renderTasks();
-    const select = await screen.findByRole('combobox', { name: 'Tasks per page' });
-    fireEvent.change(select, { target: { value: '100' } });
-    fireEvent.change(select, { target: { value: '50' } });
+    const show100 = await screen.findByRole('button', { name: '100', pressed: false });
+    fireEvent.click(show100);
+    fireEvent.click(screen.getByRole('button', { name: '50', pressed: false }));
     expect(await screen.findByText('Current task')).toBeInTheDocument();
     await act(async () => resolveOlder({ data: [task('Outdated task')], total: 10 }));
     expect(screen.queryByText('Outdated task')).toBeNull();

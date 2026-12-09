@@ -70,12 +70,13 @@ import { sortProjectsByStatus } from '../utils/projectStatus';
 
 const statusOptions = ['all', 'inbox', 'open', 'next', 'waiting', 'scheduled', 'someday', 'done', 'canceled'];
 
+const TASK_PAGE_SIZES = [50, 100] as const;
+type TaskPageSize = typeof TASK_PAGE_SIZES[number];
+
 const TASK_PAGE_SIZE_KEY = 'task-list-page-size';
 
 function parsePageSize(value: string | null) {
-  if (value === '50') return 50;
-  if (value === '100') return 100;
-  return undefined;
+  return TASK_PAGE_SIZES.find((size) => String(size) === value);
 }
 
 function loadPageSize() {
@@ -496,9 +497,8 @@ export default function TasksList() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, [searchParams, setSearchParams]);
 
-  const handlePageSizeChange = (value: string) => {
-    const nextPageSize = parsePageSize(value);
-    if (!nextPageSize || nextPageSize === pageSize) return;
+  const handlePageSizeChange = (nextPageSize: TaskPageSize) => {
+    if (nextPageSize === pageSize) return;
 
     setPreferredPageSize(nextPageSize);
     try {
@@ -607,20 +607,28 @@ export default function TasksList() {
           }
           submessage={statusFilter === 'all' && !bookmarkFilter ? 'Create your first task to get started' : undefined}
         />}
-      footer={<Pagination
-        currentPage={currentPage}
-        totalPages={totalPages}
-        onPageChange={handlePageChange}
-        trailing={<select
-          aria-label="Tasks per page"
-          className="rounded-md border border-gray-300 bg-white px-2 py-1 text-sm text-gray-700"
-          value={pageSize}
-          onChange={(event) => handlePageSizeChange(event.target.value)}
-        >
-          <option value={50}>50 per page</option>
-          <option value={100}>100 per page</option>
-        </select>}
-      />}
+      footer={<div className="@container mt-6 flex flex-wrap items-center justify-center gap-x-6 gap-y-3">
+        <Pagination
+          compact
+          currentPage={currentPage}
+          totalPages={totalPages}
+          onPageChange={handlePageChange}
+        />
+        <div className="flex items-center gap-2" role="group" aria-label="Rows">
+          <span className="text-sm text-gray-500">Rows</span>
+          {TASK_PAGE_SIZES.map((size) => (
+            <ToggleFilterButton
+              key={size}
+              active={pageSize === size}
+              aria-pressed={pageSize === size}
+              onToggle={() => handlePageSizeChange(size)}
+              className="focus:outline-hidden focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-github-green-600"
+            >
+              {size}
+            </ToggleFilterButton>
+          ))}
+        </div>
+      </div>}
     >
       <ItemList items={arrangedTasks} indentLevels={indentLevels} itemType="task" basePath="/tasks" currentFilters={searchParams} onDelete={handleDelete} matchSnippets={matchSnippets} searchQuery={filters.parsedQuery.freeText} />
     </ListPageLayout>
