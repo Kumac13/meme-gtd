@@ -38,31 +38,7 @@ class TaskListViewModel: ObservableObject, IssueListStateProviding {
     /// the environment (same wiring point as `store`).
     var dataSources = DataSourceProvider()
 
-    enum PageSize: Int, CaseIterable {
-        case fifty = 50
-        case hundred = 100
-    }
-
-    @Published private(set) var pageSize: PageSize
-
-    private static let pageSizeKey = "taskListPageSize"
-    private let defaults: UserDefaults
-    private var loadGeneration = 0
-    private var loadedQuery: [URLQueryItem]?
-
-    init(defaults: UserDefaults = .standard) {
-        self.defaults = defaults
-        pageSize = PageSize(rawValue: defaults.integer(forKey: Self.pageSizeKey)) ?? .fifty
-    }
-
-    func setPageSize(_ size: PageSize) async {
-        guard pageSize != size else { return }
-        pageSize = size
-        defaults.set(size.rawValue, forKey: Self.pageSizeKey)
-        store?.setItems([], total: 0)
-        searchMatchInfos = [:]
-        await loadTasks()
-    }
+    private let pageSize = 20
 
     private static let dateFormatter: DateFormatter = {
         let f = DateFormatter()
@@ -78,19 +54,19 @@ class TaskListViewModel: ObservableObject, IssueListStateProviding {
 
     private func buildListQueryItems(offset: Int) -> [URLQueryItem] {
         var items: [URLQueryItem] = [
-            URLQueryItem(name: "limit", value: String(pageSize.rawValue)),
+            URLQueryItem(name: "limit", value: String(pageSize)),
             URLQueryItem(name: "offset", value: String(offset)),
         ]
         if let apiValue = statusFilter.apiValue {
             items.append(URLQueryItem(name: "status", value: apiValue))
         }
         if !labelFilters.isEmpty {
-            items.append(URLQueryItem(name: "label", value: labelFilters.sorted().joined(separator: ",")))
+            items.append(URLQueryItem(name: "label", value: labelFilters.joined(separator: ",")))
         }
         if !projectFilters.isEmpty || includeNoProject {
             var parts: [String] = []
             if includeNoProject { parts.append("none") }
-            parts.append(contentsOf: projectFilters.sorted().map(String.init))
+            parts.append(contentsOf: projectFilters.map(String.init))
             items.append(URLQueryItem(name: "projectId", value: parts.joined(separator: ",")))
         }
         if bookmarkFilter {
@@ -109,14 +85,14 @@ class TaskListViewModel: ObservableObject, IssueListStateProviding {
         var items: [URLQueryItem] = [
             URLQueryItem(name: "q", value: searchQuery),
             URLQueryItem(name: "types", value: "task"),
-            URLQueryItem(name: "limit", value: String(pageSize.rawValue)),
+            URLQueryItem(name: "limit", value: String(pageSize)),
             URLQueryItem(name: "offset", value: String(offset)),
         ]
         if let apiValue = statusFilter.apiValue {
             items.append(URLQueryItem(name: "status", value: apiValue))
         }
         if !labelFilters.isEmpty {
-            items.append(URLQueryItem(name: "label", value: labelFilters.sorted().joined(separator: ",")))
+            items.append(URLQueryItem(name: "label", value: labelFilters.joined(separator: ",")))
         }
         if bookmarkFilter {
             items.append(URLQueryItem(name: "bookmarked", value: "true"))
@@ -126,86 +102,109 @@ class TaskListViewModel: ObservableObject, IssueListStateProviding {
 
     // MARK: - Load
 
-    private func queryItems(offset: Int) -> [URLQueryItem] {
-        isSearching ? buildSearchQueryItems(offset: offset) : buildListQueryItems(offset: offset)
-    }
+    // MARK: - Keyword search helpers
 
-    private func fetchPage(
-        query: [URLQueryItem], search: String
-    ) async throws -> (response: TaskListResponse, matches: [Int: String]) {
-        guard !search.isEmpty else {
-            return (try await dataSources.tasks.listTasks(queryItems: query), [:])
-        }
-
-        let result = try await dataSources.search.keywordSearch(queryItems: query)
-        var matches: [Int: String] = [:]
-        for item in result.results {
-            matches[item.id] = item.matchSnippet(searchQuery: search)
-        }
-        // 旧サーバーはページ内の件数を返す。区別できない満杯ページでは次のページを確認する。
-        let total: Int
-        if result.total == result.results.count {
-            let hasPotentialNextPage = result.results.count == result.limit
-            total = result.offset + result.results.count + (hasPotentialNextPage ? 1 : 0)
-        } else {
-            total = result.total
-        }
-        let response = TaskListResponse(
-            data: result.results.map { $0.toTaskItem() },
-            total: total,
-            limit: result.limit,
-            offset: result.offset
+    private func fetchKeywordSearch(offset: Int) async throws -> TaskListResponse {
+        let response: KeywordSearchResponse = try await dataSources.search.keywordSearch(
+            queryItems: buildSearchQueryItems(offset: offset)
         )
-        return (response, matches)
+        var infos: [Int: String] = [:]
+        for item in response.results {
+            if let snippet = item.matchSnippet(searchQuery: searchQuery) {
+                infos[item.id] = snippet
+            }
+        }
+        searchMatchInfos = infos
+        let tasks = response.results.map { $0.toTaskItem() }
+        return TaskListResponse(data: tasks, total: response.total, limit: response.limit, offset: response.offset)
     }
 
-    func loadTasks(ifNeeded: Bool = false) async {
-        let query = queryItems(offset: 0)
-        if ifNeeded, let store, !store.tasks.isEmpty, loadedQuery == query { return }
-        loadGeneration += 1
-        let generation = loadGeneration
-        let search = searchQuery
+    // MARK: - Load
+
+    func loadTasks() async {
+        logger.info("loadTasks called")
         isLoading = true
-        isLoadingMore = false
         error = nil
-        defer {
-            if generation == loadGeneration { isLoading = false }
-        }
 
         do {
-            let (response, matches) = try await fetchPage(query: query, search: search)
-            guard generation == loadGeneration, query == queryItems(offset: 0), !Task.isCancelled else { return }
-            loadedQuery = query
-            searchMatchInfos = matches
+            let response: TaskListResponse
+            if isSearching {
+                response = try await fetchKeywordSearch(offset: 0)
+            } else {
+                searchMatchInfos = [:]
+                response = try await dataSources.tasks.listTasks(
+                    queryItems: buildListQueryItems(offset: 0)
+                )
+            }
             store?.setItems(response.data, total: response.total)
             logger.info("loadTasks done: count=\(response.data.count), total=\(response.total)")
-        } catch is CancellationError {
-            return
         } catch {
-            guard generation == loadGeneration, query == queryItems(offset: 0) else { return }
             self.error = error.localizedDescription
             logger.error("loadTasks error: \(error.localizedDescription)")
         }
+
+        isLoading = false
+    }
+
+    // MARK: - Fetch without UI update (for pull-to-refresh)
+
+    func fetchTasks() async -> TaskListResponse? {
+        do {
+            if isSearching {
+                return try await fetchKeywordSearch(offset: 0)
+            }
+            return try await dataSources.tasks.listTasks(
+                queryItems: buildListQueryItems(offset: 0)
+            )
+        } catch {
+            self.error = error.localizedDescription
+            return nil
+        }
+    }
+
+    func fetchOlderTasks() async -> TaskListResponse? {
+        guard let store, store.hasMore, !isLoadingMore else { return nil }
+        do {
+            if isSearching {
+                return try await fetchKeywordSearch(offset: store.tasks.count)
+            }
+            return try await dataSources.tasks.listTasks(
+                queryItems: buildListQueryItems(offset: store.tasks.count)
+            )
+        } catch is CancellationError {
+            return nil
+        } catch {
+            self.error = error.localizedDescription
+            return nil
+        }
+    }
+
+    func applyTasks(_ response: TaskListResponse) {
+        store?.setItems(response.data, total: response.total)
+    }
+
+    func applyOlderTasks(_ response: TaskListResponse) {
+        store?.appendItems(response.data, total: response.total)
     }
 
     func loadOlderTasks() async {
-        let firstPageQuery = queryItems(offset: 0)
-        guard let store, store.hasMore, !isLoading, loadedQuery == firstPageQuery else { return }
-        let generation = loadGeneration
-        let offset = store.tasks.count
-        let query = queryItems(offset: offset)
-        let search = searchQuery
-        await performLoadMore(isCurrent: { generation == self.loadGeneration }) {
-            do {
-                let (response, matches) = try await fetchPage(query: query, search: search)
-                guard generation == loadGeneration, firstPageQuery == queryItems(offset: 0),
-                      offset == store.tasks.count, !Task.isCancelled else { return }
-                searchMatchInfos.merge(matches) { _, latest in latest }
-                store.appendItems(response.data, total: response.total)
-            } catch {
-                guard firstPageQuery == queryItems(offset: 0) else { return }
-                throw error
+        guard let store else { return }
+        logger.info("loadOlderTasks: hasMore=\(store.hasMore), isLoadingMore=\(self.isLoadingMore), count=\(store.tasks.count), total=\(store.total)")
+        guard store.hasMore else {
+            logger.info("loadOlderTasks skipped")
+            return
+        }
+        await performLoadMore {
+            let response: TaskListResponse
+            if isSearching {
+                response = try await fetchKeywordSearch(offset: store.tasks.count)
+            } else {
+                response = try await dataSources.tasks.listTasks(
+                    queryItems: buildListQueryItems(offset: store.tasks.count)
+                )
             }
+            store.appendItems(response.data, total: response.total)
+            logger.info("loadOlderTasks done: count=\(store.tasks.count), total=\(store.total)")
         }
     }
 
