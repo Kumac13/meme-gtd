@@ -57,7 +57,13 @@ export const searchByKeyword = (
   db: Database.Database,
   query: string,
   options: KeywordSearchOptions = {}
-): KeywordSearchResult[] => {
+): KeywordSearchResult[] => searchKeywordPage(db, query, options).results;
+
+export const searchKeywordPage = (
+  db: Database.Database,
+  query: string,
+  options: KeywordSearchOptions = {}
+): { results: KeywordSearchResult[]; total: number } => {
   const limit = options.limit ?? 20;
   const offset = options.offset ?? 0;
   const order = options.order === 'asc' ? 'ASC' : 'DESC';
@@ -163,7 +169,7 @@ export const searchByKeyword = (
     }
   }
 
-  return entries.map(({ row, matches }) => ({
+  const results = entries.map(({ row, matches }) => ({
     id: row.id,
     type: row.type as 'memo' | 'task' | 'article',
     title: row.title,
@@ -176,6 +182,8 @@ export const searchByKeyword = (
     updatedAt: row.updated_at,
     matches,
   }));
+
+  return { results, total: grouped.size };
 };
 
 export const getIssueLabels = (db: Database.Database, issueId: number): string[] => {

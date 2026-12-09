@@ -14,6 +14,7 @@ interface PaginationProps {
   totalPages: number;
   /** Callback when page changes */
   onPageChange: (page: number) => void;
+  compact?: boolean;
 }
 
 /**
@@ -57,6 +58,7 @@ export default function Pagination({
   currentPage,
   totalPages,
   onPageChange,
+  compact = false,
 }: PaginationProps) {
   if (totalPages <= 1) {
     return null;
@@ -65,17 +67,22 @@ export default function Pagination({
   const pageNumbers = getPageNumbers(currentPage, totalPages);
   const hasPrevious = currentPage > 1;
   const hasNext = currentPage < totalPages;
+  const buttonFocusClass = compact
+    ? 'rounded-md focus:outline-hidden focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-github-green-600'
+    : '';
+  const inactivePageClass = compact ? 'cursor-pointer text-gray-700 hover:bg-gray-100' : 'text-gray-300 hover:bg-gray-700';
+  const arrowLabelClass = compact ? '@max-md:sr-only' : undefined;
 
   return (
     <nav
-      className="flex items-center justify-center gap-2 mt-6"
+      className={`flex items-center justify-center gap-2 ${compact ? 'max-w-full @max-md:gap-1' : 'mt-6 flex-wrap'}`}
       aria-label="Pagination"
     >
       {/* Previous Button */}
       <button
         onClick={() => onPageChange(currentPage - 1)}
         disabled={!hasPrevious}
-        className={`flex items-center gap-1 px-2 py-1 text-sm ${
+        className={`flex items-center gap-1 px-2 py-1 text-sm ${buttonFocusClass} ${
           hasPrevious
             ? 'text-github-green-500 hover:text-github-green-600 cursor-pointer'
             : 'text-gray-400 cursor-not-allowed'
@@ -85,17 +92,17 @@ export default function Pagination({
         <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
         </svg>
-        Previous
+        <span className={arrowLabelClass}>Previous</span>
       </button>
 
       {/* Page Numbers */}
-      <div className="flex items-center gap-1">
+      <div className={`flex items-center gap-1 ${compact ? 'flex-wrap justify-center @max-md:gap-0' : ''}`}>
         {pageNumbers.map((page, index) => {
           if (page === 'ellipsis') {
             return (
               <span
                 key={`ellipsis-${index}`}
-                className="px-2 py-1 text-sm text-gray-400"
+                className={`px-2 py-1 text-sm text-gray-400 ${compact ? '@max-md:px-1' : ''}`}
               >
                 ...
               </span>
@@ -108,10 +115,10 @@ export default function Pagination({
               key={page}
               onClick={() => onPageChange(page)}
               disabled={isCurrentPage}
-              className={`min-w-[2rem] px-3 py-1 text-sm rounded-md ${
+              className={`min-w-[2rem] px-3 py-1 text-sm rounded-md ${buttonFocusClass} ${compact ? '@max-md:px-1.5' : ''} ${
                 isCurrentPage
                   ? 'bg-github-green-600 text-white font-medium'
-                  : 'text-gray-300 hover:bg-gray-700'
+                  : inactivePageClass
               }`}
               aria-label={`Page ${page}`}
               aria-current={isCurrentPage ? 'page' : undefined}
@@ -122,22 +129,24 @@ export default function Pagination({
         })}
       </div>
 
-      {/* Next Button */}
-      <button
-        onClick={() => onPageChange(currentPage + 1)}
-        disabled={!hasNext}
-        className={`flex items-center gap-1 px-2 py-1 text-sm ${
-          hasNext
-            ? 'text-github-green-500 hover:text-github-green-600 cursor-pointer'
-            : 'text-gray-400 cursor-not-allowed'
-        }`}
-        aria-label="Next page"
-      >
-        Next
-        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-        </svg>
-      </button>
+      <div className="flex items-center gap-2">
+        {/* Next Button */}
+        <button
+          onClick={() => onPageChange(currentPage + 1)}
+          disabled={!hasNext}
+          className={`flex items-center gap-1 px-2 py-1 text-sm ${buttonFocusClass} ${
+            hasNext
+              ? 'text-github-green-500 hover:text-github-green-600 cursor-pointer'
+              : 'text-gray-400 cursor-not-allowed'
+          }`}
+          aria-label="Next page"
+        >
+          <span className={arrowLabelClass}>Next</span>
+          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+          </svg>
+        </button>
+      </div>
     </nav>
   );
 }

@@ -246,19 +246,35 @@ describe('GET /api/search/keyword', () => {
     assert.ok(body.results.every((r: any) => r.type === 'memo'));
   });
 
-  it('should respect limit parameter', async () => {
-    createMemo(app.db, { bodyMd: 'api_limit_gamma first' });
-    createMemo(app.db, { bodyMd: 'api_limit_gamma second' });
-    createMemo(app.db, { bodyMd: 'api_limit_gamma third' });
+  it('returns the filtered issue count before pagination and counts each issue once', async () => {
+    const q = 'paginationkeywordgamma';
+    const matchingIds = Array.from({ length: 101 }, () =>
+      createTask(app.db, { title: q, bodyMd: '', status: 'next' }).id
+    );
+    addComment(app.db, matchingIds[0], q);
+    addComment(app.db, matchingIds[0], q);
+    createTask(app.db, { title: q, bodyMd: '', status: 'done' });
+    createMemo(app.db, { bodyMd: q });
 
-    const res = await app.inject({
-      method: 'GET',
-      url: '/api/search/keyword?q=api_limit_gamma&limit=1',
-    });
+    const search = async (limit: number, offset: number, pageLength: number) => {
+      const query = new URLSearchParams({
+        q, types: 'task', status: 'next', limit: String(limit), offset: String(offset),
+      });
+      const response = await app.inject(`/api/search/keyword?${query}`);
+      assert.equal(response.statusCode, 200, response.body);
+      const page = response.json();
+      assert.equal(page.total, 101);
+      assert.equal(page.results.length, pageLength);
+      assert.equal(page.limit, limit);
+      assert.equal(page.offset, offset);
+      return page.results.map((result: { id: number }) => result.id);
+    };
 
-    assert.strictEqual(res.statusCode, 200);
-    const body = JSON.parse(res.payload);
-    assert.strictEqual(body.results.length, 1);
+    const first = await search(100, 0, 100);
+    const last = await search(100, 100, 1);
+    assert.deepEqual(new Set([...first, ...last]), new Set(matchingIds));
+    assert.deepEqual(await search(50, 50, 50), first.slice(50));
+    await search(50, 150, 0);
   });
 
   it('should return empty results for non-matching query', async () => {

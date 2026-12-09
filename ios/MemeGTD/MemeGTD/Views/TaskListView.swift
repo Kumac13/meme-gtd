@@ -34,7 +34,7 @@ struct TaskListView: View {
     var body: some View {
         StandardIssueList(
             items: taskStore.tasks,
-            hasMore: taskStore.hasMore,
+            hasMore: taskStore.hasMore && !viewModel.isLoading,
             onSelect: { task in
                 navigationPath.append(
                     TaskRoute(taskId: task.id, initialTitle: task.title)
@@ -53,11 +53,13 @@ struct TaskListView: View {
                 )
             }
         }
-        .contentMargins(.bottom, IssueListSwitcher.height, for: .scrollContent)
+        .id(viewModel.pageSize)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            pageSizeMenu
+                .padding(.bottom, IssueListSwitcher.height)
+        }
         .issueListRefreshable(scheduler: dataSources.syncScheduler) {
-            if let response = await viewModel.fetchTasks() {
-                viewModel.applyTasks(response)
-            }
+            await viewModel.loadTasks()
         }
         .safeAreaInset(edge: .top) {
             VStack(spacing: 0) {
@@ -231,13 +233,36 @@ struct TaskListView: View {
             viewModel.dataSources = dataSources
             // Tasks render first; labels/projects only feed the filter
             // pickers and must not block the list (see MemoListView).
-            if taskStore.tasks.isEmpty {
-                await viewModel.loadTasks()
-            }
+            await viewModel.loadTasks(ifNeeded: true)
             async let labels: Void = viewModel.loadLabels()
             async let projects: Void = viewModel.loadProjects()
             _ = await (labels, projects)
         }
+    }
+
+    private var pageSizeMenu: some View {
+        HStack {
+            Spacer()
+            Menu {
+                ForEach(TaskListViewModel.PageSize.allCases, id: \.self) { size in
+                    Button {
+                        Task { await viewModel.setPageSize(size) }
+                    } label: {
+                        if viewModel.pageSize == size {
+                            Label("\(size.rawValue) per load", systemImage: "checkmark")
+                        } else {
+                            Text("\(size.rawValue) per load")
+                        }
+                    }
+                }
+            } label: {
+                Label("\(viewModel.pageSize.rawValue) per load", systemImage: "chevron.up.chevron.down")
+                    .font(.subheadline)
+                    .padding(.horizontal, 16)
+                    .frame(minHeight: 44)
+            }
+        }
+        .background(.bar)
     }
 
     // MARK: - Filter Display Labels

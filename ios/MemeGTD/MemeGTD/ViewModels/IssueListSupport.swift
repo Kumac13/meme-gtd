@@ -13,13 +13,19 @@ protocol IssueListStateProviding: ObservableObject {
 }
 
 extension IssueListStateProviding {
-    func performLoadMore(_ operation: () async throws -> Void) async {
+    func performLoadMore(
+        isCurrent: () -> Bool = { true },
+        _ operation: () async throws -> Void
+    ) async {
         guard !isLoadingMore else { return }
         isLoadingMore = true
-        defer { isLoadingMore = false }
+        defer {
+            if isCurrent() { isLoadingMore = false }
+        }
         do { try await operation() }
         catch is CancellationError { logger.info("performLoadMore cancelled: \(String(describing: Self.self))") }
         catch {
+            guard isCurrent() else { return }
             self.error = error.localizedDescription
             logger.error("performLoadMore error (\(String(describing: Self.self))): \(error.localizedDescription)")
         }

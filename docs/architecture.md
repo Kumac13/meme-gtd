@@ -223,7 +223,7 @@ Links は `ListPageLayout` と一覧用フィルタを共有し、起点選択�
 
 - **FTS5ではなくLIKEを採用**: FTS5のunicode61トークナイザーは日本語の単語境界を認識しないため（`packages/db/src/searchRepository.ts`）。FTS5化の提案は不要
 - コメントも検索対象: mgtdのコメントは「追記メモ」として重要情報を含む
-- 結果はissue単位でグルーピングし、マッチ箇所（matches配列）を切り詰めずに返す
+- 結果は Issue 単位でグループ化してからページを切り出し、マッチ箇所（matches 配列）を切り詰めずに返す。ページングの応答仕様は `docs/api-filtering.md` を参照。
 - title/bodyMdは常に返す: マッチ内容がどのissueに属するか判断するための文脈情報
 
 ### 検索結果コピー（`POST /api/search/export`）の設計意図
