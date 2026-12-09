@@ -49,7 +49,7 @@ final class LocalSearchDataSourceTests: XCTestCase {
 
         let response = try await keyword("banana")
         XCTAssertEqual(Set(response.results.map { $0.id }), Set([memo.id, task.id]))
-        XCTAssertEqual(response.total, 2)
+        XCTAssertEqual(response.total, 2, "Server shape: total is the returned page length")
 
         let memoHit = try XCTUnwrap(response.results.first(where: { $0.id == memo.id }))
         XCTAssertEqual(memoHit.type, "memo")
@@ -274,7 +274,6 @@ final class LocalSearchDataSourceTests: XCTestCase {
         XCTAssertEqual(response.results.count, 1)
         XCTAssertEqual(response.limit, 1)
         XCTAssertEqual(response.offset, 1)
-        XCTAssertEqual(response.total, 3)
         // updated_at DESC: offset 1 of [item 2, item 1, item 0] is item 1.
         XCTAssertEqual(response.results[0].bodyMd, "pagetest item 1")
     }
