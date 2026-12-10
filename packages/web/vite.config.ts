@@ -6,8 +6,6 @@ export default defineConfig({
   plugins: [
     react(),
     VitePWA({
-      // 開いている画面が参照する旧チャンクを、画面を閉じるまで保持する。
-      registerType: 'prompt',
       injectRegister: false,
       minify: false,
       manifest: {
@@ -34,17 +32,19 @@ export default defineConfig({
         mode: 'development',
         globPatterns: ['**/*.{js,css,html,ico,png,svg}'],
         cleanupOutdatedCaches: true,
-        navigateFallbackDenylist: [
-          /^\/(?:assets|api)(?:\/|$)/,
-          /^\/(?:articles|memos|tasks)\/\d+\/?(?:\?|$)/,
-        ],
-        // A personalized document always comes from the network. The cached
-        // generic shell is only a fallback when the network is unavailable.
+        // 開いた画面はそのままに、新しいナビゲーションから更新を適用する。
+        skipWaiting: true,
+        directoryIndex: null,
+        navigateFallback: null,
+        // オンラインでは最新のHTMLを取得し、通信不可のときだけ共通画面に戻す。
         runtimeCaching: [{
           urlPattern: ({ request, sameOrigin, url }) => request.mode === 'navigate' && sameOrigin &&
-            /^\/(?:articles|memos|tasks)\/\d+\/?$/.test(url.pathname),
+            !/^\/(?:assets|api)(?:\/|$)/.test(url.pathname) && !/\.[^/]+$/.test(url.pathname),
           handler: 'NetworkOnly',
-          options: { precacheFallback: { fallbackURL: 'index.html' } },
+          options: {
+            fetchOptions: { cache: 'no-cache' },
+            precacheFallback: { fallbackURL: 'index.html' },
+          },
         }],
         sourcemap: false,
         maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
