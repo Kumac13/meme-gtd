@@ -239,6 +239,10 @@ stateDiagram-v2
 
 ---
 
+### 4.14 Mermaid 図（Web）
+
+Web の Markdown に含まれる Mermaid 図は、本文内と `Open diagram` で開く専用画面で拡大・縮小、表示範囲の移動、`Fit` での全体表示ができる。`Save PNG` と `Save SVG` は画面で表示中の範囲に関係なく、図全体を保存する。PNG の解像度は元の SVG の `viewBox` の各辺の 2 倍とする。
+
 ## 5. CLI インターフェイス（概要）
 
 - ローカル環境での主要な操作窓口は `mgtd` コマンドラインとする。
