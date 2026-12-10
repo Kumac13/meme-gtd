@@ -27,19 +27,6 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   const register = () => {
     void navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`, {
       scope: import.meta.env.BASE_URL,
-      updateViaCache: 'none',
-    }).then((registration) => {
-      // インストール済みPWAが画面を開いたまま復帰した場合も更新を確認する。
-      const checkForUpdate = () => {
-        if (document.visibilityState === 'visible' && navigator.onLine) {
-          void registration.update().catch(error => console.warn('Service worker update check failed:', error));
-        }
-      };
-      document.addEventListener('visibilitychange', checkForUpdate);
-      window.addEventListener('online', checkForUpdate);
-      window.addEventListener('pageshow', (event) => {
-        if (event.persisted) checkForUpdate();
-      });
     }).catch(error => console.error('Service worker registration failed:', error));
   };
   const scheduleRegistration = () => {

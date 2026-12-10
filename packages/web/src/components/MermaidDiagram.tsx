@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import mermaid from 'mermaid';
-import { MermaidDiagramViewer } from './MermaidDiagramViewer';
+import { MermaidDiagramOverlay, MermaidDiagramViewer } from './MermaidDiagramViewer';
 import { diagramSize } from '../utils/mermaidExport';
 
 let mermaidInitialized = false;
@@ -17,12 +17,12 @@ function initializeMermaid() {
   mermaidInitialized = true;
 }
 
-interface MermaidDiagramProps {
+interface RenderedMermaidDiagramProps {
   chart: string;
-  page?: boolean;
+  onOpen?: (button: HTMLButtonElement) => void;
 }
 
-function RenderedMermaidDiagram({ chart, page = false }: MermaidDiagramProps) {
+function RenderedMermaidDiagram({ chart, onOpen }: RenderedMermaidDiagramProps) {
   const [error, setError] = useState<string | null>(null);
   const [diagram, setDiagram] = useState<{ markup: string; width: number; height: number } | null>(null);
 
@@ -32,8 +32,7 @@ function RenderedMermaidDiagram({ chart, page = false }: MermaidDiagramProps) {
 
     async function renderDiagram() {
       try {
-        const id = `mermaid-${++nextDiagramId}`;
-        const { svg: markup } = await mermaid.render(id, chart);
+        const { svg: markup } = await mermaid.render(`mermaid-${++nextDiagramId}`, chart);
         if (!active) return;
         const svg = new DOMParser().parseFromString(markup, 'text/html').querySelector('svg');
         if (!svg) throw new Error('Missing diagram SVG');
@@ -62,10 +61,24 @@ function RenderedMermaidDiagram({ chart, page = false }: MermaidDiagramProps) {
     );
   }
 
-  if (!diagram) return <p role="status" className="mb-4 text-sm text-gray-600">Loading diagram…</p>;
-  return <MermaidDiagramViewer chart={chart} page={page} {...diagram} />;
+  if (!diagram) return <p role="status">Loading diagram…</p>;
+  return <MermaidDiagramViewer {...diagram} onOpen={onOpen} />;
 }
 
-export function MermaidDiagram(props: MermaidDiagramProps) {
-  return <RenderedMermaidDiagram key={props.chart} {...props} />;
+function MermaidDiagramBlock({ chart }: { chart: string }) {
+  const [opener, setOpener] = useState<HTMLButtonElement | null>(null);
+  return (
+    <>
+      <RenderedMermaidDiagram chart={chart} onOpen={setOpener} />
+      {opener && (
+        <MermaidDiagramOverlay opener={opener} onClose={() => setOpener(null)}>
+          <RenderedMermaidDiagram chart={chart} />
+        </MermaidDiagramOverlay>
+      )}
+    </>
+  );
+}
+
+export function MermaidDiagram({ chart }: { chart: string }) {
+  return <MermaidDiagramBlock key={chart} chart={chart} />;
 }

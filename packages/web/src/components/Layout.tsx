@@ -1,11 +1,10 @@
 import { useInitialCommentNavigation } from '../hooks/useInitialComment';
 import { Suspense } from "react";
 import LoadingState from "./LoadingState";
-import AppUpdateNotice from "./AppUpdateNotice";
 import { Link, Outlet, useLocation } from "react-router-dom";
 import { FRAME_WIDTH } from "../utils/pageWidth";
 
-export default function Layout({ updateAvailable }: { updateAvailable: boolean }) {
+export default function Layout() {
   const location = useLocation();
   useInitialCommentNavigation(location.pathname);
   const isMemosRoute = location.pathname === "/" || location.pathname.startsWith("/memos");
@@ -117,7 +116,6 @@ export default function Layout({ updateAvailable }: { updateAvailable: boolean }
             </div>
           </div>
         </nav>
-        {updateAvailable && <AppUpdateNotice />}
       </header>
       <main className={isMemosRoute ? `${mainWidth} mx-auto sm:py-4 sm:px-6 lg:px-8 bg-white sm:bg-transparent` : `${mainWidth} mx-auto py-4 sm:px-6 lg:px-8`}>
         <Suspense fallback={<LoadingState message="Loading..." />}>

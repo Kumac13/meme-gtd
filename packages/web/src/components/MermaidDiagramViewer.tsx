@@ -1,25 +1,20 @@
-import { useId, useMemo, useRef, useState, type PointerEvent } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
-import { FiMaximize2, FiMinus, FiPlus } from 'react-icons/fi';
+import { useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import { FiMaximize2, FiMinus, FiPlus, FiX } from 'react-icons/fi';
 import { saveMermaidDiagram } from '../utils/mermaidExport';
-import { mermaidViewerPath, type MermaidViewerLocationState } from '../utils/mermaidViewerRoute';
+import styles from './MermaidDiagramViewer.module.css';
 
 const zoomLevels = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4, 6, 8];
 const fitLevel = zoomLevels.indexOf(1);
-const controlClass = 'inline-flex min-h-8 items-center gap-1 rounded px-2 text-xs font-medium text-gray-700 hover:bg-gray-100 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-blue-600';
 
 interface MermaidDiagramViewerProps {
-  chart: string;
   markup: string;
   width: number;
   height: number;
-  page: boolean;
+  onOpen?: (button: HTMLButtonElement) => void;
 }
 
-export function MermaidDiagramViewer({ chart, markup, width, height, page }: MermaidDiagramViewerProps) {
-  const location = useLocation();
-  const navigate = useNavigate();
-  const openerId = useId();
+export function MermaidDiagramViewer({ markup, width, height, onOpen }: MermaidDiagramViewerProps) {
   const viewportRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<HTMLDivElement>(null);
   const drag = useRef<{ pointerId: number; x: number; y: number; left: number; top: number } | null>(null);
@@ -29,17 +24,7 @@ export function MermaidDiagramViewer({ chart, markup, width, height, page }: Mer
   const [error, setError] = useState('');
   const scale = zoomLevels[level];
   const diagramHtml = useMemo(() => ({ __html: markup }), [markup]);
-
-  function openDiagram() {
-    const state: MermaidViewerLocationState = {
-      chart,
-      source: location,
-      openerId,
-      scrollX: window.scrollX,
-      scrollY: window.scrollY,
-    };
-    navigate(mermaidViewerPath, { state });
-  }
+  const inline = onOpen !== undefined;
 
   function startPan(event: PointerEvent<HTMLDivElement>) {
     const viewport = event.currentTarget;
@@ -87,28 +72,26 @@ export function MermaidDiagramViewer({ chart, markup, width, height, page }: Mer
   }
 
   return (
-    <div className={`mermaid-diagram flex min-w-0 flex-col overflow-hidden rounded-lg border border-gray-200 bg-white ${page ? 'min-h-0 flex-1' : 'mb-4'}`}>
-      <div role="group" aria-label="Diagram controls" className="flex flex-wrap items-center gap-x-1 border-b border-gray-200 px-2 py-1">
-        <button className={controlClass} type="button" aria-label="Zoom out" disabled={level === 0} onClick={() => setLevel(level - 1)}>
+    <div className={`mermaid-diagram ${styles.viewer} ${inline ? styles.inline : styles.full}`}>
+      <div role="group" aria-label="Diagram controls" className={styles.toolbar}>
+        <button className={styles.control} type="button" aria-label="Zoom out" disabled={level === 0} onClick={() => setLevel(level - 1)}>
           <FiMinus aria-hidden="true" />
         </button>
-        <output aria-label="Diagram zoom" className="min-w-10 text-center text-xs tabular-nums text-gray-600">
-          {Math.round(scale * 100)}%
-        </output>
-        <button className={controlClass} type="button" aria-label="Zoom in" disabled={level === zoomLevels.length - 1} onClick={() => setLevel(level + 1)}>
+        <output aria-label="Diagram zoom" className={styles.zoom}>{Math.round(scale * 100)}%</output>
+        <button className={styles.control} type="button" aria-label="Zoom in" disabled={level === zoomLevels.length - 1} onClick={() => setLevel(level + 1)}>
           <FiPlus aria-hidden="true" />
         </button>
-        <button className={controlClass} type="button" onClick={fitDiagram}>Fit</button>
-        <div className="ml-auto flex flex-wrap gap-x-1">
-          <button className={controlClass} type="button" disabled={exporting} onClick={() => void download('png')}>Save PNG</button>
-          <button className={controlClass} type="button" disabled={exporting} onClick={() => void download('svg')}>Save SVG</button>
-          {!page && (
-            <button id={openerId} type="button" onClick={openDiagram} className={controlClass}>
+        <button className={styles.control} type="button" onClick={fitDiagram}>Fit</button>
+        <div className={styles.actions}>
+          <button className={styles.control} type="button" disabled={exporting} onClick={() => void download('png')}>Save PNG</button>
+          <button className={styles.control} type="button" disabled={exporting} onClick={() => void download('svg')}>Save SVG</button>
+          {onOpen && (
+            <button type="button" onClick={(event) => onOpen(event.currentTarget)} className={styles.control}>
               <FiMaximize2 aria-hidden="true" /> Open diagram
             </button>
           )}
         </div>
-        {error && <p role="alert" className="w-full px-2 py-1 text-xs text-red-700">{error}</p>}
+        {error && <p role="alert" className={styles.error}>{error}</p>}
       </div>
       <div
         ref={viewportRef}
@@ -118,16 +101,83 @@ export function MermaidDiagramViewer({ chart, markup, width, height, page }: Mer
         onPointerDown={startPan}
         onPointerMove={movePan}
         onLostPointerCapture={finishPan}
-        className={`overflow-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-600 ${dragging ? 'cursor-grabbing select-none' : ''} ${page ? 'flex-1 [container-type:size]' : 'p-4 [container-type:inline-size]'}`}
-        style={page || scale <= 1 ? undefined : { maxHeight: '70dvh' }}
+        className={`${styles.viewport} ${dragging ? styles.dragging : ''}`}
+        style={inline && scale > 1 ? { maxHeight: '70dvh' } : undefined}
       >
         <div
           ref={svgRef}
-          className={`${page ? 'mx-auto' : ''} [&>svg]:block [&>svg]:h-auto! [&>svg]:w-full! [&>svg]:max-w-none! ${scale > 1 && !dragging ? 'cursor-grab' : ''}`}
-          style={{ width: page ? `min(${scale * 100}cqw, ${scale * 100 * width / height}cqh)` : `min(${scale * 100}cqw, ${scale * width}px)` }}
+          className={`${styles.svg} ${scale > 1 && !dragging ? styles.grab : ''}`}
+          style={{ width: inline ? `min(${scale * 100}cqw, ${scale * width}px)` : `min(${scale * 100}cqw, ${scale * 100 * width / height}cqh)` }}
           dangerouslySetInnerHTML={diagramHtml}
         />
       </div>
     </div>
+  );
+}
+
+interface MermaidDiagramOverlayProps {
+  opener: HTMLButtonElement;
+  onClose: () => void;
+  children: ReactNode;
+}
+
+export function MermaidDiagramOverlay({ opener, onClose, children }: MermaidDiagramOverlayProps) {
+  const titleId = useId();
+  const overlayRef = useRef<HTMLDivElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+
+  useLayoutEffect(() => {
+    const overlay = overlayRef.current;
+    const root = document.getElementById('root');
+    const previousInert = root?.inert;
+    overlay?.showPopover?.();
+    if (root) root.inert = true;
+    closeRef.current?.focus({ preventScroll: true });
+    return () => {
+      overlay?.hidePopover?.();
+      if (root) root.inert = previousInert ?? false;
+      opener.focus({ preventScroll: true });
+    };
+  }, [opener]);
+
+  function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      onClose();
+      return;
+    }
+    if (event.key !== 'Tab') return;
+    const focusable = event.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled), [tabindex="0"]');
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last?.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first?.focus();
+    }
+  }
+
+  return createPortal(
+    <div
+      ref={overlayRef}
+      popover="manual"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby={titleId}
+      onKeyDown={handleKeyDown}
+      className={styles.overlay}
+    >
+      <div className={styles.overlayHeader}>
+        <h2 id={titleId}>Mermaid diagram</h2>
+        <button ref={closeRef} type="button" className={styles.control} onClick={onClose}>
+          <FiX aria-hidden="true" /> Close diagram
+        </button>
+      </div>
+      {children}
+    </div>,
+    document.body,
   );
 }
