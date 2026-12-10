@@ -2,7 +2,7 @@
 
 GTD (Getting Things Done) ベースのローカルファースト個人タスク管理ツール。
 CLI（`mgtd`）・REST API・Web UI・Chrome拡張・iOSアプリからメモ / タスク / 記事を一元管理する。
-Web の Task 一覧では、1ページの件数を50件と100件から選べる。
+Web・iOS の Task 一覧では、一度に読み込む件数を50件と100件から選べる。
 iOS の下部タブで Memo・Task・Article の一覧を切り替えられる。
 iOSのServerモードでは、圏外でもメモの記入、メモ・Task・Articleへのコメント追加、白紙・取得済みTemplateからの手動Article作成ができる。アプリの実行中または次回起動時に自動同期する。
 iOS ではメモ一覧やメモ・タスク・コメントの詳細画面で本文を長押しして、見出し・段落・箇条書きをまたいで選んだ範囲をコピーできる。
@@ -134,6 +134,7 @@ MCP から Task とコメントを作成できます。AI はすべての Task �
 
 - Memo/Task/Article 一覧・詳細・作成・編集・削除（Markdown表示）
 - Web と iOS の Task 詳細で、本文とコメントの Markdown 表を表示
+- Web の Mermaid 図を本文内や専用ビューで拡大・縮小し、図全体を PNG・SVG で保存
 - Task / Article の作成時テンプレート
 - コメント投稿・編集・削除、Bookmark、Task Status変更
 - Link管理（親子関係・関連付け）、Project管理（Board/Tableビュー対応）

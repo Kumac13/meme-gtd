@@ -1,0 +1,148 @@
+.viewer {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--color-gray-200);
+  border-radius: .5rem;
+  background: white;
+}
+
+.inline {
+  margin-bottom: 1rem;
+}
+
+.full {
+  min-height: 0;
+  flex: 1;
+}
+
+.toolbar,
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: .25rem;
+}
+
+.toolbar {
+  padding: .25rem .5rem;
+  border-bottom: 1px solid var(--color-gray-200);
+}
+
+.actions {
+  margin-inline-start: auto;
+}
+
+.control {
+  display: inline-flex;
+  min-height: 2rem;
+  align-items: center;
+  gap: .25rem;
+  padding-inline: .5rem;
+  border-radius: .25rem;
+  color: var(--color-gray-700);
+  font-size: .75rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.control:hover {
+  background: var(--color-gray-100);
+}
+
+.control:disabled {
+  opacity: .4;
+  cursor: default;
+}
+
+.control:focus-visible,
+.viewport:focus-visible {
+  outline: 2px solid #2563eb;
+}
+
+.viewport:focus-visible {
+  outline-offset: -2px;
+}
+
+.zoom {
+  min-width: 2.5rem;
+  color: var(--color-gray-600);
+  font-size: .75rem;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.error {
+  width: 100%;
+  padding: .25rem .5rem;
+  color: var(--color-red-700);
+  font-size: .75rem;
+}
+
+.viewport {
+  overflow: auto;
+}
+
+.inline .viewport {
+  padding: 1rem;
+  container-type: inline-size;
+}
+
+.full .viewport {
+  flex: 1;
+  container-type: size;
+  overscroll-behavior: contain;
+}
+
+.full .svg {
+  margin-inline: auto;
+}
+
+.svg > svg {
+  display: block;
+  width: 100% !important;
+  max-width: none !important;
+  height: auto !important;
+}
+
+.grab {
+  cursor: grab;
+}
+
+.dragging {
+  cursor: grabbing;
+  user-select: none;
+}
+
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  width: 100%;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  flex-direction: column;
+  gap: .75rem;
+  margin: 0;
+  padding: max(.75rem, env(safe-area-inset-top, 0px)) max(.75rem, env(safe-area-inset-right, 0px)) max(.75rem, env(safe-area-inset-bottom, 0px)) max(.75rem, env(safe-area-inset-left, 0px));
+  overflow: hidden;
+  overscroll-behavior: contain;
+  border: 0;
+  color: var(--color-gray-900);
+  background: var(--color-gray-50);
+}
+
+.overlayHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+}
+
+.overlayHeader h2 {
+  font-size: 1.125rem;
+  font-weight: 600;
+}
