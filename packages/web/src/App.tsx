@@ -11,6 +11,7 @@ import ProjectDefaultRedirect from "./components/ProjectDefaultRedirect";
 import { ArticleList } from "./pages/Articles/ArticleList";
 import { ArticleReader } from "./pages/Articles/ArticleReader";
 import LoadingState from "./components/LoadingState";
+import { useAppUpdateAvailable } from "./components/AppUpdateNotice";
 import { mermaidViewerPath, type MermaidViewerLocationState } from "./utils/mermaidViewerRoute";
 
 const MermaidDiagramPage = lazy(() => import("./pages/MermaidDiagramPage"));
@@ -32,6 +33,7 @@ const LinksPage = lazy(() => import("./pages/LinksPage"));
 const ActivityLogPage = lazy(() => import("./pages/ActivityLog"));
 
 function AppRoutes() {
+  const updateAvailable = useAppUpdateAvailable();
   const location = useLocation();
   const viewerOpen = location.pathname === mermaidViewerPath;
   const viewerState = viewerOpen ? location.state as MermaidViewerLocationState | null : null;
@@ -51,7 +53,7 @@ function AppRoutes() {
       {/* 図を開いている間も元の画面を維持し、編集中の内容を保持する。 */}
       {(!viewerOpen || viewerState) && <div hidden={viewerOpen}>
         <Routes location={viewerState?.source ?? location}>
-          <Route path="/" element={<NuqsAdapter><Layout /></NuqsAdapter>}>
+          <Route path="/" element={<NuqsAdapter><Layout updateAvailable={updateAvailable} /></NuqsAdapter>}>
             <Route index element={<Navigate to="/memos" replace />} />
             <Route path="memos" element={<MemosList />} />
             <Route path="memos/new" element={<MemoNew />} />
@@ -82,7 +84,7 @@ function AppRoutes() {
       </div>}
       {viewerOpen && (
         <Suspense fallback={<LoadingState message="Loading diagram…" />}>
-          <MermaidDiagramPage />
+          <MermaidDiagramPage updateAvailable={updateAvailable} />
         </Suspense>
       )}
     </>

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 
-export default function AppUpdateNotice() {
+export function useAppUpdateAvailable() {
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
@@ -16,10 +16,12 @@ export default function AppUpdateNotice() {
     return () => serviceWorker.removeEventListener('controllerchange', handleControllerChange);
   }, []);
 
-  if (!ready) return null;
+  return ready;
+}
 
+export default function AppUpdateNotice() {
   return (
-    <div className="sticky top-0 z-50 flex items-center justify-between gap-3 border-b border-blue-200 bg-blue-50 px-4 py-2 text-sm text-gray-900">
+    <div className="flex items-center justify-between gap-3 border-t border-blue-200 bg-blue-50 px-4 py-2 text-sm text-gray-900">
       <p role="status">An update is ready. Save any edits before reloading.</p>
       <button
         type="button"
