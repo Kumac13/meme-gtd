@@ -12,13 +12,13 @@
   },
   "dependencies": {
     "meme-gtd-config": "workspace:*",
-    "pino": "^9.2.0",
-    "pino-pretty": "^11.2.0",
-    "pino-roll": "^2.1.0"
+    "pino": "^10.4.0",
+    "pino-pretty": "^13.2.0",
+    "pino-roll": "^4.0.0"
   },
   "devDependencies": {
-    "@types/node": "^22.0.0",
-    "rimraf": "^5.0.7",
-    "typescript": "^5.5.4"
+    "@types/node": "^26.6.11",
+    "rimraf": "^6.1.4",
+    "typescript": "^7.0.2"
   }
 }

@@ -26,31 +26,31 @@
   "author": "",
   "license": "MIT",
   "dependencies": {
-    "@fastify/cors": "10.0.1",
-    "@fastify/multipart": "^9.3.0",
-    "@fastify/static": "^8.3.0",
+    "@fastify/cors": "11.4.3",
+    "@fastify/multipart": "^10.1.9",
+    "@fastify/static": "^11.0.0",
     "@fastify/swagger": "^9.5.2",
-    "@fastify/swagger-ui": "^5.2.0",
-    "fastify": "^5.2.0",
-    "fastify-type-provider-zod": "^4.0.2",
+    "@fastify/swagger-ui": "^6.1.5",
+    "fastify": "^5.12.8",
+    "fastify-type-provider-zod": "^7.0.0",
     "meme-gtd-config": "workspace:*",
     "meme-gtd-core": "workspace:*",
     "meme-gtd-db": "workspace:*",
     "meme-gtd-logger": "workspace:*",
     "meme-gtd-shared": "workspace:*",
-    "yaml": "^2.8.1",
-    "zod": "^3.23.8"
+    "yaml": "^2.9.1",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@eslint/js": "^9.9.0",
-    "@redocly/cli": "^1.25.14",
-    "@types/better-sqlite3": "^7.6.8",
-    "@types/node": "^22.0.0",
+    "@eslint/js": "^10.0.1",
+    "@redocly/cli": "^2.87.0",
+    "@types/better-sqlite3": "^9.6.0",
+    "@types/node": "^26.6.11",
     "@typescript-eslint/eslint-plugin": "^8.0.0",
     "@typescript-eslint/parser": "^8.0.0",
-    "eslint": "^9.9.0",
-    "tsx": "^4.19.2",
-    "typescript": "^5.5.4",
-    "zod-to-json-schema": "^3.24.6"
+    "eslint": "^10.16.0",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "zod-to-json-schema": "^3.25.2"
   }
 }
