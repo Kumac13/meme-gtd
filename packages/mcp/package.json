@@ -15,15 +15,15 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
-    "zod": "^3.25.76"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@types/node": "^22.0.0",
+    "@types/node": "^26.6.11",
     "meme-gtd-api": "workspace:*",
     "meme-gtd-config": "workspace:*",
     "meme-gtd-db": "workspace:*",
-    "rimraf": "^5.0.7",
-    "tsx": "^4.19.2",
-    "typescript": "^5.5.4"
+    "rimraf": "^6.1.4",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
   }
 }
