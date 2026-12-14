@@ -41,6 +41,10 @@ nonisolated final class LocalMemoDataSource: MemoDataSource {
         }
     }
 
+    func listAllMemos(filters: [URLQueryItem]) async throws -> [Memo] {
+        try await listMemos(queryItems: filters).data
+    }
+
     // MARK: - Get
 
     func getMemo(id: Int) async throws -> Memo {

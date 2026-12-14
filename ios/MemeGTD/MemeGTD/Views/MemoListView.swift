@@ -62,62 +62,62 @@ struct MemoListView: View {
     private var referenceLoad: MemoListViewModel.ReferenceLoad {
         .init(
             revision: viewModel.referenceRevision,
-            sources: memoStore.memos.map(MemoListViewModel.ReferenceSource.init).filter(\.hasReference)
+            memos: memoStore.memos
         )
     }
 
     var body: some View {
         ScrollViewReader { proxy in
-                ScrollView {
-                    VStack(spacing: 0) {
-                        if !memoStore.hasMore && !memoStore.memos.isEmpty {
-                            Text("No older memos")
-                                .font(.caption)
-                                .foregroundColor(Color(.systemGray))
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 12)
-                        }
+            ScrollView {
+                LazyVStack(spacing: 0) {
+                    if !memoStore.hasMore && !memoStore.memos.isEmpty {
+                        Text("No older memos")
+                            .font(.caption)
+                            .foregroundColor(Color(.systemGray))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 12)
+                    }
 
                     let memos = displayedMemos
-                    ForEach(Array(memos.enumerated()), id: \.element.id) { index, memo in
+                    ForEach(memos.enumerated(), id: \.element.id) { index, memo in
                         let previousMemo = index > 0 ? memos[index - 1] : nil
 
                         let currentBucket = TimelineHelpers.getTimelineDateBucket(iso: memo.createdAt)
                         let previousBucket = previousMemo.map { TimelineHelpers.getTimelineDateBucket(iso: $0.createdAt) }
                         let bucketChanged = previousBucket == nil || currentBucket != previousBucket
 
-                        if bucketChanged {
-                            TimelineDateHeader(bucket: currentBucket)
-                        }
-
                         let showTimestamp = bucketChanged || TimelineHelpers.shouldShowGapTimestamp(
                             previousIso: previousMemo?.createdAt,
                             currentIso: memo.createdAt
                         )
 
-                        if showTimestamp {
-                            TimelineTimestamp(text: TimelineHelpers.formatTimelineTime(iso: memo.createdAt))
+                        VStack(spacing: 0) {
+                            if bucketChanged {
+                                TimelineDateHeader(bucket: currentBucket)
+                            }
+                            if showTimestamp {
+                                TimelineTimestamp(text: TimelineHelpers.formatTimelineTime(iso: memo.createdAt))
+                            }
+                            let openMemo = {
+                                HapticManager.impact(.medium)
+                                navigationPath.append(MemoRoute(
+                                    memoId: memo.id,
+                                    initialTitle: Memo.detailTitle(from: memo.bodyMd)
+                                ))
+                            }
+                            MemoTimelineItem(
+                                memo: memo,
+                                pending: pendingThreads.contains(memo.id),
+                                snippet: viewModel.searchMatchInfos[memo.id],
+                                searchQuery: !viewModel.searchQuery.isEmpty ? viewModel.searchQuery : nil,
+                                issueReferenceTitles: viewModel.referenceTitles[.init(memo)] ?? .init(),
+                                onIssueTap: { id, type in
+                                    IssueRouteDestination(id: id, type: type, title: "")?.append(to: &navigationPath)
+                                },
+                                onOpen: openMemo
+                            )
+                            .padding(.horizontal, 16)
                         }
-
-                        let openMemo = {
-                            HapticManager.impact(.medium)
-                            navigationPath.append(MemoRoute(
-                                memoId: memo.id,
-                                initialTitle: Memo.detailTitle(from: memo.bodyMd)
-                            ))
-                        }
-                        MemoTimelineItem(
-                            memo: memo,
-                            pending: pendingThreads.contains(memo.id),
-                            snippet: viewModel.searchMatchInfos[memo.id],
-                            searchQuery: !viewModel.searchQuery.isEmpty ? viewModel.searchQuery : nil,
-                            issueReferenceTitles: viewModel.referenceTitles[.init(memo)] ?? .init(),
-                            onIssueTap: { id, type in
-                                IssueRouteDestination(id: id, type: type, title: "")?.append(to: &navigationPath)
-                            },
-                            onOpen: openMemo
-                        )
-                        .padding(.horizontal, 16)
                         .id(memo.id)
                     }
 
