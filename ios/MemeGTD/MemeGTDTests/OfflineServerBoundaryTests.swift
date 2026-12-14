@@ -35,6 +35,21 @@ private class ServerFixtureProtocol: URLProtocol {
             return (200, #"{"id":42,"type":"task","title":"Edited","bodyMd":"changed","status":"open","taskKind":"action","isAllDay":false,"isBookmarked":false,"isDeleted":false,"createdAt":"now","updatedAt":"now","labels":[]}"#)
         case ("a.test", "/api/articles/42", "PATCH"):
             return (200, #"{"id":42,"type":"article","title":"Edited","bodyMd":"changed","origin":"manual","createdAt":"now","updatedAt":"now","isBookmarked":false,"isDeleted":false}"#)
+        case ("a.test", "/api/memos", "GET"):
+            let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+            guard query.contains(URLQueryItem(name: "order", value: "asc")),
+                  query.contains(URLQueryItem(name: "createdFrom", value: "2025-01-01")),
+                  query.contains(URLQueryItem(name: "createdTo", value: "2025-12-31")),
+                  query.contains(URLQueryItem(name: "limit", value: "1000")),
+                  let value = query.first(where: { $0.name == "offset" })?.value,
+                  let offset = Int(value), [0, 1000].contains(offset) else {
+                return (400, #"{"error":"Unexpected memo query"}"#)
+            }
+            let count = offset == 0 ? 1000 : 1
+            let memos = (offset + 1...offset + count).map { id in
+                #"{"id":\#(id),"type":"memo","bodyMd":"memo","isBookmarked":false,"isDeleted":false,"createdAt":"2025-06-01","updatedAt":"2025-06-01"}"#
+            }.joined(separator: ",")
+            return (200, #"{"data":[\#(memos)],"total":1001,"limit":1000,"offset":\#(offset)}"#)
         case ("a.test", "/api/health", "GET"), ("b.test", "/api/articles", "GET"):
             return (200, "{}")
         case ("b.test", "/api/health", "GET"):
@@ -58,6 +73,17 @@ final class OfflineServerBoundaryTests: XCTestCase {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [protocolClass]
         return APIClient(baseUrl: "https://" + host, session: URLSession(configuration: configuration))
+    }
+
+    @MainActor
+    func testRemoteFullMemoRangeRequestsEveryPageWithTheSameFilters() async throws {
+        let remote = RemoteMemoDataSource(client: client("a.test"))
+        let memos = try await remote.listAllMemos(filters: [
+            URLQueryItem(name: "order", value: "asc"),
+            URLQueryItem(name: "createdFrom", value: "2025-01-01"),
+            URLQueryItem(name: "createdTo", value: "2025-12-31"),
+        ])
+        XCTAssertEqual(memos.map(\.id), Array(1...1001))
     }
 
     @MainActor

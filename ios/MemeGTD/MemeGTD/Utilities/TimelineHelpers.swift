@@ -25,7 +25,7 @@ struct TimelineHelpers {
     }
 
     static func getTimelineDateBucket(iso: String, now: Date = Date()) -> TimelineDateBucket {
-        guard let target = ISO8601DateFormatter().date(from: iso) ?? parseFlexibleISO(iso) else {
+        guard let target = parseDate(iso) else {
             return .earlier
         }
 

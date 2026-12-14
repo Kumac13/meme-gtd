@@ -39,9 +39,9 @@ class MemoListViewModel: ObservableObject, IssueListStateProviding {
         }
     }
 
-    struct ReferenceLoad: Hashable {
+    struct ReferenceLoad: Equatable {
         let revision: Int
-        let sources: [ReferenceSource]
+        let memos: [Memo]
     }
 
     @Published private(set) var referenceTitles: [ReferenceSource: IssueReferenceTitles] = [:]
@@ -91,9 +91,10 @@ class MemoListViewModel: ObservableObject, IssueListStateProviding {
             referenceTitles = [:]
         }
 
-        let visible = Set(request.sources)
+        let sources = request.memos.map(ReferenceSource.init).filter(\.hasReference)
+        let visible = Set(sources)
         referenceTitles = referenceTitles.filter { visible.contains($0.key) }
-        let missing = request.sources.filter { referenceTitles[$0] == nil }
+        let missing = sources.filter { referenceTitles[$0] == nil }
         let batchSize = 6
 
         for start in stride(from: 0, to: missing.count, by: batchSize) {
@@ -172,6 +173,12 @@ class MemoListViewModel: ObservableObject, IssueListStateProviding {
             URLQueryItem(name: "limit", value: String(pageSize)),
             URLQueryItem(name: "offset", value: String(offset)),
         ]
+        queryItems.append(contentsOf: buildListFilters())
+        return queryItems
+    }
+
+    private func buildListFilters() -> [URLQueryItem] {
+        var queryItems: [URLQueryItem] = []
         // Schedule (date) filter active → request ascending so the oldest of
         // the range arrives first. Aligns array order with display order so the
         // ScrollView's natural top position shows the oldest, no scrolling.
@@ -281,11 +288,7 @@ class MemoListViewModel: ObservableObject, IssueListStateProviding {
         }
     }
 
-    /// Loads every memo matching the current (non-search) filters by paging
-    /// until `hasMore` is exhausted, then signals the view to scroll to the
-    /// oldest item. Used when a schedule/date filter is active so the user sees
-    /// the full filtered range starting from its oldest entry. The extra
-    /// requests trade latency for completeness, which is acceptable here.
+    /// Schedule の表示に必要な全件を取得し、古いメモから表示する。
     func loadAllMemos() async {
         guard let store else { return }
         logger.info("loadAllMemos called")
@@ -296,37 +299,15 @@ class MemoListViewModel: ObservableObject, IssueListStateProviding {
         do {
             searchMatchInfos = [:]
 
-            // Clear immediately so the spinner overlay (memos.isEmpty &&
-            // isLoading) shows and the previous (un-filtered) content doesn't
-            // bleed into the new filter while we page. Single batched setItems
-            // at the end ensures the ScrollView re-anchors only once, instead
-            // of chasing every appendItems mid-load.
+            // フィルター変更前の一覧を隠し、全件を一度に反映する。
             store.setItems([], total: 0)
 
-            var accumulated: [Memo] = []
-            var finalTotal = 0
-
-            while true {
-                try Task.checkCancellation()
-                let resp: MemoListResponse = try await dataSources.memos.listMemos(
-                    queryItems: buildListQueryItems(offset: accumulated.count)
-                )
-                try Task.checkCancellation()
-                if resp.data.isEmpty {
-                    // Server reported more items than it returned. Trust the
-                    // accumulated count so `hasMore` settles to false.
-                    finalTotal = accumulated.count
-                    break
-                }
-                accumulated.append(contentsOf: resp.data)
-                finalTotal = resp.total
-                if accumulated.count >= finalTotal { break }
-            }
-
-            store.setItems(accumulated, total: finalTotal)
+            let memos = try await dataSources.memos.listAllMemos(filters: buildListFilters())
+            try Task.checkCancellation()
+            store.setItems(memos, total: memos.count)
             referenceRevision += 1
 
-            logger.info("loadAllMemos done: count=\(accumulated.count), total=\(finalTotal)")
+            logger.info("loadAllMemos done: count=\(memos.count)")
         } catch is CancellationError {
             logger.info("loadAllMemos cancelled")
         } catch {
@@ -487,6 +468,7 @@ class MemoListViewModel: ObservableObject, IssueListStateProviding {
     }
 
     func setDateFilter(from: Date?, to: Date?) {
+        guard from != createdFrom || to != createdTo else { return }
         createdFrom = from
         createdTo = to
         reload()

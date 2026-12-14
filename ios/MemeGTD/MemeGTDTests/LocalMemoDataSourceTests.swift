@@ -149,6 +149,60 @@ final class LocalMemoDataSourceTests: XCTestCase {
 
     // MARK: - List filters
 
+    @MainActor
+    func testScheduleLoadsEveryMatchingMemoInBothStorageModes() async throws {
+        let base = Date(timeIntervalSince1970: 1_781_000_000)
+        let outsideRange = Date(timeIntervalSince1970: 1_790_000_000)
+        let last = 1_000
+        try await database.dbWriter.write { db in
+            let formatter = ISO8601DateFormatter()
+            for index in (0...last).reversed() {
+                let timestamp = formatter.string(from: base.addingTimeInterval(Double(index)))
+                try LocalMemoStore.insertMemo(db, uuid: "memo-\(index)", bodyMd: "Memo \(index)", now: timestamp)
+            }
+            try LocalMemoStore.insertMemo(
+                db, uuid: "outside-range", bodyMd: "Outside range", now: formatter.string(from: outsideRange)
+            )
+            try db.execute(sql: """
+                INSERT INTO labels (name, created_at) VALUES
+                  ('first', '2026-01-01T00:00:00Z'), ('second', '2026-01-02T00:00:00Z');
+                INSERT INTO issue_labels (issue_uuid, label_name) VALUES
+                  ('memo-0', 'second'), ('memo-0', 'first'), ('memo-1000', 'second');
+                """)
+        }
+
+        let sources: [MemoDataSource] = [
+            dataSource,
+            OfflineFirstMemoDataSource(database: database, remote: RemoteMemoDataSource()),
+        ]
+        for source in sources {
+            let model = MemoListViewModel()
+            let store = MemoStore()
+            model.store = store
+            model.dataSources = DataSourceProvider(memos: source)
+
+            await model.loadMemos()
+            XCTAssertEqual(store.memos.count, 20)
+            XCTAssertEqual(store.memos.first?.bodyMd, "Outside range")
+            XCTAssertTrue(store.hasMore)
+
+            model.createdFrom = base.addingTimeInterval(-86_400)
+            model.createdTo = base.addingTimeInterval(86_400)
+            await model.reloadMemos()
+
+            XCTAssertEqual(store.memos.map(\.bodyMd), (0...last).map { "Memo \($0)" })
+            XCTAssertEqual(store.memos.first?.labels, ["first", "second"])
+            XCTAssertEqual(store.memos.dropFirst().first?.labels, [])
+            XCTAssertEqual(store.memos.last?.labels, ["second"])
+            XCTAssertEqual(store.total, last + 1)
+            XCTAssertFalse(store.hasMore)
+            if let first = store.memos.first {
+                let detail = try await source.getMemo(id: first.id)
+                XCTAssertEqual(detail.labels, first.labels)
+            }
+        }
+    }
+
     func testListFiltersBookmarkLabelSearchAndCreatedDates() async throws {
         let a = try await dataSource.createMemo(CreateMemoRequest(bodyMd: "alpha apple"))
         let b = try await dataSource.createMemo(CreateMemoRequest(bodyMd: "beta banana"))

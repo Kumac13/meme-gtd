@@ -1,6 +1,6 @@
 import Foundation
 
-struct Memo: Codable, Identifiable {
+struct Memo: Codable, Identifiable, Equatable {
     let id: Int
     let type: String
     let bodyMd: String

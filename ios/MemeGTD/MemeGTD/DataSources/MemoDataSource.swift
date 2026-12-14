@@ -5,6 +5,8 @@ import Foundation
 /// implementations without touching the ViewModels.
 protocol MemoDataSource: CommentHistoryPreparing {
     func listMemos(queryItems: [URLQueryItem]) async throws -> MemoListResponse
+    /// limit と offset を含まない絞り込み条件を受け、該当する全件を返す。
+    func listAllMemos(filters: [URLQueryItem]) async throws -> [Memo]
     func getMemo(id: Int) async throws -> Memo
     func createMemo(_ request: CreateMemoRequest) async throws -> Memo
     func updateMemo(id: Int, _ request: UpdateMemoRequest) async throws -> Memo
@@ -18,6 +20,22 @@ protocol MemoDataSource: CommentHistoryPreparing {
     func createComment(memoId: Int, _ request: CreateCommentRequest) async throws -> Comment
     func updateComment(memoId: Int, commentId: Int, _ request: UpdateCommentRequest) async throws -> Comment
     func deleteComment(memoId: Int, commentId: Int) async throws
+}
+
+extension MemoDataSource {
+    func listAllMemos(filters: [URLQueryItem]) async throws -> [Memo] {
+        var memos: [Memo] = []
+        while true {
+            try Task.checkCancellation()
+            let page = try await listMemos(queryItems: filters + [
+                URLQueryItem(name: "limit", value: "1000"),
+                URLQueryItem(name: "offset", value: String(memos.count)),
+            ])
+            try Task.checkCancellation()
+            memos.append(contentsOf: page.data)
+            if page.data.isEmpty || memos.count >= page.total { return memos }
+        }
+    }
 }
 
 /// Server-backed implementation: a thin wrapper around `APIClient`.

@@ -123,11 +123,7 @@ nonisolated enum LocalMemoStore {
 
         let whereClause = conditions.joined(separator: " AND ")
 
-        let total = try Int.fetchOne(
-            db,
-            sql: "SELECT COUNT(*) FROM issues i WHERE \(whereClause)",
-            arguments: StatementArguments(arguments)
-        ) ?? 0
+        let filterArguments: StatementArguments = StatementArguments(arguments)
 
         var sql = memoSelect + """
              WHERE \(whereClause)
@@ -140,7 +136,21 @@ nonisolated enum LocalMemoStore {
         }
 
         let rows = try Row.fetchAll(db, sql: sql, arguments: StatementArguments(arguments))
-        let memos = try rows.map { try memo(from: $0, db: db) }
+        let labels = try listLabels(db, for: rows.map { $0["uuid"] })
+        let memos = rows.map { row in
+            memo(from: row, labels: labels[row["uuid"]] ?? [])
+        }
+        let total: Int
+        if query.limit == nil {
+            total = memos.count
+        } else {
+            total = try Int.fetchOne(
+                db,
+                sql: "SELECT COUNT(*) FROM issues i WHERE \(whereClause)",
+                arguments: filterArguments
+            ) ?? 0
+        }
+
         return MemoListResponse(
             data: memos,
             total: total,
@@ -179,20 +189,38 @@ nonisolated enum LocalMemoStore {
         try Row.fetchOne(db, sql: memoSelect + " WHERE i.uuid = ?", arguments: [uuid])
     }
 
+    private static func listLabels(_ db: Database, for uuids: [String]) throws -> [String: [String]] {
+        var labels: [String: [String]] = [:]
+        let batchSize = 500
+        for start in stride(from: 0, to: uuids.count, by: batchSize) {
+            let batch = uuids[start..<min(start + batchSize, uuids.count)]
+            let placeholders = batch.map { _ in "?" }.joined(separator: ", ")
+            let rows = try Row.fetchAll(
+                db,
+                sql: """
+                    SELECT il.issue_uuid, il.label_name FROM issue_labels il
+                    LEFT JOIN labels l ON l.name = il.label_name
+                    WHERE il.issue_uuid IN (\(placeholders))
+                    ORDER BY il.issue_uuid, l.created_at
+                    """,
+                arguments: StatementArguments(batch)
+            )
+            for row in rows {
+                labels[row["issue_uuid"], default: []].append(row["label_name"])
+            }
+        }
+        return labels
+    }
+
     static func memo(from row: Row, db: Database) throws -> Memo {
         let uuid: String = row["uuid"]
+        let labels = try listLabels(db, for: [uuid])
+        return memo(from: row, labels: labels[uuid] ?? [])
+    }
+
+    private static func memo(from row: Row, labels: [String]) -> Memo {
         let serverId: Int? = row["server_id"]
         let rowid: Int64 = row["local_rowid"]
-        let labels = try String.fetchAll(
-            db,
-            sql: """
-                SELECT il.label_name FROM issue_labels il
-                LEFT JOIN labels l ON l.name = il.label_name
-                WHERE il.issue_uuid = ?
-                ORDER BY l.created_at
-                """,
-            arguments: [uuid]
-        )
         return Memo(
             id: serverId ?? -Int(rowid),
             type: row["type"],
