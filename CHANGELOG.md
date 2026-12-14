@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.76.3 - 2026-12-14
+
+### Bug Fixes
+
+- iOS の Task で空の本文の「Edit」を選んだ直後に「Editing body」を表示する。
+
 ## 0.76.1 - 2026-12-10
 
 ### Bug Fixes
