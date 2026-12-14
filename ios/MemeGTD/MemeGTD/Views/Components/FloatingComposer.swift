@@ -32,8 +32,7 @@ struct FloatingComposer: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            // Notice banner (only when expanded and editing)
-            if let notice = notice, isExpanded {
+            if let notice {
                 HStack(spacing: 6) {
                     Text(notice)
                         .font(.system(size: 13))
