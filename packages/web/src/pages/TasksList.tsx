@@ -311,7 +311,12 @@ export default function TasksList() {
   }, [tasks, bookmarkFilter]);
 
   const compactTree = useMediaQuery('(width < 40rem)');
-  const [collapsedTaskIds, setCollapsedTaskIds] = useState<ReadonlySet<number>>(() => new Set());
+  const [collapsedWideTaskIds, setCollapsedWideTaskIds] = useState<ReadonlySet<number>>(() => new Set());
+  const [expandedCompactTaskIds, setExpandedCompactTaskIds] = useState<ReadonlySet<number>>(() => new Set());
+  const collapsedTaskIds = useMemo(() => compactTree
+    ? new Set(filteredTasks.map(task => task.id).filter(id => !expandedCompactTaskIds.has(id)))
+    : collapsedWideTaskIds, [compactTree, expandedCompactTaskIds, collapsedWideTaskIds, filteredTasks]);
+  const setToggledTaskIds = compactTree ? setExpandedCompactTaskIds : setCollapsedWideTaskIds;
   const hierarchyRows = useMemo(() => {
     const requestedId = parseIssueIdQuery(filters.parsedQuery.freeText)?.id;
     return visibleTaskTree(arrangeByParent(filteredTasks, parentIds), collapsedTaskIds, requestedId, compactTree);
@@ -324,7 +329,7 @@ export default function TasksList() {
       const collapsed = collapsedTaskIds.has(row.item.id);
       const title = row.item.title || `Task #${row.item.id}`;
       const onToggle = () => {
-        setCollapsedTaskIds(current => {
+        setToggledTaskIds(current => {
           const next = new Set(current);
           if (next.has(row.item.id)) next.delete(row.item.id);
           else next.add(row.item.id);
@@ -344,7 +349,7 @@ export default function TasksList() {
                   type="button"
                   aria-expanded={!collapsed}
                   aria-label={`${collapsed ? 'Expand' : 'Collapse'} children of ${title}`}
-                  className={`compact-task-tree-toggle relative pointer-events-auto cursor-pointer border-b border-gray-400 pb-0.5 text-left ${collapsed ? 'border-dotted' : 'border-solid'}`}
+                  className="compact-task-tree-toggle relative pointer-events-auto cursor-pointer pb-0.5 text-left"
                   onClick={onToggle}
                 >
                   {metadata}
