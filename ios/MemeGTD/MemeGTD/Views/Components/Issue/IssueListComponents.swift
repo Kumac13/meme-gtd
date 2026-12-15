@@ -8,6 +8,7 @@ struct StandardIssueList<Item: Identifiable, RowContent: View>: View {
     let hasMore: Bool
     let onSelect: (Item) -> Void
     let onLoadMore: () async -> Void
+    var rowAccessory: ((Item) -> AnyView)? = nil
     @ViewBuilder let rowContent: (Item) -> RowContent
 
     var body: some View {
@@ -22,6 +23,9 @@ struct StandardIssueList<Item: Identifiable, RowContent: View>: View {
                             .padding(.horizontal, 16)
                     }
                     .buttonStyle(.plain)
+                    .overlay(alignment: .leading) {
+                        rowAccessory?(item)
+                    }
 
                     Divider()
                         .padding(.horizontal, 16)
