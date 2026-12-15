@@ -75,7 +75,6 @@ const MAX_DISPLAY_DEPTH = 4;
 export interface TaskTreeRow<T> {
   item: T;
   depth: number;
-  maxDepth: number;
   hasChildren: boolean;
   startsBranch: boolean;
   continuingDepths: number[];
@@ -84,13 +83,12 @@ export interface TaskTreeRow<T> {
 
 /**
  * 開閉は表示対象に選ばれた親子関係を使う。字下げの上限を越える枝は、
- * 元の木の後に新しい表示上の根を作り、実際の親から引き続き開閉できる。
+ * 元の木の後に直接の親の番号とともに表示する。
  */
 export function visibleTaskTree<T extends { id: number }>(
   hierarchy: HierarchyRow<T>[],
-  collapsed: ReadonlySet<number>,
+  expanded: ReadonlySet<number>,
   firstId?: number,
-  compact = false,
 ): TaskTreeRow<T>[] {
   const children = new Map<number, HierarchyRow<T>[]>();
   const roots: HierarchyRow<T>[] = [];
@@ -106,55 +104,43 @@ export function visibleTaskTree<T extends { id: number }>(
     }
   }
 
-  // 閉じている枝を含め、表示上の根ごとに必要な列を求める。
-  const treeDepth = (row: HierarchyRow<T>, depth: number): number => {
-    const directChildren = children.get(row.item.id);
-    if (depth === MAX_DISPLAY_DEPTH || !directChildren) return depth;
-    return Math.max(...directChildren.map(child => treeDepth(child, depth + 1)));
-  };
-
   const rows: TaskTreeRow<T>[] = [];
   for (const root of roots) {
     // 先に現在の表示範囲を描き、深い子をその木の後の独立した塊として続ける。
-    const overflow: HierarchyRow<T>[] = [root];
     const detached: TaskTreeRow<T>[] = [];
     const detach = ({ item, parentId }: HierarchyRow<T>) => {
       detached.push({
-        item, depth: 0, maxDepth: 0, hasChildren: false, startsBranch: false,
+        item, depth: 0, hasChildren: false, startsBranch: false,
         continuingDepths: [], overflowParentId: parentId,
       });
       for (const child of children.get(item.id) ?? []) detach(child);
     };
 
-    const place = ({ item }: HierarchyRow<T>, depth: number, maxDepth: number, hidden = false) => {
+    const place = ({ item }: HierarchyRow<T>, depth: number) => {
       const directChildren = children.get(item.id) ?? [];
-      if (hidden) return;
-      const parentIndex = rows.length;
       const atLimit = depth === MAX_DISPLAY_DEPTH;
-      const hasChildren = directChildren.length > 0 && !(compact && atLimit);
-      const expanded = !collapsed.has(item.id);
-      const startsBranch = hasChildren && expanded && !atLimit;
-      rows.push({ item, depth, maxDepth, hasChildren, startsBranch, continuingDepths: [] });
+      const hasChildren = directChildren.length > 0 && !atLimit;
+      const startsBranch = hasChildren && expanded.has(item.id);
+      const parentIndex = rows.length;
+      rows.push({ item, depth, hasChildren, startsBranch, continuingDepths: [] });
 
       if (atLimit) {
-        if (compact) directChildren.forEach(detach);
-        else if (expanded) overflow.push(...directChildren);
+        directChildren.forEach(detach);
         return;
       }
+      if (!startsBranch) return;
 
       let lastChildIndex = parentIndex;
       for (const child of directChildren) {
         lastChildIndex = rows.length;
-        place(child, depth + 1, maxDepth, !expanded);
+        place(child, depth + 1);
       }
-      if (startsBranch) {
-        for (let index = parentIndex + 1; index < lastChildIndex; index++) {
-          rows[index].continuingDepths.push(depth);
-        }
+      for (let index = parentIndex + 1; index < lastChildIndex; index++) {
+        rows[index].continuingDepths.push(depth);
       }
     };
 
-    for (const nextRoot of overflow) place(nextRoot, 0, treeDepth(nextRoot, 0));
+    place(root, 0);
     rows.push(...detached);
   }
   return rows;
