@@ -20,29 +20,36 @@ export function TaskTreeDecoration({ row, collapsed, onToggle }: TaskTreeDecorat
   return (
     <div className="task-tree-decoration" data-task-tree-depth={row.depth}>
       {row.continuingDepths.map(depth => (
-        <div
+        <svg
           key={depth}
           aria-hidden="true"
           className="task-tree-track"
           style={{ left: column(depth) }}
-        />
+        >
+          <line x1="0" x2="0" y2="100%" />
+        </svg>
       ))}
       {row.depth > 0 && (
-        <div
+        <svg
           aria-hidden="true"
           className="task-tree-elbow"
           style={{
             left: column(row.depth - 1),
             width: row.hasChildren ? 'calc(var(--task-tree-step) - 9px)' : 'calc(var(--task-tree-step) + 4px)',
           }}
-        />
+        >
+          <path d="M0 0 V24 A5 5 0 0 0 5 29" />
+          <line x1="5" y1="29" x2="100%" y2="29" strokeLinecap="round" />
+        </svg>
       )}
       {row.startsBranch && (
-        <div
+        <svg
           aria-hidden="true"
           className="task-tree-track task-tree-start"
           style={{ left: column(row.depth) }}
-        />
+        >
+          <line x1="0" x2="0" y2="100%" />
+        </svg>
       )}
       {row.hasChildren && (
         <button

@@ -8,25 +8,30 @@
   pointer-events: none;
 }
 
-.task-tree-track {
-  position: absolute;
-  top: -1px;
-  bottom: 0;
-  border-left: 1.5px solid var(--task-tree-line);
-}
-
-.task-tree-start {
-  top: calc(var(--task-tree-center) + 14px);
-  border-top-left-radius: 1px;
-}
-
+/* 左端を線の中心とし、同じ列に置く矢印の中心に合わせる。 */
+.task-tree-track,
 .task-tree-elbow {
   position: absolute;
   top: -1px;
-  height: calc(var(--task-tree-center) + 2px);
-  border-bottom: 1.5px solid var(--task-tree-line);
-  border-left: 1.5px solid var(--task-tree-line);
-  border-bottom-left-radius: 5px;
+  overflow: visible;
+  fill: none;
+  stroke: var(--task-tree-line);
+  stroke-width: 1.5px;
+}
+
+.task-tree-track {
+  width: 1px;
+  height: calc(100% + 1px);
+}
+
+.task-tree-start {
+  --task-tree-start: calc(var(--task-tree-center) + 14px);
+  top: var(--task-tree-start);
+  height: calc(100% - var(--task-tree-start));
+}
+
+.task-tree-elbow {
+  height: calc(var(--task-tree-center) + 1px);
 }
 
 .task-tree-toggle {
