@@ -89,6 +89,19 @@ describe('visibleTaskTree', () => {
       .toEqual([[1, 0], [2, 1], [3, 2], [4, 3], [5, 4], [7, 1]]);
   });
 
+  it('renders compact overflow as flat rows with their direct parent and hides them with the tree', () => {
+    const hierarchy = arrangeByParent([1, 2, 3, 4, 5, 6, 7, 8].map(task), new Map([
+      [2, [1]], [3, [2]], [4, [3]], [5, [4]], [6, [5]], [7, [1]], [8, [6]],
+    ]));
+    const rows = visibleTaskTree(hierarchy, new Set(), undefined, true);
+
+    expect(shape(rows)).toEqual([[1, 0], [2, 1], [3, 2], [4, 3], [5, 4], [7, 1], [6, 0], [8, 0]]);
+    expect(rows[4]).toMatchObject({ hasChildren: false, startsBranch: false, continuingDepths: [0] });
+    expect(rows.slice(6).map(row => row.overflowParentId)).toEqual([5, 6]);
+    expect(shape(visibleTaskTree(hierarchy, new Set([4]), undefined, true)))
+      .toEqual([[1, 0], [2, 1], [3, 2], [4, 3], [7, 1]]);
+  });
+
   it('retains each tree’s full gutter depth while branches are collapsed', () => {
     const hierarchy = arrangeByParent([1, 2, 3, 4, 5, 6, 7, 8, 9].map(task), new Map([
       [2, [1]], [3, [2]], [4, [3]], [5, [4]], [6, [5]], [7, [1]], [8, [6]],

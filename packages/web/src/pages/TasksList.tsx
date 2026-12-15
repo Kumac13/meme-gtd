@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { parseIssueIdQuery } from 'meme-gtd-shared';
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -32,7 +33,8 @@ import {
 } from '../utils/urlFilterHelpers';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { arrangeByParent, parentIdFromLink, visibleTaskTree } from '../utils/taskHierarchy';
-import { TaskTreeDecoration, taskTreeLinkStyle } from './TaskTreeDecoration';
+import { CompactTaskTreeBranches, CompactTaskTreeStart, TaskTreeDecoration, taskTreeLinkStyle } from './TaskTreeDecoration';
+import { useMediaQuery } from '../hooks/useMediaQuery';
 
 interface Task {
   id: number;
@@ -308,36 +310,54 @@ export default function TasksList() {
     });
   }, [tasks, bookmarkFilter]);
 
+  const compactTree = useMediaQuery('(width < 40rem)');
   const [collapsedTaskIds, setCollapsedTaskIds] = useState<ReadonlySet<number>>(() => new Set());
   const hierarchyRows = useMemo(() => {
     const requestedId = parseIssueIdQuery(filters.parsedQuery.freeText)?.id;
-    return visibleTaskTree(arrangeByParent(filteredTasks, parentIds), collapsedTaskIds, requestedId);
-  }, [filteredTasks, parentIds, collapsedTaskIds, filters.parsedQuery.freeText]);
+    return visibleTaskTree(arrangeByParent(filteredTasks, parentIds), collapsedTaskIds, requestedId, compactTree);
+  }, [filteredTasks, parentIds, collapsedTaskIds, filters.parsedQuery.freeText, compactTree]);
 
   const arrangedTasks = hierarchyRows.map(row => row.item);
   const rowPresentation = new Map(hierarchyRows
-    .filter(row => row.depth > 0 || row.hasChildren)
-    .map(row => [row.item.id, {
-      linkStyle: taskTreeLinkStyle(row),
-      contentBeforeLink: (
-        <TaskTreeDecoration
-          row={row}
-          collapsed={collapsedTaskIds.has(row.item.id)}
-          onToggle={() => {
-            setCollapsedTaskIds(current => {
-              const next = new Set(current);
-              if (next.has(row.item.id)) next.delete(row.item.id);
-              else next.add(row.item.id);
-              return next;
-            });
-          }}
-        />
-      ),
-    }]));
+    .filter(row => compactTree || row.depth > 0 || row.hasChildren)
+    .map(row => {
+      const collapsed = collapsedTaskIds.has(row.item.id);
+      const title = row.item.title || `Task #${row.item.id}`;
+      const onToggle = () => {
+        setCollapsedTaskIds(current => {
+          const next = new Set(current);
+          if (next.has(row.item.id)) next.delete(row.item.id);
+          else next.add(row.item.id);
+          return next;
+        });
+      };
+      return [row.item.id, {
+        linkStyle: taskTreeLinkStyle(row),
+        contentBeforeLink: compactTree
+          ? <CompactTaskTreeBranches row={row} />
+          : <TaskTreeDecoration row={row} collapsed={collapsed} onToggle={onToggle} />,
+        ...(compactTree ? {
+          compactTaskMetadata: (metadata: ReactNode) => (
+            <>
+              {row.hasChildren ? (
+                <button
+                  type="button"
+                  aria-expanded={!collapsed}
+                  aria-label={`${collapsed ? 'Expand' : 'Collapse'} children of ${title}`}
+                  className={`compact-task-tree-toggle relative pointer-events-auto cursor-pointer border-b border-gray-400 pb-0.5 text-left ${collapsed ? 'border-dotted' : 'border-solid'}`}
+                  onClick={onToggle}
+                >
+                  {metadata}
+                  {row.startsBranch && <CompactTaskTreeStart />}
+                </button>
+              ) : metadata}
+              {row.overflowParentId !== undefined && <span className="ml-3">Child of #{row.overflowParentId}</span>}
+            </>
+          ),
+        } : {}),
+      }] as const;
+    }));
 
-  // Filter snapshot for the Copy Results buttons. The backend uses this to
-  // record a search.exported activity_log entry that reflects what the user
-  // was looking at when they triggered copy.
   const copyExportFilters = useMemo(() => {
     const result: {
       query?: string;
