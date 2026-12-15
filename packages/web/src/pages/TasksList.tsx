@@ -318,7 +318,7 @@ export default function TasksList() {
   const rowPresentation = new Map(hierarchyRows
     .filter(row => row.depth > 0 || row.hasChildren)
     .map(row => [row.item.id, {
-      linkStyle: taskTreeLinkStyle(row.depth),
+      linkStyle: taskTreeLinkStyle(row),
       contentBeforeLink: (
         <TaskTreeDecoration
           row={row}

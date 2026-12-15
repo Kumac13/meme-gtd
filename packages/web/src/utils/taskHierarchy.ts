@@ -70,12 +70,12 @@ export function arrangeByParent<T extends { id: number }>(
   return rows;
 }
 
-
 const MAX_DISPLAY_DEPTH = 4;
 
 export interface TaskTreeRow<T> {
   item: T;
   depth: number;
+  maxDepth: number;
   hasChildren: boolean;
   startsBranch: boolean;
   continuingDepths: number[];
@@ -104,16 +104,24 @@ export function visibleTaskTree<T extends { id: number }>(
     }
   }
 
+  // 閉じている枝を含め、表示上の根ごとに必要な列を求める。
+  const treeDepth = (row: HierarchyRow<T>, depth: number): number => {
+    const directChildren = children.get(row.item.id);
+    if (depth === MAX_DISPLAY_DEPTH || !directChildren) return depth;
+    return Math.max(...directChildren.map(child => treeDepth(child, depth + 1)));
+  };
+
   const rows: TaskTreeRow<T>[] = [];
   for (const root of roots) {
     // 先に現在の表示範囲を描き、深い子をその木の後の独立した塊として続ける。
     const overflow: HierarchyRow<T>[] = [root];
-    const place = ({ item }: HierarchyRow<T>, depth: number) => {
+    const place = ({ item }: HierarchyRow<T>, depth: number, maxDepth: number) => {
       const directChildren = children.get(item.id) ?? [];
       const parentIndex = rows.length;
       const row: TaskTreeRow<T> = {
         item,
         depth,
+        maxDepth,
         hasChildren: directChildren.length > 0,
         startsBranch: false,
         continuingDepths: [],
@@ -130,14 +138,14 @@ export function visibleTaskTree<T extends { id: number }>(
       let lastChildIndex = parentIndex;
       for (const child of directChildren) {
         lastChildIndex = rows.length;
-        place(child, depth + 1);
+        place(child, depth + 1, maxDepth);
       }
       for (let index = parentIndex + 1; index < lastChildIndex; index++) {
         rows[index].continuingDepths.push(depth);
       }
     };
 
-    for (const nextRoot of overflow) place(nextRoot, 0);
+    for (const nextRoot of overflow) place(nextRoot, 0, treeDepth(nextRoot, 0));
   }
   return rows;
 }

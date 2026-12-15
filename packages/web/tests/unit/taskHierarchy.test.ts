@@ -89,6 +89,19 @@ describe('visibleTaskTree', () => {
       .toEqual([[1, 0], [2, 1], [3, 2], [4, 3], [5, 4], [7, 1]]);
   });
 
+  it('retains each tree’s full gutter depth while branches are collapsed', () => {
+    const hierarchy = arrangeByParent([1, 2, 3, 4, 5, 6, 7, 8, 9].map(task), new Map([
+      [2, [1]], [3, [2]], [4, [3]], [5, [4]], [6, [5]], [7, [1]], [8, [6]],
+    ]));
+    const gutterDepths = (collapsed: number[]) =>
+      visibleTaskTree(hierarchy, new Set(collapsed)).map(row => [row.item.id, row.maxDepth]);
+
+    expect(gutterDepths([])).toEqual([[1, 4], [2, 4], [3, 4], [4, 4], [5, 4], [7, 4], [6, 1], [8, 1], [9, 0]]);
+    expect(gutterDepths([2])).toEqual([[1, 4], [2, 4], [7, 4], [9, 0]]);
+    expect(gutterDepths([1])).toEqual([[1, 4], [9, 0]]);
+    expect(gutterDepths([6])).toEqual([[1, 4], [2, 4], [3, 4], [4, 4], [5, 4], [7, 4], [6, 1], [9, 0]]);
+  });
+
   it('moves an exact match and its displayed descendants into a separate tree', () => {
     const hierarchy = arrangeByParent([1, 2, 3, 4].map(task), new Map([
       [2, [1]], [3, [2]], [4, [1]],

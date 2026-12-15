@@ -1,5 +1,13 @@
+.task-tree-decoration,
+.task-tree-decoration + a {
+  --task-tree-step: 24px;
+}
+
+.task-tree-decoration + a {
+  padding-left: calc(41px + var(--task-tree-depth) * var(--task-tree-step));
+}
+
 .task-tree-decoration {
-  --task-tree-step: clamp(18px, 4vw, 24px);
   --task-tree-center: 28px;
   position: absolute;
   inset: 0;
@@ -29,7 +37,12 @@
 }
 
 .task-tree-elbow {
+  width: calc(var(--task-tree-step) - 9px);
   height: calc(var(--task-tree-center) + 1px);
+}
+
+.task-tree-elbow-to-title {
+  width: calc(var(--task-tree-step) + 4px);
 }
 
 .task-tree-toggle {
@@ -47,4 +60,24 @@
 
 .task-tree-toggle[aria-expanded='false'] svg {
   transform: rotate(-90deg);
+}
+
+/* Tailwind の sm 未満では、開閉状態に関係なく木ごとに文字の位置をそろえる。 */
+@media (width < 40rem) {
+  .task-tree-decoration,
+  .task-tree-decoration + a {
+    --task-tree-step: 16px;
+  }
+
+  .task-tree-decoration + a {
+    padding-left: calc(41px + var(--task-tree-max-depth) * var(--task-tree-step));
+  }
+
+  .task-tree-decoration + a h2 {
+    overflow-wrap: anywhere;
+  }
+
+  .task-tree-elbow-to-title {
+    width: calc((1 + var(--task-tree-remaining-depth)) * var(--task-tree-step) + 4px);
+  }
 }

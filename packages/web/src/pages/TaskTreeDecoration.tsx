@@ -6,8 +6,8 @@ function column(depth: number) {
   return `calc(24px + ${depth} * var(--task-tree-step))`;
 }
 
-export function taskTreeLinkStyle(depth: number): CSSProperties {
-  return { paddingLeft: `calc(41px + ${depth} * clamp(18px, 4vw, 24px))` };
+export function taskTreeLinkStyle({ depth, maxDepth }: Pick<TaskTreeRow<unknown>, 'depth' | 'maxDepth'>): CSSProperties {
+  return { '--task-tree-depth': depth, '--task-tree-max-depth': maxDepth } as CSSProperties;
 }
 
 interface TaskTreeDecorationProps {
@@ -32,11 +32,11 @@ export function TaskTreeDecoration({ row, collapsed, onToggle }: TaskTreeDecorat
       {row.depth > 0 && (
         <svg
           aria-hidden="true"
-          className="task-tree-elbow stroke-gray-200"
+          className={`task-tree-elbow stroke-gray-200${row.hasChildren ? '' : ' task-tree-elbow-to-title'}`}
           style={{
             left: column(row.depth - 1),
-            width: row.hasChildren ? 'calc(var(--task-tree-step) - 9px)' : 'calc(var(--task-tree-step) + 4px)',
-          }}
+            '--task-tree-remaining-depth': row.maxDepth - row.depth,
+          } as CSSProperties}
         >
           <path d="M0 0 V24 A5 5 0 0 0 5 29" />
           <line x1="5" y1="29" x2="100%" y2="29" strokeLinecap="round" />
