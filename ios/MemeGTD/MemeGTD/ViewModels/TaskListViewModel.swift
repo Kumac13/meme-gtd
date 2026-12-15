@@ -30,7 +30,90 @@ class TaskListViewModel: ObservableObject, IssueListStateProviding {
     @Published var isExporting: Bool = false
     @Published var showCopiedFeedback: Bool = false
 
-    // Search match info (issueId -> match label + snippet)
+    private struct TaskRelationship: Hashable, Sendable {
+        let parentID: Int
+        let childID: Int
+        let createdAt: String
+    }
+
+    @Published private var relationships: [Int: [TaskRelationship]] = [:]
+    @Published private(set) var hierarchyGeneration = 0
+    @Published private var collapsedTaskIDs: Set<Int> = []
+
+    struct HierarchyRequest: Hashable {
+        let status: TaskStatusFilter
+        let generation: Int
+        let taskIDs: [Int]
+    }
+
+    func hierarchyRequest(for tasks: [TaskItem]) -> HierarchyRequest {
+        HierarchyRequest(status: statusFilter, generation: hierarchyGeneration,
+                         taskIDs: tasks.map(\.id))
+    }
+
+    func hierarchyRows(for tasks: [TaskItem]) -> [TaskHierarchyRow] {
+        let search = IssueSearchQuery(searchQuery)
+        return TaskHierarchy.rows(
+            tasks, parentIDs: hierarchyParentIDs,
+            collapsedIDs: collapsedTaskIDs, exactID: search.id
+        )
+    }
+
+    private var hierarchyParentIDs: [Int: [Int]] {
+        let links = Set(relationships.values.joined()).sorted {
+            ($0.createdAt, $0.parentID) < ($1.createdAt, $1.parentID)
+        }
+        return Dictionary(grouping: links, by: \.childID).mapValues { $0.map(\.parentID) }
+    }
+
+    func toggleTaskTree(_ id: Int) {
+        if collapsedTaskIDs.remove(id) == nil { collapsedTaskIDs.insert(id) }
+    }
+
+    func refreshTaskHierarchy() {
+        relationships = [:]
+        hierarchyGeneration += 1
+    }
+
+    func loadTaskHierarchy(_ request: HierarchyRequest) async {
+        guard let store, request == hierarchyRequest(for: store.tasks) else { return }
+        let loadedIDs = Set(request.taskIDs)
+        var loadedLinks = relationships.filter { loadedIDs.contains($0.key) }
+        let ids = request.taskIDs.filter { loadedLinks[$0] == nil }
+        guard !ids.isEmpty else { return }
+        // 一覧を先に表示し、リンク取得の同時リクエストを6件に抑える。
+        for start in stride(from: 0, to: ids.count, by: 6) {
+            guard !Task.isCancelled else { return }
+            await withTaskGroup(of: (Int, [TaskRelationship]?).self) { group in
+                for id in ids[start..<min(start + 6, ids.count)] {
+                    group.addTask { await (id, self.loadTaskRelationships(for: id)) }
+                }
+                for await (id, links) in group { loadedLinks[id] = links }
+            }
+        }
+        guard !Task.isCancelled, request == hierarchyRequest(for: store.tasks) else { return }
+        relationships = loadedLinks
+    }
+
+    private func loadTaskRelationships(for id: Int) async -> [TaskRelationship]? {
+        do {
+            let links = try await dataSources.issueRelations.listLinks(issueId: id)
+            return links.compactMap { link in
+                guard link.targetIssue.type == "task" else { return nil }
+                switch link.typeFromCurrentIssue {
+                case .child:
+                    return TaskRelationship(parentID: link.targetIssue.id, childID: id, createdAt: link.createdAt)
+                case .parent:
+                    return TaskRelationship(parentID: id, childID: link.targetIssue.id, createdAt: link.createdAt)
+                default:
+                    return nil
+                }
+            }
+        } catch {
+            logger.debug("Task hierarchy links unavailable: \(error.localizedDescription)")
+            return nil
+        }
+    }
 
     var store: TaskStore?
 
@@ -136,7 +219,7 @@ class TaskListViewModel: ObservableObject, IssueListStateProviding {
                     queryItems: buildListQueryItems(offset: 0)
                 )
             }
-            store?.setItems(response.data, total: response.total)
+            applyTasks(response)
             logger.info("loadTasks done: count=\(response.data.count), total=\(response.total)")
         } catch {
             self.error = error.localizedDescription
@@ -180,6 +263,7 @@ class TaskListViewModel: ObservableObject, IssueListStateProviding {
     }
 
     func applyTasks(_ response: TaskListResponse) {
+        refreshTaskHierarchy()
         store?.setItems(response.data, total: response.total)
     }
 
