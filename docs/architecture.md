@@ -127,7 +127,7 @@ API契約は次の段階で伝播する。**上流を変えたら下流を全て
 iOS の SwiftUI 実装は、リソース別画面を共通コンポーネントから合成する。画面全体を一つの汎用 View にせず、同じ意味と見た目を持つ安定した部品だけを `MemeGTD/Views/Components/` に置く。
 
 - `Foundation/`: `ConfirmationRequest` / `.confirmationModal` による実行前確認、モーダルヘッダー、フィードバック、ローディング、作成ボタンなど、ドメインに依存しない画面プリミティブ
-- `Issue/`: 相対時刻、ラベルチップ、Issue 種別バッジ、詳細カードなど、Memo / Task / Article / Template が共有する表示プリミティブ。Task / Article / Template の Detail のタイトルは `IssueDetailTitle` が描き、タイトルの末尾に `#id` を続ける。タイトルを持たない Memo の Detail は `AppToolbar` の `issueId` でツールバーのタイトルの後ろに `#id` を出す（`ToolbarIssueID`）。どちらも端末内だけの行（負数の id）では番号を出さない
+- `Issue/`: 相対時刻、ラベルチップ、Issue 種別バッジ、詳細カードなど、Memo / Task / Article / Template が共有する表示プリミティブ。Task / Article / Template の Detail のタイトルは `IssueDetailTitle` が描き、タイトルの末尾に `#id` を続ける。Task / Memo / Article / Template の詳細ツールバーは `.issueDetailToolbar` を使う。共通 modifier が左右のボタン、利用可能なタイトル幅、1行の末尾省略を所有し、各画面はタイトルと操作の callback を渡す。タイトルを持たない Memo は本文のプレビューと `issueId` を渡し、`ToolbarIssueID` が番号を表示する。端末内だけの行（負数の id）では番号を出さない
 - `Forms/`: 作成フォームの遷移行、空選択表示、segmented picker。Task / Article / Template のフォームはこれらと共通の title / body / metadata section を合成する。metadata section が Label / Project 候補の取得、picker 表示、draft の確定・キャンセルを所有し、各作成画面は確定済みの選択値と保存処理だけを所有する
 - `Pickers/`: 選択状態、セクション見出し、Issue 候補表示、外部 URL 入力。`IssueLinkPicker` が recent/search の非同期状態、debounce、空表示、URL 入力、処理中表示を一括所有する。保存済み Detail と作成待ち Task の差は selection / mutation callback のアダプターだけに限定する
 - Issue 一覧: Task / Article / Template の上端基準一覧は `StandardIssueList` が行タップ、区切り線、追加読込を所有する。4種すべての filter bar、pull-to-refresh、検索終了処理は `IssueListFilterBar` と一覧用 View modifier を共有し、Memo / Task の検索モード切替、modal作成画面の作成ボタン領域、検索結果のcopy actionも同じ意味単位で共有する

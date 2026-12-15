@@ -77,6 +77,15 @@ final class ComponentBoundaryTests: XCTestCase {
         }
     }
 
+    func testIssueDetailViewsUseSharedToolbar() throws {
+        let targets = try swiftFiles().filter { $0.path.hasPrefix("Views/") && $0.path.hasSuffix("DetailView.swift") }
+        XCTAssertGreaterThanOrEqual(targets.count, 4)
+        for file in targets {
+            XCTAssertTrue(file.contents.contains(".issueDetailToolbar("), "\(file.path) must use .issueDetailToolbar")
+            XCTAssertFalse(file.contents.contains(".toolbar {"), "\(file.path) must delegate the toolbar layout")
+        }
+    }
+
     func testDetailTitlesUseIssueDetailTitle() throws {
         let files = try swiftFiles()
         for path in ["Views/Components/TaskTitleSection.swift", "Views/ArticleDetailView.swift", "Views/TemplateDetailView.swift"] {

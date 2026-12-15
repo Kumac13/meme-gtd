@@ -75,6 +75,8 @@ await fetch(`/api/tasks/${id}`, { method: 'PATCH', ... });
 | Activity のコメント起点への導線 | `LinkedFromComment` |
 | Issue / URL リンク追加・Issue リンク種別変更 | `LinkCreationEditor` |
 
+Web CI の同じ境界テストで iOS の Issue 詳細ツールバーも走査する。iOS の対応表は `ios/CLAUDE.md` を参照。
+
 ## 大型ファイルの注意
 
 `MemosList.tsx`、`utils/activityLogHelpers.ts`、`IssueForm.tsx` は特に大きく（数百行規模）複数の関心事を含む。変更時は影響範囲を慎重に確認すること。

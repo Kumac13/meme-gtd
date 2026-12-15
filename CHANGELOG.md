@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.77.1 - 2026-12-15
+
+### Bug Fixes
+
+- iOS の Task・Memo・Article・Template の詳細ツールバーを共通化し、長いタイトルをメニューと詳細情報ボタンの間で1行に省略する。
+
 ## 0.77.0 - 2026-12-15
 
 ### New Features
