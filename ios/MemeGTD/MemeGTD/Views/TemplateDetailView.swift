@@ -144,26 +144,11 @@ struct TemplateDetailView: View {
                     .padding(.bottom, 10)
                 }
             }
-            .enableSwipeBack()
-            .navigationBarBackButtonHidden(true)
-            .toolbar {
-                AppToolbar(
-                    title: toolbarTitle,
-                    onMenuTap: onMenuTap,
-                    titleLineLimit: 1,
-                    trailing: {
-                        Button(action: {
-                            HapticManager.impact(.light)
-                            showInfoSheet = true
-                        }) {
-                            Image(systemName: "ellipsis")
-                                .font(.system(size: 17, weight: .medium))
-                                .foregroundColor(.textPrimary)
-                        }
-                    }
-                )
-            }
-            .navigationBarTitleDisplayMode(.inline)
+            .issueDetailToolbar(
+                title: toolbarTitle,
+                onMenuTap: onMenuTap,
+                onInfoTap: { showInfoSheet = true }
+            )
             .sheet(isPresented: $showInfoSheet) {
                 IssueInfoSheet(
                     viewModel: viewModel,
