@@ -73,7 +73,11 @@ itemType: IssueType | "project" | "template";
   matchSnippets?: Record<number, string>;
   /** Search query for keyword highlighting */
   searchQuery?: string;
-  rowPresentation?: ReadonlyMap<number, { contentBeforeLink: ReactNode; linkStyle: CSSProperties }>;
+  rowPresentation?: ReadonlyMap<number, {
+    contentBeforeLink: ReactNode;
+    linkStyle: CSSProperties;
+    compactTaskMetadata?: (metadata: ReactNode) => ReactNode;
+  }>;
   memoReferenceTitles?: ReadonlyMap<number, IssueReferenceTitles>;
 }
 
@@ -93,11 +97,11 @@ function isTemplate(item: Item): item is BaseItem & { type: "template" } {
   return "type" in item && (item as any).type === "template";
 }
 
-function MemoListRowLink({ to, onClick, children, style, 'aria-label': label }: LinkProps) {
+function LayeredRowLink({ to, onClick, children, style, 'aria-label': label, className }: LinkProps) {
   return (
     <>
       <Link to={to} onClick={onClick} aria-label={label} className="absolute inset-0 hover:bg-gray-50 transition-colors" />
-      <div className="relative p-4 pointer-events-none [&_a]:pointer-events-auto" style={style}>
+      <div className={`relative p-4 pointer-events-none [&_a]:pointer-events-auto ${className ?? ""}`} style={style}>
         {children}
       </div>
     </>
@@ -188,7 +192,9 @@ export default function ItemList({
         const presentation = rowPresentation?.get(item.id);
 
         const isMemoListRow = itemType === "memo" && memoReferenceTitles !== undefined;
-        const RowLink = isMemoListRow ? MemoListRowLink : Link;
+        const compactTaskMetadata = presentation?.compactTaskMetadata;
+        const hasLayeredLink = isMemoListRow || !!compactTaskMetadata;
+        const RowLink = hasLayeredLink ? LayeredRowLink : Link;
 
         return (
           <div key={item.id} className="relative">
@@ -196,11 +202,13 @@ export default function ItemList({
             <RowLink
               to={itemPath}
               onClick={handleClick}
-              aria-label={isMemoListRow ? `Open memo #${item.id}` : undefined}
-              className="block p-4 hover:bg-gray-50 transition-colors"
+              aria-label={isMemoListRow
+                ? `Open memo #${item.id}`
+                : compactTaskMetadata && isTask(item) ? item.title || `Task #${item.id}` : undefined}
+              className={compactTaskMetadata ? "compact-task-tree-content" : hasLayeredLink ? undefined : "block p-4 hover:bg-gray-50 transition-colors"}
               style={presentation?.linkStyle}
             >
-              <div className="flex items-center justify-between gap-3">
+              <div className={`flex justify-between gap-3 ${compactTaskMetadata ? "items-start" : "items-center"}`}>
                 <div className="flex-1 min-w-0">
                   {isProject(item) ? (
                     <>
@@ -248,17 +256,28 @@ export default function ItemList({
                         )}
                       </div>
                       {renderSnippet(item.id)}
-                      <div className="flex items-center text-xs text-gray-500 space-x-3 mt-1">
-                        <span>#{item.id}</span>
-                        {isTask(item) && item.scheduledOn && (
-                          <span>
-                            Scheduled: {formatDateTime(item.scheduledOn).split(" ")[0]}
+                      {compactTaskMetadata ? (
+                        <div className="flex flex-wrap items-baseline gap-x-3 text-xs text-gray-500">
+                          {compactTaskMetadata(
+                            <span className="inline-flex gap-3 whitespace-nowrap">
+                              <span>#{item.id}</span>
+                              <span title={formatDateTime(item.createdAt)}>{formatRelativeTime(item.createdAt)}</span>
+                            </span>
+                          )}
+                        </div>
+                      ) : (
+                        <div className="flex items-center text-xs text-gray-500 space-x-3 mt-1">
+                          <span>#{item.id}</span>
+                          {item.scheduledOn && (
+                            <span>
+                              Scheduled: {formatDateTime(item.scheduledOn).split(" ")[0]}
+                            </span>
+                          )}
+                          <span title={formatDateTime(item.createdAt)}>
+                            {formatRelativeTime(item.createdAt)}
                           </span>
-                        )}
-                        <span title={formatDateTime(item.createdAt)}>
-                          {formatRelativeTime(item.createdAt)}
-                        </span>
-                      </div>
+                        </div>
+                      )}
                     </>
                   ) : isTemplate(item) ? (
                     <>
@@ -388,7 +407,7 @@ export default function ItemList({
                   )}
                   {onDelete && (
                     <ActionMenu
-                      wrapperClassName={isMemoListRow ? "relative pointer-events-auto" : undefined}
+                      wrapperClassName={hasLayeredLink ? "relative pointer-events-auto" : undefined}
                       disabled={deleting === item.id}
                       items={[{
                         label: deleting === item.id ? "Deleting..." : "Delete",

@@ -68,3 +68,26 @@ export function TaskTreeDecoration({ row, collapsed, onToggle }: TaskTreeDecorat
     </div>
   );
 }
+
+export function CompactTaskTreeBranches({ row }: Pick<TaskTreeDecorationProps, 'row'>) {
+  const parentDepth = row.depth - 1;
+  const continuesToSibling = row.continuingDepths.includes(parentDepth);
+  return (
+    <div className="compact-task-tree-branches text-gray-500" aria-hidden="true">
+      {row.continuingDepths.map(depth => (
+        <svg key={depth} className="compact-task-tree-track" style={{ left: compactColumn(depth) }}>
+          <line x1="0" x2="0" y2="100%" />
+        </svg>
+      ))}
+      {row.depth > 0 && (
+        <svg className="compact-task-tree-elbow" style={{ left: compactColumn(parentDepth) }}>
+          <path d={`${continuesToSibling ? "M0 23" : "M0 0 V23"} A6 6 0 0 0 6 29 H9`} />
+        </svg>
+      )}
+    </div>
+  );
+}
+
+function compactColumn(depth: number) {
+  return `calc(16px + ${depth} * 18px + 6px)`;
+}

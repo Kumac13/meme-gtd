@@ -62,22 +62,51 @@
   transform: rotate(-90deg);
 }
 
-/* Tailwind の sm 未満では、開閉状態に関係なく木ごとに文字の位置をそろえる。 */
-@media (width < 40rem) {
-  .task-tree-decoration,
-  .task-tree-decoration + a {
-    --task-tree-step: 16px;
-  }
+/* 左の余白は行の本文だけに適用する。区切りは一覧の全幅を保つ。 */
+.compact-task-tree-content {
+  padding-left: calc(16px + var(--task-tree-depth) * 18px);
+}
 
-  .task-tree-decoration + a {
-    padding-left: calc(41px + var(--task-tree-max-depth) * var(--task-tree-step));
-  }
+.compact-task-tree-content h2 {
+  overflow-wrap: anywhere;
+}
 
-  .task-tree-decoration + a h2 {
-    overflow-wrap: anywhere;
-  }
+.compact-task-tree-branches {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
 
-  .task-tree-elbow-to-title {
-    width: calc((1 + var(--task-tree-remaining-depth)) * var(--task-tree-step) + 4px);
-  }
+.compact-task-tree-track,
+.compact-task-tree-elbow,
+.compact-task-tree-start {
+  position: absolute;
+  overflow: visible;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5px;
+}
+
+.compact-task-tree-track,
+.compact-task-tree-elbow {
+  top: -1px;
+}
+
+.compact-task-tree-track {
+  width: 1px;
+  height: calc(100% + 1px);
+}
+
+.compact-task-tree-elbow {
+  width: 9px;
+  height: 30px;
+}
+
+.compact-task-tree-start {
+  top: calc(100% + 2px);
+  left: 6px;
+  width: 1px;
+  height: 16px;
+  pointer-events: none;
 }
