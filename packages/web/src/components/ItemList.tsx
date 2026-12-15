@@ -1,4 +1,4 @@
-import { useState, type CSSProperties, type ReactNode } from "react";
+import { useState } from "react";
 import { Link, type LinkProps } from "react-router-dom";
 import { formatDateTime, formatRelativeTime } from "../utils/dates";
 import { InlineMarkdownRenderer, extractFirstLine, extractMemoPreview, extractPreview } from "../utils/markdown";
@@ -8,6 +8,8 @@ import { createItemDetailUrl } from "../utils/navigationHelpers";
 import type { Article, IssueType } from "meme-gtd-shared";
 import type { IssueReferenceTitles } from "../utils/issueReferenceTitles";
 import { ActionMenu } from "./ActionMenu";
+import { TaskTreeBranches, TaskTreeStart } from "./TaskTreeDecoration";
+import type { TaskTreeRow } from "../utils/taskHierarchy";
 
 // Status badge labels and colors
 const statusLabels: Record<string, string> = {
@@ -73,7 +75,10 @@ itemType: IssueType | "project" | "template";
   matchSnippets?: Record<number, string>;
   /** Search query for keyword highlighting */
   searchQuery?: string;
-  rowPresentation?: ReadonlyMap<number, { contentBeforeLink: ReactNode; linkStyle: CSSProperties }>;
+  taskTree?: {
+    rows: ReadonlyMap<number, TaskTreeRow<unknown>>;
+    toggle: (id: number) => void;
+  };
   memoReferenceTitles?: ReadonlyMap<number, IssueReferenceTitles>;
 }
 
@@ -93,11 +98,11 @@ function isTemplate(item: Item): item is BaseItem & { type: "template" } {
   return "type" in item && (item as any).type === "template";
 }
 
-function MemoListRowLink({ to, onClick, children, style, 'aria-label': label }: LinkProps) {
+function LayeredRowLink({ to, onClick, children, style, 'aria-label': label, className }: LinkProps) {
   return (
     <>
       <Link to={to} onClick={onClick} aria-label={label} className="absolute inset-0 hover:bg-gray-50 transition-colors" />
-      <div className="relative p-4 pointer-events-none [&_a]:pointer-events-auto" style={style}>
+      <div className={`relative p-4 pointer-events-none [&_a]:pointer-events-auto ${className ?? ""}`} style={style}>
         {children}
       </div>
     </>
@@ -114,7 +119,7 @@ export default function ItemList({
   showStatusBadges = false,
   matchSnippets,
   searchQuery,
-  rowPresentation,
+  taskTree,
   memoReferenceTitles,
 }: ItemListProps) {
   const [deleting, setDeleting] = useState<number | null>(null);
@@ -185,20 +190,27 @@ export default function ItemList({
           }
         };
 
-        const presentation = rowPresentation?.get(item.id);
-
+        const taskRow = isTask(item) ? taskTree?.rows.get(item.id) : undefined;
+        const taskTitle = isTask(item) ? item.title || `Task #${item.id}` : undefined;
         const isMemoListRow = itemType === "memo" && memoReferenceTitles !== undefined;
-        const RowLink = isMemoListRow ? MemoListRowLink : Link;
+        const hasLayeredLink = isMemoListRow || !!taskRow;
+        const RowLink = hasLayeredLink ? LayeredRowLink : Link;
+        const taskMetadata = taskTitle && (
+          <span className="inline-flex gap-3 whitespace-nowrap">
+            <span>#{item.id}</span>
+            <span title={formatDateTime(item.createdAt)}>{formatRelativeTime(item.createdAt)}</span>
+          </span>
+        );
 
         return (
-          <div key={item.id} className="relative">
-            {presentation?.contentBeforeLink}
+          <div key={item.id} className="relative" data-compact-task-row={taskRow ? "" : undefined}>
+            {taskRow && <TaskTreeBranches row={taskRow} />}
             <RowLink
               to={itemPath}
               onClick={handleClick}
-              aria-label={isMemoListRow ? `Open memo #${item.id}` : undefined}
-              className="block p-4 hover:bg-gray-50 transition-colors"
-              style={presentation?.linkStyle}
+              aria-label={isMemoListRow ? `Open memo #${item.id}` : taskRow ? taskTitle : undefined}
+              className={taskRow ? "compact-task-tree-content" : isMemoListRow ? undefined : "block p-4 hover:bg-gray-50 transition-colors"}
+              style={taskRow ? { paddingLeft: `calc(16px + ${taskRow.depth} * var(--task-tree-step))` } : undefined}
             >
               <div className="flex items-center justify-between gap-3">
                 <div className="flex-1 min-w-0">
@@ -227,7 +239,7 @@ export default function ItemList({
                         <h2 className="text-base text-gray-900">
                           {searchQuery && item.title
                             ? highlightKeyword(item.title, searchQuery)
-                            : (item.title || `Task #\${item.id}`)}
+                            : taskTitle}
                         </h2>
                         {showStatusBadges && item.status && (
                           <span className={`px-2 py-0.5 text-xs font-medium rounded ${statusBadgeClasses[item.status] || "bg-gray-100 text-gray-700"}`}>
@@ -248,16 +260,23 @@ export default function ItemList({
                         )}
                       </div>
                       {renderSnippet(item.id)}
-                      <div className="flex items-center text-xs text-gray-500 space-x-3 mt-1">
-                        <span>#{item.id}</span>
-                        {isTask(item) && item.scheduledOn && (
-                          <span>
-                            Scheduled: {formatDateTime(item.scheduledOn).split(" ")[0]}
-                          </span>
+                      <div className="flex flex-wrap items-center gap-x-3 text-xs text-gray-500 mt-1">
+                        {taskRow?.hasChildren ? (
+                          <button
+                            type="button"
+                            aria-expanded={taskRow.startsBranch}
+                            aria-label={`${taskRow.startsBranch ? 'Collapse' : 'Expand'} children of ${taskTitle}`}
+                            className="compact-task-tree-toggle relative pointer-events-auto cursor-pointer pb-0.5 text-left focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-github-green-600"
+                            onClick={() => taskTree?.toggle(item.id)}
+                          >
+                            {taskMetadata}
+                            {taskRow.startsBranch && <TaskTreeStart />}
+                          </button>
+                        ) : taskMetadata}
+                        {taskRow?.overflowParentId !== undefined && <span>Child of #{taskRow.overflowParentId}</span>}
+                        {item.scheduledOn && (
+                          <span>Scheduled: {formatDateTime(item.scheduledOn).split(" ")[0]}</span>
                         )}
-                        <span title={formatDateTime(item.createdAt)}>
-                          {formatRelativeTime(item.createdAt)}
-                        </span>
                       </div>
                     </>
                   ) : isTemplate(item) ? (
@@ -388,7 +407,7 @@ export default function ItemList({
                   )}
                   {onDelete && (
                     <ActionMenu
-                      wrapperClassName={isMemoListRow ? "relative pointer-events-auto" : undefined}
+                      wrapperClassName={hasLayeredLink ? "relative pointer-events-auto" : undefined}
                       disabled={deleting === item.id}
                       items={[{
                         label: deleting === item.id ? "Deleting..." : "Delete",

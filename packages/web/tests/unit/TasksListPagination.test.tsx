@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TasksService } from '../../src/api/services/TasksService';
 import { LinksService } from '../../src/api/services/LinksService';
 import { SearchService } from '../../src/api/services/SearchService';
@@ -91,7 +91,13 @@ describe('Task list pagination', () => {
     vi.mocked(LinksService.listIssueLinks).mockReset().mockResolvedValue([]);
     localStorage.clear();
     vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    vi.stubGlobal('ResizeObserver', class {
+      observe() {}
+      disconnect() {}
+    });
   });
+
+  afterEach(() => vi.unstubAllGlobals());
 
   it('opens and closes a same-page Task branch independently of its detail link', async () => {
     vi.mocked(TasksService.listTasks).mockResolvedValue({
@@ -105,21 +111,24 @@ describe('Task list pagination', () => {
     mockChildLink();
     renderTasks('/tasks?status=next');
 
-    const toggle = await screen.findByRole('button', { name: 'Toggle children of Parent task' });
+    const toggle = await screen.findByRole('button', { name: 'Expand children of Parent task' });
     const detail = screen.getByRole('link', { name: /Parent task/ });
     expect(detail).toHaveAttribute('href', '/tasks/1?returnFilters=status%3Dnext');
     expect(detail).not.toContainElement(toggle);
-    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(toggle).toHaveTextContent('#1');
+    expect(screen.queryByRole('heading', { name: 'Child task' })).not.toBeInTheDocument();
 
     fireEvent.click(toggle);
-    expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.queryByRole('heading', { name: 'Child task' })).not.toBeInTheDocument();
+    expect(toggle).toHaveAccessibleName('Collapse children of Parent task');
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('heading', { name: 'Child task' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Other task' })).toBeInTheDocument();
     expect(screen.getByText('3 tasks')).toBeInTheDocument();
     expect(screen.getByTestId('location')).toHaveTextContent('?status=next&pageSize=50');
 
     fireEvent.click(toggle);
-    expect(screen.getByRole('heading', { name: 'Child task' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Child task' })).not.toBeInTheDocument();
 
     expect(LinksService.listIssueLinks).toHaveBeenCalledTimes(1);
   });
@@ -133,15 +142,16 @@ describe('Task list pagination', () => {
     mockChildLink('done');
     renderTasks(url);
 
-    const toggle = await screen.findByRole('button', { name: 'Toggle children of Parent task' });
+    const toggle = await screen.findByRole('button', { name: 'Expand children of Parent task' });
     expect(TasksService.listTasks).toHaveBeenLastCalledWith(
       undefined, undefined, label, undefined, undefined, undefined, undefined, 50, 0,
     );
     expect(screen.getAllByRole('heading', { level: 2 }).map(heading => heading.textContent))
-      .toEqual(['Other task', 'Parent task', 'Child task']);
+      .toEqual(['Other task', 'Parent task']);
 
     fireEvent.click(toggle);
-    expect(screen.queryByRole('heading', { name: 'Child task' })).not.toBeInTheDocument();
+    expect(screen.getAllByRole('heading', { level: 2 }).map(heading => heading.textContent))
+      .toEqual(['Other task', 'Parent task', 'Child task']);
     expect(screen.getByText('64 tasks')).toBeInTheDocument();
 
     // 親が次ページの取得結果に居ない場合、リンクがあっても子は通常の行に戻る。
@@ -161,7 +171,10 @@ describe('Task list pagination', () => {
     mockChildLink('done');
     renderTasks('/tasks?status=all&q=1');
 
-    await screen.findByRole('button', { name: 'Toggle children of Parent task' });
+    const toggle = await screen.findByRole('button', { name: 'Expand children of Parent task' });
+    expect(screen.getAllByRole('heading', { level: 2 }).map(heading => heading.textContent))
+      .toEqual(['Parent task', 'Other task']);
+    fireEvent.click(toggle);
     expect(SearchService.keywordSearch).toHaveBeenLastCalledWith('1', 50, 0, 'task', undefined, undefined, undefined);
     expect(screen.getAllByRole('heading', { level: 2 }).map(heading => heading.textContent))
       .toEqual(['Parent task', 'Child task', 'Other task']);

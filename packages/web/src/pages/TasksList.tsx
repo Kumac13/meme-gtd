@@ -4,7 +4,6 @@ import { useSearchParams } from 'react-router-dom';
 import { TasksService } from '../api/services/TasksService';
 import { SearchService } from '../api/services/SearchService';
 import { ProjectsService } from '../api/services/ProjectsService';
-import { LinksService } from '../api/services/LinksService';
 import ItemList from '../components/ItemList';
 
 import LabelFilterDropdown from '../components/LabelFilterDropdown';
@@ -31,8 +30,8 @@ import {
   updateDateRangeParams,
 } from '../utils/urlFilterHelpers';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
-import { arrangeByParent, parentIdFromLink, visibleTaskTree } from '../utils/taskHierarchy';
-import { TaskTreeDecoration, taskTreeLinkStyle } from './TaskTreeDecoration';
+import { loadTaskParentIds } from '../utils/loadTaskParentIds';
+import { useTaskTree } from '../hooks/useTaskTree';
 
 interface Task {
   id: number;
@@ -86,30 +85,6 @@ function loadPageSize() {
   } catch {
     return 50;
   }
-}
-
-/**
- * 表示中の Task それぞれの直接の親の ID を、既存の Issue リンク API から集める。
- * リンクを持たないと分かっている Task（linkIds が空）は問い合わせない。
- * 取得に失敗した Task は親なしとして扱い、一覧の表示は止めない。
- */
-async function loadParentIds(items: Task[]): Promise<Map<number, number[]>> {
-  const candidates = items.filter((item) => item.linkIds === undefined || item.linkIds.length > 0);
-  const entries = await Promise.all(
-    candidates.map(async (item): Promise<[number, number[]]> => {
-      try {
-        const links = await LinksService.listIssueLinks(String(item.id));
-        const parentIds = links
-          .map((link) => parentIdFromLink(item.id, link))
-          .filter((id): id is number => id !== null);
-        return [item.id, parentIds];
-      } catch (err) {
-        console.error('Error fetching task links:', err);
-        return [item.id, []];
-      }
-    })
-  );
-  return new Map(entries);
 }
 
 export default function TasksList() {
@@ -257,7 +232,7 @@ export default function TasksList() {
               }
             }
           }
-          const parents = await loadParentIds(mapped);
+          const parents = await loadTaskParentIds(mapped);
           if (!active) return;
           setMatchSnippets(snippets);
           setTasks(mapped);
@@ -278,7 +253,7 @@ export default function TasksList() {
           );
           if (!active) return;
           const loaded: Task[] = response?.data || [];
-          const parents = await loadParentIds(loaded);
+          const parents = await loadTaskParentIds(loaded);
           if (!active) return;
           setMatchSnippets({});
           setTasks(loaded);
@@ -308,36 +283,9 @@ export default function TasksList() {
     });
   }, [tasks, bookmarkFilter]);
 
-  const [collapsedTaskIds, setCollapsedTaskIds] = useState<ReadonlySet<number>>(() => new Set());
-  const hierarchyRows = useMemo(() => {
-    const requestedId = parseIssueIdQuery(filters.parsedQuery.freeText)?.id;
-    return visibleTaskTree(arrangeByParent(filteredTasks, parentIds), collapsedTaskIds, requestedId);
-  }, [filteredTasks, parentIds, collapsedTaskIds, filters.parsedQuery.freeText]);
+  const requestedId = parseIssueIdQuery(filters.parsedQuery.freeText)?.id;
+  const taskTree = useTaskTree(filteredTasks, parentIds, requestedId);
 
-  const arrangedTasks = hierarchyRows.map(row => row.item);
-  const rowPresentation = new Map(hierarchyRows
-    .filter(row => row.depth > 0 || row.hasChildren)
-    .map(row => [row.item.id, {
-      linkStyle: taskTreeLinkStyle(row),
-      contentBeforeLink: (
-        <TaskTreeDecoration
-          row={row}
-          collapsed={collapsedTaskIds.has(row.item.id)}
-          onToggle={() => {
-            setCollapsedTaskIds(current => {
-              const next = new Set(current);
-              if (next.has(row.item.id)) next.delete(row.item.id);
-              else next.add(row.item.id);
-              return next;
-            });
-          }}
-        />
-      ),
-    }]));
-
-  // Filter snapshot for the Copy Results buttons. The backend uses this to
-  // record a search.exported activity_log entry that reflects what the user
-  // was looking at when they triggered copy.
   const copyExportFilters = useMemo(() => {
     const result: {
       query?: string;
@@ -625,7 +573,7 @@ export default function TasksList() {
         <ItemsPerPageMenu sizes={TASK_PAGE_SIZES} size={pageSize} onChange={handlePageSizeChange} />
       </div>}
     >
-      <ItemList items={arrangedTasks} rowPresentation={rowPresentation} itemType="task" basePath="/tasks" currentFilters={searchParams} onDelete={handleDelete} matchSnippets={matchSnippets} searchQuery={filters.parsedQuery.freeText} />
+      <ItemList items={taskTree.items} taskTree={taskTree} itemType="task" basePath="/tasks" currentFilters={searchParams} onDelete={handleDelete} matchSnippets={matchSnippets} searchQuery={filters.parsedQuery.freeText} />
     </ListPageLayout>
   );
 }
