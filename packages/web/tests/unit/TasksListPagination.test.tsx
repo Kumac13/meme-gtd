@@ -54,6 +54,30 @@ function task(title: string) {
   };
 }
 
+function mockChildLink(parentStatus = 'next') {
+  type IssueLinks = Awaited<ReturnType<typeof LinksService.listIssueLinks>>;
+  const link: IssueLinks[number] = {
+    id: 10,
+    sourceIssueId: 2,
+    targetIssueId: 1,
+    linkType: 'child',
+    createdAt: '2026-12-09T00:00:00Z',
+    direction: 'outgoing',
+    targetIssue: { id: 1, type: 'task', title: 'Parent task', status: parentStatus },
+  };
+  vi.mocked(LinksService.listIssueLinks).mockImplementation(id =>
+    Promise.resolve(id === '2' ? [link] : []) as ReturnType<typeof LinksService.listIssueLinks>
+  );
+}
+
+function tasksAcrossStatuses() {
+  return [
+    { ...task('Child task'), id: 2, status: 'waiting', linkIds: [10] },
+    { ...task('Other task'), id: 3 },
+    { ...task('Parent task'), status: 'done' },
+  ];
+}
+
 async function changePageSize(size: 50 | 100) {
   const trigger = await screen.findByRole('button', { name: /^Items per page/ });
   fireEvent.click(trigger);
@@ -78,15 +102,7 @@ describe('Task list pagination', () => {
       ],
       total: 3,
     });
-    vi.mocked(LinksService.listIssueLinks).mockResolvedValue([{
-      id: 10,
-      sourceIssueId: 2,
-      targetIssueId: 1,
-      linkType: 'child',
-      createdAt: '2026-12-09T00:00:00Z',
-      direction: 'outgoing',
-      targetIssue: { id: 1, type: 'task', title: 'Parent task', status: 'next' },
-    }]);
+    mockChildLink();
     renderTasks('/tasks?status=next');
 
     const toggle = await screen.findByRole('button', { name: 'Toggle children of Parent task' });
@@ -105,10 +121,50 @@ describe('Task list pagination', () => {
     fireEvent.click(toggle);
     expect(screen.getByRole('heading', { name: 'Child task' })).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'All' }));
-    await waitFor(() => expect(toggle).not.toBeInTheDocument());
-    expect(screen.getByRole('heading', { name: 'Child task' })).toBeInTheDocument();
     expect(LinksService.listIssueLinks).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['/tasks?status=all', undefined],
+    ['/tasks?label=work', 'work'],
+  ])('groups cross-status Tasks on the same page at %s', async (url, label) => {
+    const data = tasksAcrossStatuses().map(item => ({ ...item, labels: label ? [label] : [] }));
+    vi.mocked(TasksService.listTasks).mockResolvedValue({ data, total: 64 });
+    mockChildLink('done');
+    renderTasks(url);
+
+    const toggle = await screen.findByRole('button', { name: 'Toggle children of Parent task' });
+    expect(TasksService.listTasks).toHaveBeenLastCalledWith(
+      undefined, undefined, label, undefined, undefined, undefined, undefined, 50, 0,
+    );
+    expect(screen.getAllByRole('heading', { level: 2 }).map(heading => heading.textContent))
+      .toEqual(['Other task', 'Parent task', 'Child task']);
+
+    fireEvent.click(toggle);
+    expect(screen.queryByRole('heading', { name: 'Child task' })).not.toBeInTheDocument();
+    expect(screen.getByText('64 tasks')).toBeInTheDocument();
+
+    // 親が次ページの取得結果に居ない場合、リンクがあっても子は通常の行に戻る。
+    vi.mocked(TasksService.listTasks).mockResolvedValue({ data: [data[0]], total: 64 });
+    fireEvent.click(within(screen.getByRole('navigation', { name: 'Pagination' }))
+      .getByRole('button', { name: 'Next page' }));
+    expect(await screen.findByRole('heading', { name: 'Child task' })).toBeInTheDocument();
+    expect(toggle).not.toBeInTheDocument();
+    expect(TasksService.listTasks).toHaveBeenLastCalledWith(
+      undefined, undefined, label, undefined, undefined, undefined, undefined, 50, 50,
+    );
+  });
+
+  it('groups cross-status keyword results in All and preserves exact-ID priority', async () => {
+    const results = tasksAcrossStatuses().map(item => ({ ...item, matches: [], commentCount: 0 }));
+    vi.mocked(SearchService.keywordSearch).mockResolvedValue({ results, total: 3, limit: 50, offset: 0 });
+    mockChildLink('done');
+    renderTasks('/tasks?status=all&q=1');
+
+    await screen.findByRole('button', { name: 'Toggle children of Parent task' });
+    expect(SearchService.keywordSearch).toHaveBeenLastCalledWith('1', 50, 0, 'task', undefined, undefined, undefined);
+    expect(screen.getAllByRole('heading', { level: 2 }).map(heading => heading.textContent))
+      .toEqual(['Parent task', 'Child task', 'Other task']);
   });
 
   it('starts at 50, then keeps each page size and offset in history', async () => {

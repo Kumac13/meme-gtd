@@ -172,7 +172,7 @@ export default function TasksList() {
   const [error, setError] = useState<string | null>(null);
   const [matchSnippets, setMatchSnippets] = useState<Record<number, string>>({});
   const [projects, setProjects] = useState<Project[]>([]);
-  // 単一の status で絞った一覧のときだけ持つ、Task ID から直接の親の ID 一覧への対応
+  // 現在のページに取得した Task ID から直接の親の ID 一覧への対応
   const [parentIds, setParentIds] = useState<Map<number, number[]>>(new Map());
 
   const totalPages = Math.ceil(total / pageSize);
@@ -257,7 +257,7 @@ export default function TasksList() {
               }
             }
           }
-          const parents = searchStatus ? await loadParentIds(mapped) : new Map<number, number[]>();
+          const parents = await loadParentIds(mapped);
           if (!active) return;
           setMatchSnippets(snippets);
           setTasks(mapped);
@@ -278,8 +278,7 @@ export default function TasksList() {
           );
           if (!active) return;
           const loaded: Task[] = response?.data || [];
-          // 親子を表すのは同じ status の中だけ。all（status 指定なし）は並びも字下げも変えない
-          const parents = effectiveStatus ? await loadParentIds(loaded) : new Map<number, number[]>();
+          const parents = await loadParentIds(loaded);
           if (!active) return;
           setMatchSnippets({});
           setTasks(loaded);
