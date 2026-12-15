@@ -23,7 +23,7 @@ export function TaskTreeDecoration({ row, collapsed, onToggle }: TaskTreeDecorat
         <svg
           key={depth}
           aria-hidden="true"
-          className="task-tree-track"
+          className="task-tree-track stroke-gray-200"
           style={{ left: column(depth) }}
         >
           <line x1="0" x2="0" y2="100%" />
@@ -32,7 +32,7 @@ export function TaskTreeDecoration({ row, collapsed, onToggle }: TaskTreeDecorat
       {row.depth > 0 && (
         <svg
           aria-hidden="true"
-          className="task-tree-elbow"
+          className="task-tree-elbow stroke-gray-200"
           style={{
             left: column(row.depth - 1),
             width: row.hasChildren ? 'calc(var(--task-tree-step) - 9px)' : 'calc(var(--task-tree-step) + 4px)',
@@ -45,7 +45,7 @@ export function TaskTreeDecoration({ row, collapsed, onToggle }: TaskTreeDecorat
       {row.startsBranch && (
         <svg
           aria-hidden="true"
-          className="task-tree-track task-tree-start"
+          className="task-tree-track task-tree-start stroke-gray-200"
           style={{ left: column(row.depth) }}
         >
           <line x1="0" x2="0" y2="100%" />
@@ -56,7 +56,7 @@ export function TaskTreeDecoration({ row, collapsed, onToggle }: TaskTreeDecorat
           type="button"
           aria-expanded={!collapsed}
           aria-label={`Toggle children of ${row.item.title || `Task #${row.item.id}`}`}
-          className="task-tree-toggle"
+          className="task-tree-toggle text-gray-500 hover:bg-gray-100 hover:text-gray-700 focus:outline-hidden focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-github-green-600"
           style={{ left: column(row.depth) }}
           onClick={onToggle}
         >

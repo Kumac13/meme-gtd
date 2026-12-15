@@ -1,7 +1,6 @@
 .task-tree-decoration {
   --task-tree-step: clamp(18px, 4vw, 24px);
   --task-tree-center: 28px;
-  --task-tree-line: #9ba8bb;
   position: absolute;
   inset: 0;
   z-index: 1;
@@ -15,7 +14,6 @@
   top: -1px;
   overflow: visible;
   fill: none;
-  stroke: var(--task-tree-line);
   stroke-width: 1.5px;
 }
 
@@ -42,19 +40,9 @@
   width: 24px;
   height: 24px;
   border-radius: 4px;
-  color: #334155;
   cursor: pointer;
   pointer-events: auto;
   transform: translate(-50%, -50%);
-}
-
-.task-tree-toggle:hover {
-  background-color: #f1f5f9;
-}
-
-.task-tree-toggle:focus-visible {
-  outline: 2px solid #2563eb;
-  outline-offset: 1px;
 }
 
 .task-tree-toggle[aria-expanded='false'] svg {
