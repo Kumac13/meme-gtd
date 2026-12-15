@@ -75,41 +75,42 @@ describe('arrangeByParent', () => {
 });
 
 describe('visibleTaskTree', () => {
-  it('keeps later siblings under the original parent and shows overflow as a new tree', () => {
+  it('shows parent rows closed until each branch is expanded', () => {
+    const hierarchy = arrangeByParent([1, 2, 3, 4].map(task), new Map([
+      [2, [1]], [3, [2]], [4, [1]],
+    ]));
+
+    const initialRows = visibleTaskTree(hierarchy, new Set());
+    expect(shape(initialRows)).toEqual([[1, 0]]);
+    expect(initialRows[0]).toMatchObject({ hasChildren: true, startsBranch: false });
+    const expandedRows = visibleTaskTree(hierarchy, new Set([1]));
+    expect(shape(expandedRows)).toEqual([[1, 0], [2, 1], [4, 1]]);
+    expect(expandedRows[1]).toMatchObject({ hasChildren: true, startsBranch: false, continuingDepths: [0] });
+    expect(shape(visibleTaskTree(hierarchy, new Set([1, 2]))))
+      .toEqual([[1, 0], [2, 1], [3, 2], [4, 1]]);
+  });
+
+  it('shows overflow as flat rows with their direct parent and hides them with the tree', () => {
     const hierarchy = arrangeByParent([1, 2, 3, 4, 5, 6, 7, 8].map(task), new Map([
       [2, [1]], [3, [2]], [4, [3]], [5, [4]], [6, [5]], [7, [1]], [8, [6]],
     ]));
-    const rows = visibleTaskTree(hierarchy, new Set());
+    const rows = visibleTaskTree(hierarchy, new Set([1, 2, 3, 4]));
 
-    expect(shape(rows)).toEqual([[1, 0], [2, 1], [3, 2], [4, 3], [5, 4], [7, 1], [6, 0], [8, 1]]);
-    expect(rows[4]).toMatchObject({ hasChildren: true, startsBranch: false, continuingDepths: [0] });
-    expect(rows[5]).toMatchObject({ hasChildren: false, continuingDepths: [] });
-    expect(rows[6]).toMatchObject({ startsBranch: true, continuingDepths: [] });
-    expect(shape(visibleTaskTree(hierarchy, new Set([5]))))
-      .toEqual([[1, 0], [2, 1], [3, 2], [4, 3], [5, 4], [7, 1]]);
-  });
-
-  it('retains each tree’s full gutter depth while branches are collapsed', () => {
-    const hierarchy = arrangeByParent([1, 2, 3, 4, 5, 6, 7, 8, 9].map(task), new Map([
-      [2, [1]], [3, [2]], [4, [3]], [5, [4]], [6, [5]], [7, [1]], [8, [6]],
-    ]));
-    const gutterDepths = (collapsed: number[]) =>
-      visibleTaskTree(hierarchy, new Set(collapsed)).map(row => [row.item.id, row.maxDepth]);
-
-    expect(gutterDepths([])).toEqual([[1, 4], [2, 4], [3, 4], [4, 4], [5, 4], [7, 4], [6, 1], [8, 1], [9, 0]]);
-    expect(gutterDepths([2])).toEqual([[1, 4], [2, 4], [7, 4], [9, 0]]);
-    expect(gutterDepths([1])).toEqual([[1, 4], [9, 0]]);
-    expect(gutterDepths([6])).toEqual([[1, 4], [2, 4], [3, 4], [4, 4], [5, 4], [7, 4], [6, 1], [9, 0]]);
+    expect(shape(rows)).toEqual([[1, 0], [2, 1], [3, 2], [4, 3], [5, 4], [7, 1], [6, 0], [8, 0]]);
+    expect(rows[4]).toMatchObject({ hasChildren: false, startsBranch: false, continuingDepths: [0] });
+    expect(rows.slice(6).map(row => row.overflowParentId)).toEqual([5, 6]);
+    expect(shape(visibleTaskTree(hierarchy, new Set([1, 2, 3]))))
+      .toEqual([[1, 0], [2, 1], [3, 2], [4, 3], [7, 1]]);
   });
 
   it('moves an exact match and its displayed descendants into a separate tree', () => {
     const hierarchy = arrangeByParent([1, 2, 3, 4].map(task), new Map([
       [2, [1]], [3, [2]], [4, [1]],
     ]));
-    const rows = visibleTaskTree(hierarchy, new Set(), 2);
+    const rows = visibleTaskTree(hierarchy, new Set([1, 2]), 2);
 
     expect(shape(rows)).toEqual([[2, 0], [3, 1], [1, 0], [4, 1]]);
     expect(rows.map(row => row.continuingDepths)).toEqual([[], [], [], []]);
-    expect(shape(visibleTaskTree(hierarchy, new Set([1]), 2))).toEqual([[2, 0], [3, 1], [1, 0]]);
+    expect(shape(visibleTaskTree(hierarchy, new Set([2]), 2))).toEqual([[2, 0], [3, 1], [1, 0]]);
   });
 });
