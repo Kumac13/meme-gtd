@@ -6,25 +6,30 @@ import UIKit
 struct StandardIssueList<Item: Identifiable, RowContent: View>: View {
     let items: [Item]
     let hasMore: Bool
-    let onSelect: (Item) -> Void
+    var onSelect: ((Item) -> Void)? = nil
     let onLoadMore: () async -> Void
+    var showsInsetDividers = true
     @ViewBuilder let rowContent: (Item) -> RowContent
 
     var body: some View {
         ScrollView {
             LazyVStack(spacing: 0) {
                 ForEach(items) { item in
-                    Button {
-                        HapticManager.selection()
-                        onSelect(item)
-                    } label: {
+                    if let onSelect {
+                        Button {
+                            HapticManager.selection()
+                            onSelect(item)
+                        } label: {
+                            rowContent(item).padding(.horizontal, 16)
+                        }
+                        .buttonStyle(.plain)
+                    } else {
                         rowContent(item)
-                            .padding(.horizontal, 16)
                     }
-                    .buttonStyle(.plain)
 
-                    Divider()
-                        .padding(.horizontal, 16)
+                    if showsInsetDividers {
+                        Divider().padding(.horizontal, 16)
+                    }
                 }
 
                 if hasMore {

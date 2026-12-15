@@ -1,5 +1,9 @@
 import SwiftUI
 
+enum IssueCellLayoutMetrics {
+    static let verticalInset: CGFloat = 10
+}
+
 /// Shared title/snippet/metadata anatomy for issue list rows.
 struct IssueCellLayout<Metadata: View>: View {
     let title: String
@@ -32,7 +36,7 @@ struct IssueCellLayout<Metadata: View>: View {
             HStack(spacing: 6) { metadata() }
                 .padding(.top, 6)
         }
-        .padding(.vertical, 10)
+        .padding(.vertical, IssueCellLayoutMetrics.verticalInset)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
