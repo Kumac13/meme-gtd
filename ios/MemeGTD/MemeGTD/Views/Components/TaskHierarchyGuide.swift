@@ -35,13 +35,15 @@ struct TaskHierarchyGuide: View {
                     if row.hasFollowingSibling {
                         path.move(to: CGPoint(x: x, y: 0))
                         path.addLine(to: CGPoint(x: x, y: bottom))
+                        path.move(to: CGPoint(x: x, y: y))
+                    } else {
+                        path.move(to: CGPoint(x: x, y: 0))
+                        path.addArc(
+                            tangent1End: CGPoint(x: x, y: y),
+                            tangent2End: CGPoint(x: x + radius, y: y),
+                            radius: radius
+                        )
                     }
-                    path.move(to: CGPoint(x: x, y: row.hasFollowingSibling ? y - radius : 0))
-                    path.addArc(
-                        tangent1End: CGPoint(x: x, y: y),
-                        tangent2End: CGPoint(x: x + radius, y: y),
-                        radius: radius
-                    )
                     path.addLine(to: CGPoint(x: TaskHierarchyGeometry.titleInset(row) - 3, y: y))
                 }
             }
