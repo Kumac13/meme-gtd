@@ -14,7 +14,7 @@ export function TaskTreeBranches({ row }: { row: TaskTreeRow<unknown> }) {
       ))}
       {row.depth > 0 && (
         <svg className="compact-task-tree-elbow" style={{ left: branchColumn(parentDepth) }}>
-          <path d={`${continuesToSibling ? "M0 26" : "M0 0 V26"} A3 3 0 0 0 3 29 H9`} />
+          <path d={`${continuesToSibling ? "M0 29 H9" : "M0 0 V26 A3 3 0 0 0 3 29 H9"}`} />
         </svg>
       )}
     </div>
