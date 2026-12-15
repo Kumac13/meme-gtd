@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TasksService } from '../../src/api/services/TasksService';
+import { LinksService } from '../../src/api/services/LinksService';
 import { SearchService } from '../../src/api/services/SearchService';
 import TasksList from '../../src/pages/TasksList';
 
@@ -18,7 +19,7 @@ vi.mock('../../src/api/services/LabelsService', () => ({
   LabelsService: { listLabels: async () => [] },
 }));
 vi.mock('../../src/api/services/LinksService', () => ({
-  LinksService: { listIssueLinks: async () => [] },
+  LinksService: { listIssueLinks: vi.fn() },
 }));
 
 function Navigation() {
@@ -63,8 +64,51 @@ describe('Task list pagination', () => {
   beforeEach(() => {
     vi.mocked(TasksService.listTasks).mockReset();
     vi.mocked(SearchService.keywordSearch).mockReset();
+    vi.mocked(LinksService.listIssueLinks).mockReset().mockResolvedValue([]);
     localStorage.clear();
     vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+  });
+
+  it('opens and closes a same-page Task branch independently of its detail link', async () => {
+    vi.mocked(TasksService.listTasks).mockResolvedValue({
+      data: [
+        { ...task('Child task'), id: 2, linkIds: [10] },
+        task('Parent task'),
+        { ...task('Other task'), id: 3 },
+      ],
+      total: 3,
+    });
+    vi.mocked(LinksService.listIssueLinks).mockResolvedValue([{
+      id: 10,
+      sourceIssueId: 2,
+      targetIssueId: 1,
+      linkType: 'child',
+      createdAt: '2026-12-09T00:00:00Z',
+      direction: 'outgoing',
+      targetIssue: { id: 1, type: 'task', title: 'Parent task', status: 'next' },
+    }]);
+    renderTasks('/tasks?status=next');
+
+    const toggle = await screen.findByRole('button', { name: 'Toggle children of Parent task' });
+    const detail = screen.getByRole('link', { name: /Parent task/ });
+    expect(detail).toHaveAttribute('href', '/tasks/1?returnFilters=status%3Dnext');
+    expect(detail).not.toContainElement(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('heading', { name: 'Child task' })).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Other task' })).toBeInTheDocument();
+    expect(screen.getByText('3 tasks')).toBeInTheDocument();
+    expect(screen.getByTestId('location')).toHaveTextContent('?status=next&pageSize=50');
+
+    fireEvent.click(toggle);
+    expect(screen.getByRole('heading', { name: 'Child task' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'All' }));
+    await waitFor(() => expect(toggle).not.toBeInTheDocument());
+    expect(screen.getByRole('heading', { name: 'Child task' })).toBeInTheDocument();
+    expect(LinksService.listIssueLinks).toHaveBeenCalledTimes(1);
   });
 
   it('starts at 50, then keeps each page size and offset in history', async () => {

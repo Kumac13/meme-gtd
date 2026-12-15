@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type CSSProperties, type ReactNode } from "react";
 import { Link, type LinkProps } from "react-router-dom";
 import { formatDateTime, formatRelativeTime } from "../utils/dates";
 import { InlineMarkdownRenderer, extractFirstLine, extractMemoPreview, extractPreview } from "../utils/markdown";
@@ -73,13 +73,9 @@ itemType: IssueType | "project" | "template";
   matchSnippets?: Record<number, string>;
   /** Search query for keyword highlighting */
   searchQuery?: string;
-  /** 親の直下に字下げして出す行の段数（item ID -> 段数）。指定のない行は字下げしない */
-  indentLevels?: Record<number, number>;
+  rowPresentation?: ReadonlyMap<number, { contentBeforeLink: ReactNode; linkStyle: CSSProperties }>;
   memoReferenceTitles?: ReadonlyMap<number, IssueReferenceTitles>;
 }
-
-/** 親子1段あたりの字下げ幅（px） */
-const INDENT_STEP_PX = 24;
 
 function isTask(item: Item): item is Task {
   return "type" in item && (item as any).type === "task";
@@ -118,7 +114,7 @@ export default function ItemList({
   showStatusBadges = false,
   matchSnippets,
   searchQuery,
-  indentLevels,
+  rowPresentation,
   memoReferenceTitles,
 }: ItemListProps) {
   const [deleting, setDeleting] = useState<number | null>(null);
@@ -189,19 +185,20 @@ export default function ItemList({
           }
         };
 
-        const indentLevel = indentLevels?.[item.id] ?? 0;
+        const presentation = rowPresentation?.get(item.id);
 
         const isMemoListRow = itemType === "memo" && memoReferenceTitles !== undefined;
         const RowLink = isMemoListRow ? MemoListRowLink : Link;
 
         return (
-          <div key={item.id} className="relative" data-indent-level={indentLevel || undefined}>
+          <div key={item.id} className="relative">
+            {presentation?.contentBeforeLink}
             <RowLink
               to={itemPath}
               onClick={handleClick}
               aria-label={isMemoListRow ? `Open memo #${item.id}` : undefined}
               className="block p-4 hover:bg-gray-50 transition-colors"
-              style={indentLevel > 0 ? { paddingLeft: 16 + indentLevel * INDENT_STEP_PX } : undefined}
+              style={presentation?.linkStyle}
             >
               <div className="flex items-center justify-between gap-3">
                 <div className="flex-1 min-w-0">

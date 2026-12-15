@@ -23,6 +23,7 @@ export function parentIdFromLink(issueId: number, link: ParentChildLink): number
 
 interface HierarchyRow<T> {
   item: T;
+  parentId?: number;
   /** 0 は字下げなし。親の直下は 1、その子は 2。 */
   depth: number;
 }
@@ -53,11 +54,11 @@ export function arrangeByParent<T extends { id: number }>(
 
   const rows: HierarchyRow<T>[] = [];
   const placed = new Set<number>();
-  const place = (item: T, depth: number) => {
+  const place = (item: T, depth: number, parentId?: number) => {
     if (placed.has(item.id)) return;
     placed.add(item.id);
-    rows.push({ item, depth });
-    for (const child of children.get(item.id) ?? []) place(child, depth + 1);
+    rows.push({ item, depth, parentId });
+    for (const child of children.get(item.id) ?? []) place(child, depth + 1, item.id);
   };
 
   for (const item of items) {
@@ -66,5 +67,77 @@ export function arrangeByParent<T extends { id: number }>(
   // 親子が循環している Task は上のどの根からも届かない。元の位置順に字下げなしで出す。
   for (const item of items) place(item, 0);
 
+  return rows;
+}
+
+
+const MAX_DISPLAY_DEPTH = 4;
+
+export interface TaskTreeRow<T> {
+  item: T;
+  depth: number;
+  hasChildren: boolean;
+  startsBranch: boolean;
+  continuingDepths: number[];
+}
+
+/**
+ * 開閉は表示対象に選ばれた親子関係を使う。字下げの上限を越える枝は、
+ * 元の木の後に新しい表示上の根を作り、実際の親から引き続き開閉できる。
+ */
+export function visibleTaskTree<T extends { id: number }>(
+  hierarchy: HierarchyRow<T>[],
+  collapsed: ReadonlySet<number>,
+  firstId?: number,
+): TaskTreeRow<T>[] {
+  const children = new Map<number, HierarchyRow<T>[]>();
+  const roots: HierarchyRow<T>[] = [];
+  for (const row of hierarchy) {
+    if (row.item.id === firstId) {
+      roots.unshift(row);
+    } else if (row.parentId === undefined) {
+      roots.push(row);
+    } else {
+      const siblings = children.get(row.parentId);
+      if (siblings) siblings.push(row);
+      else children.set(row.parentId, [row]);
+    }
+  }
+
+  const rows: TaskTreeRow<T>[] = [];
+  for (const root of roots) {
+    // 先に現在の表示範囲を描き、深い子をその木の後の独立した塊として続ける。
+    const overflow: HierarchyRow<T>[] = [root];
+    const place = ({ item }: HierarchyRow<T>, depth: number) => {
+      const directChildren = children.get(item.id) ?? [];
+      const parentIndex = rows.length;
+      const row: TaskTreeRow<T> = {
+        item,
+        depth,
+        hasChildren: directChildren.length > 0,
+        startsBranch: false,
+        continuingDepths: [],
+      };
+      rows.push(row);
+
+      if (!row.hasChildren || collapsed.has(item.id)) return;
+      if (depth === MAX_DISPLAY_DEPTH) {
+        overflow.push(...directChildren);
+        return;
+      }
+
+      row.startsBranch = true;
+      let lastChildIndex = parentIndex;
+      for (const child of directChildren) {
+        lastChildIndex = rows.length;
+        place(child, depth + 1);
+      }
+      for (let index = parentIndex + 1; index < lastChildIndex; index++) {
+        rows[index].continuingDepths.push(depth);
+      }
+    };
+
+    for (const nextRoot of overflow) place(nextRoot, 0);
+  }
   return rows;
 }

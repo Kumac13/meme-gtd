@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { arrangeByParent, parentIdFromLink } from '../../src/utils/taskHierarchy';
+import { arrangeByParent, parentIdFromLink, visibleTaskTree } from '../../src/utils/taskHierarchy';
 
 const task = (id: number) => ({ id });
 const shape = (rows: Array<{ item: { id: number }; depth: number }>) =>
@@ -71,5 +71,32 @@ describe('arrangeByParent', () => {
   it('shows every task exactly once even when parent links form a cycle', () => {
     const rows = arrangeByParent([task(1), task(2)], new Map([[1, [2]], [2, [1]]]));
     expect(rows.map((row) => row.item.id).sort()).toEqual([1, 2]);
+  });
+});
+
+describe('visibleTaskTree', () => {
+  it('keeps later siblings under the original parent and shows overflow as a new tree', () => {
+    const hierarchy = arrangeByParent([1, 2, 3, 4, 5, 6, 7, 8].map(task), new Map([
+      [2, [1]], [3, [2]], [4, [3]], [5, [4]], [6, [5]], [7, [1]], [8, [6]],
+    ]));
+    const rows = visibleTaskTree(hierarchy, new Set());
+
+    expect(shape(rows)).toEqual([[1, 0], [2, 1], [3, 2], [4, 3], [5, 4], [7, 1], [6, 0], [8, 1]]);
+    expect(rows[4]).toMatchObject({ hasChildren: true, startsBranch: false, continuingDepths: [0] });
+    expect(rows[5]).toMatchObject({ hasChildren: false, continuingDepths: [] });
+    expect(rows[6]).toMatchObject({ startsBranch: true, continuingDepths: [] });
+    expect(shape(visibleTaskTree(hierarchy, new Set([5]))))
+      .toEqual([[1, 0], [2, 1], [3, 2], [4, 3], [5, 4], [7, 1]]);
+  });
+
+  it('moves an exact match and its displayed descendants into a separate tree', () => {
+    const hierarchy = arrangeByParent([1, 2, 3, 4].map(task), new Map([
+      [2, [1]], [3, [2]], [4, [1]],
+    ]));
+    const rows = visibleTaskTree(hierarchy, new Set(), 2);
+
+    expect(shape(rows)).toEqual([[2, 0], [3, 1], [1, 0], [4, 1]]);
+    expect(rows.map(row => row.continuingDepths)).toEqual([[], [], [], []]);
+    expect(shape(visibleTaskTree(hierarchy, new Set([1]), 2))).toEqual([[2, 0], [3, 1], [1, 0]]);
   });
 });

@@ -1,0 +1,57 @@
+.task-tree-decoration {
+  --task-tree-step: clamp(18px, 4vw, 24px);
+  --task-tree-center: 28px;
+  --task-tree-line: #9ba8bb;
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.task-tree-track {
+  position: absolute;
+  top: -1px;
+  bottom: 0;
+  border-left: 1.5px solid var(--task-tree-line);
+}
+
+.task-tree-start {
+  top: calc(var(--task-tree-center) + 14px);
+  border-top-left-radius: 1px;
+}
+
+.task-tree-elbow {
+  position: absolute;
+  top: -1px;
+  height: calc(var(--task-tree-center) + 2px);
+  border-bottom: 1.5px solid var(--task-tree-line);
+  border-left: 1.5px solid var(--task-tree-line);
+  border-bottom-left-radius: 5px;
+}
+
+.task-tree-toggle {
+  position: absolute;
+  top: var(--task-tree-center);
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 4px;
+  color: #334155;
+  cursor: pointer;
+  pointer-events: auto;
+  transform: translate(-50%, -50%);
+}
+
+.task-tree-toggle:hover {
+  background-color: #f1f5f9;
+}
+
+.task-tree-toggle:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 1px;
+}
+
+.task-tree-toggle[aria-expanded='false'] svg {
+  transform: rotate(-90deg);
+}

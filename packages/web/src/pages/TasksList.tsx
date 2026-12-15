@@ -31,7 +31,8 @@ import {
   updateDateRangeParams,
 } from '../utils/urlFilterHelpers';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
-import { arrangeByParent, parentIdFromLink } from '../utils/taskHierarchy';
+import { arrangeByParent, parentIdFromLink, visibleTaskTree } from '../utils/taskHierarchy';
+import { TaskTreeDecoration, taskTreeLinkStyle } from './TaskTreeDecoration';
 
 interface Task {
   id: number;
@@ -308,24 +309,32 @@ export default function TasksList() {
     });
   }, [tasks, bookmarkFilter]);
 
-  // 直接の親が同じ一覧に出ている Task を、その親の直下に一段下げて並べる
-  const hierarchyRows = useMemo(
-    () => {
-      const rows = arrangeByParent(filteredTasks, parentIds);
-      const requestedId = parseIssueIdQuery(filters.parsedQuery.freeText)?.id;
-      const exact = rows.find(row => row.item.id === requestedId);
-      return exact ? [{ ...exact, depth: 0 }, ...rows.filter(row => row !== exact)] : rows;
-    },
-    [filteredTasks, parentIds, filters.parsedQuery.freeText]
-  );
-  const arrangedTasks = useMemo(() => hierarchyRows.map((row) => row.item), [hierarchyRows]);
-  const indentLevels = useMemo(() => {
-    const levels: Record<number, number> = {};
-    for (const row of hierarchyRows) {
-      if (row.depth > 0) levels[row.item.id] = row.depth;
-    }
-    return levels;
-  }, [hierarchyRows]);
+  const [collapsedTaskIds, setCollapsedTaskIds] = useState<ReadonlySet<number>>(() => new Set());
+  const hierarchyRows = useMemo(() => {
+    const requestedId = parseIssueIdQuery(filters.parsedQuery.freeText)?.id;
+    return visibleTaskTree(arrangeByParent(filteredTasks, parentIds), collapsedTaskIds, requestedId);
+  }, [filteredTasks, parentIds, collapsedTaskIds, filters.parsedQuery.freeText]);
+
+  const arrangedTasks = hierarchyRows.map(row => row.item);
+  const rowPresentation = new Map(hierarchyRows
+    .filter(row => row.depth > 0 || row.hasChildren)
+    .map(row => [row.item.id, {
+      linkStyle: taskTreeLinkStyle(row.depth),
+      contentBeforeLink: (
+        <TaskTreeDecoration
+          row={row}
+          collapsed={collapsedTaskIds.has(row.item.id)}
+          onToggle={() => {
+            setCollapsedTaskIds(current => {
+              const next = new Set(current);
+              if (next.has(row.item.id)) next.delete(row.item.id);
+              else next.add(row.item.id);
+              return next;
+            });
+          }}
+        />
+      ),
+    }]));
 
   // Filter snapshot for the Copy Results buttons. The backend uses this to
   // record a search.exported activity_log entry that reflects what the user
@@ -617,7 +626,7 @@ export default function TasksList() {
         <ItemsPerPageMenu sizes={TASK_PAGE_SIZES} size={pageSize} onChange={handlePageSizeChange} />
       </div>}
     >
-      <ItemList items={arrangedTasks} indentLevels={indentLevels} itemType="task" basePath="/tasks" currentFilters={searchParams} onDelete={handleDelete} matchSnippets={matchSnippets} searchQuery={filters.parsedQuery.freeText} />
+      <ItemList items={arrangedTasks} rowPresentation={rowPresentation} itemType="task" basePath="/tasks" currentFilters={searchParams} onDelete={handleDelete} matchSnippets={matchSnippets} searchQuery={filters.parsedQuery.freeText} />
     </ListPageLayout>
   );
 }
