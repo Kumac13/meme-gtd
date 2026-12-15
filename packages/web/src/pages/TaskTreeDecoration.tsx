@@ -81,7 +81,7 @@ export function CompactTaskTreeBranches({ row }: Pick<TaskTreeDecorationProps, '
       ))}
       {row.depth > 0 && (
         <svg className="compact-task-tree-elbow" style={{ left: compactColumn(parentDepth) }}>
-          <path d={`${continuesToSibling ? "M0 23" : "M0 0 V23"} A6 6 0 0 0 6 29 H9`} />
+          <path d={`${continuesToSibling ? "M0 26" : "M0 0 V26"} A3 3 0 0 0 3 29 H9`} />
         </svg>
       )}
     </div>

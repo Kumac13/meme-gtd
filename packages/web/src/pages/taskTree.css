@@ -104,11 +104,13 @@
 }
 
 .compact-task-tree-toggle {
-  margin-bottom: -3px;
+  /* PWA アイコンの地色を開閉の目印に使う。 */
+  border-bottom: 2px solid var(--color-github-green-600);
+  margin-bottom: -4px;
 }
 
 .compact-task-tree-start {
-  top: calc(100% + 1px);
+  top: calc(100% + 2px);
   left: 6px;
   width: 1px;
   height: 0;
