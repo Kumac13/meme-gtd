@@ -9,6 +9,8 @@ import { TasksService } from '../api/services/TasksService';
 import { MemosService } from '../api/services/MemosService';
 import { ItemDetailPanel } from '../components/ItemDetailPanel';
 import FilterBar from '../components/FilterBar';
+import { useTaskTree } from '../hooks/useTaskTree';
+import { loadTaskParentIds } from '../utils/loadTaskParentIds';
 
 interface OutletContext {
   project: ProjectDetail;
@@ -66,6 +68,7 @@ const statusOrder: Record<string, number> = {
 export default function ListView() {
   const { project, setProject } = useOutletContext<OutletContext>();
   const [tasks, setTasks] = useState<Task[]>([]);
+  const [parentIds, setParentIds] = useState<Map<number, number[]>>(new Map());
   const [memos, setMemos] = useState<Memo[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedItem, setSelectedItem] = useState<{ id: number; type: IssueType } | null>(null);
@@ -117,8 +120,12 @@ export default function ListView() {
   }, [project.id, setProject]);
 
   useEffect(() => {
+    let active = true;
     async function fetchItems() {
       if (project.items.length === 0) {
+        setTasks([]);
+        setMemos([]);
+        setParentIds(new Map());
         setLoading(false);
         return;
       }
@@ -138,16 +145,21 @@ export default function ListView() {
         const projectTasks = (allTasksResponse?.data || []).filter(task => projectIssueIds.has(task.id));
         const projectMemos = (allMemosResponse?.data || []).filter(memo => projectIssueIds.has(memo.id));
 
+        if (!active) return;
+        const parents = await loadTaskParentIds(projectTasks);
+        if (!active) return;
+        setParentIds(parents);
         setTasks(projectTasks);
         setMemos(projectMemos);
       } catch (err) {
         console.error('Failed to fetch items:', err);
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     }
 
     fetchItems();
+    return () => { active = false; };
   }, [project.items]);
 
   // Filter and sort items based on current filter state
@@ -192,6 +204,8 @@ export default function ListView() {
     });
   }, [tasks, memos, statusFilter, bookmarkFilter]);
 
+  const taskTree = useTaskTree(filteredAndSortedItems, parentIds);
+
   if (loading) {
     return <LoadingState message="Loading items..." />;
   }
@@ -221,7 +235,7 @@ export default function ListView() {
           }
         />
       ) : (
-        <ItemList items={filteredAndSortedItems} itemType="task" basePath="" onItemClick={handleItemClick} showStatusBadges />
+        <ItemList items={taskTree.items} taskTree={taskTree} itemType="task" basePath="" onItemClick={handleItemClick} showStatusBadges />
       )}
       <ItemDetailPanel
         itemId={selectedItem?.id ?? null}
