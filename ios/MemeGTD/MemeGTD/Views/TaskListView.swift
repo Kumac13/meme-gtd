@@ -32,26 +32,37 @@ struct TaskListView: View {
     }
 
     var body: some View {
+        let hierarchyRequest = viewModel.hierarchyRequest(for: taskStore.tasks)
         StandardIssueList(
-            items: taskStore.tasks,
+            items: viewModel.hierarchyRows(for: taskStore.tasks),
             hasMore: taskStore.hasMore,
-            onSelect: { task in
-                navigationPath.append(
-                    TaskRoute(taskId: task.id, initialTitle: task.title)
-                )
-            },
             onLoadMore: {
                 await viewModel.loadOlderTasks()
-            }
-        ) { task in
-            VStack(alignment: .leading, spacing: 0) {
-                TaskCell(
-                    task: task,
-                    pending: pendingThreads.contains(task.id),
-                    snippet: viewModel.searchMatchInfos[task.id],
-                    searchQuery: !viewModel.searchQuery.isEmpty ? viewModel.searchQuery : nil
-                )
-            }
+            },
+            showsInsetDividers: false
+        ) { row in
+            TaskCell(
+                row: row,
+                pending: pendingThreads.contains(row.id),
+                snippet: viewModel.searchMatchInfos[row.id],
+                searchQuery: viewModel.searchQuery.isEmpty ? nil : viewModel.searchQuery,
+                onSelect: {
+                    HapticManager.selection()
+                    navigationPath.append(TaskRoute(taskId: row.id, initialTitle: row.task.title))
+                },
+                onToggle: {
+                    HapticManager.selection()
+                    viewModel.toggleTaskTree(row.id)
+                }
+            )
+        }
+        .task(id: hierarchyRequest) {
+            viewModel.store = taskStore
+            viewModel.dataSources = dataSources
+            await viewModel.loadTaskHierarchy(hierarchyRequest)
+        }
+        .onChange(of: navigationPath.count) { oldCount, newCount in
+            if newCount < oldCount { viewModel.refreshTaskHierarchy() }
         }
         .contentMargins(.bottom, IssueListSwitcher.height, for: .scrollContent)
         .issueListRefreshable(scheduler: dataSources.syncScheduler) {
