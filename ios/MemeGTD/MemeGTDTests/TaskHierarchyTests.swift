@@ -80,8 +80,11 @@ final class TaskHierarchyTests: XCTestCase {
         store.appendItems([parent], total: 3)
         await viewModel.loadTaskHierarchy(viewModel.hierarchyRequest(for: store.tasks))
         XCTAssertLessThan(parent.id, 0)
-        XCTAssertEqual(viewModel.hierarchyRows(for: store.tasks).map(\.id), [parent.id, child.id, otherChild.id])
+        XCTAssertEqual(viewModel.hierarchyRows(for: store.tasks).map(\.id), [parent.id])
 
+        viewModel.toggleTaskTree(parent.id)
+        await viewModel.loadTaskHierarchy(viewModel.hierarchyRequest(for: store.tasks))
+        XCTAssertEqual(viewModel.hierarchyRows(for: store.tasks).map(\.id), [parent.id, child.id, otherChild.id])
         viewModel.toggleTaskTree(parent.id)
         XCTAssertEqual(viewModel.hierarchyRows(for: store.tasks).map(\.id), [parent.id])
         XCTAssertEqual(store.tasks.map(\.id), [child.id, otherChild.id, parent.id])
@@ -130,6 +133,8 @@ final class TaskHierarchyTests: XCTestCase {
 
         store.appendItems([parent], total: 3)
         await viewModel.loadTaskHierarchy(viewModel.hierarchyRequest(for: store.tasks))
+        XCTAssertEqual(viewModel.hierarchyRows(for: store.tasks).map(\.id), [sibling.id, parent.id])
+        viewModel.toggleTaskTree(parent.id)
         XCTAssertEqual(viewModel.hierarchyRows(for: store.tasks).map(\.id), [sibling.id, parent.id, child.id])
         viewModel.searchQuery = "#\(parent.id)"
         XCTAssertEqual(viewModel.hierarchyRows(for: store.tasks).map(\.id), [parent.id, child.id, sibling.id])

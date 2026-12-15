@@ -38,7 +38,7 @@ class TaskListViewModel: ObservableObject, IssueListStateProviding {
 
     @Published private var relationships: [Int: [TaskRelationship]] = [:]
     @Published private(set) var hierarchyGeneration = 0
-    @Published private var collapsedTaskIDs: Set<Int> = []
+    @Published private var expandedTaskIDs: Set<Int> = []
 
     struct HierarchyRequest: Hashable {
         let status: TaskStatusFilter
@@ -55,7 +55,7 @@ class TaskListViewModel: ObservableObject, IssueListStateProviding {
         let search = IssueSearchQuery(searchQuery)
         return TaskHierarchy.rows(
             tasks, parentIDs: hierarchyParentIDs,
-            collapsedIDs: collapsedTaskIDs, exactID: search.id
+            collapsedIDs: Set(tasks.map(\.id)).subtracting(expandedTaskIDs), exactID: search.id
         )
     }
 
@@ -67,7 +67,7 @@ class TaskListViewModel: ObservableObject, IssueListStateProviding {
     }
 
     func toggleTaskTree(_ id: Int) {
-        if collapsedTaskIDs.remove(id) == nil { collapsedTaskIDs.insert(id) }
+        if expandedTaskIDs.remove(id) == nil { expandedTaskIDs.insert(id) }
     }
 
     func refreshTaskHierarchy() {

@@ -3,7 +3,7 @@ import SwiftUI
 enum TaskHierarchyGeometry {
     static let titleY: CGFloat = IssueCellLayoutMetrics.verticalInset + 8
     static let step: CGFloat = 18
-    static let radius: CGFloat = 6
+    static let radius: CGFloat = 3
 
     static func laneX(_ depth: Int) -> CGFloat { step * CGFloat(depth) + 6 }
     static func titleInset(_ row: TaskHierarchyRow) -> CGFloat { step * CGFloat(row.depth) }
@@ -72,16 +72,12 @@ struct TaskHierarchyDisclosure<Metadata: View>: View {
                 metadata()
                 GeometryReader { bounds in
                     Path { path in
-                        path.move(to: CGPoint(x: 0, y: 0.5))
-                        path.addLine(to: CGPoint(x: bounds.size.width, y: 0.5))
+                        path.move(to: CGPoint(x: 0, y: 1))
+                        path.addLine(to: CGPoint(x: bounds.size.width, y: 1))
                     }
-                    .stroke(Color.textSecondary.opacity(0.6), style: StrokeStyle(
-                        lineWidth: 1,
-                        lineCap: isCollapsed ? .round : .butt,
-                        dash: isCollapsed ? [0.1, 4] : []
-                    ))
+                    .stroke(Color.accentDark, lineWidth: 2)
                 }
-                .frame(height: 1)
+                .frame(height: 2)
                 .anchorPreference(key: TaskHierarchyDisclosureBounds.self, value: .bounds) { $0 }
                 .accessibilityHidden(true)
             }
@@ -89,7 +85,7 @@ struct TaskHierarchyDisclosure<Metadata: View>: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .padding(.bottom, -3)
+        .padding(.bottom, -4)
         .accessibilityLabel(isCollapsed ? "Expand subtasks" : "Collapse subtasks")
         .accessibilityHint(title)
     }
