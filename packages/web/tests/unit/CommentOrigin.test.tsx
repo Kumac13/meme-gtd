@@ -55,7 +55,7 @@ describe('creating issues from a comment', () => {
 
 
   it.each([
-    { type: 'Task', prefill: 'from:\n````\nOne\n\n```\nTwo\n```\n````', method: 'createTask' },
+    { type: 'Task', prefill: 'from: #12\n````md\nOne\n\n```\nTwo\n```\n````', method: 'createTask' },
     { type: 'Memo', prefill: '> One\n> \n> ```\n> Two\n> ```', method: 'createMemo' },
     { type: 'Article', prefill: comment.bodyMd, method: 'createArticle' },
   ] as const)('creates a $type with the edited body and original comment identity', async ({ type, prefill, method }) => {
