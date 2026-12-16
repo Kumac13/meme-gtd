@@ -14,23 +14,8 @@ struct TaskCell: View {
         HStack(alignment: .top, spacing: 8) {
             IssueCellLayout(title: task.title, pending: pending, snippet: snippet, searchQuery: searchQuery) {
                 if row.hasChildren {
-                    HStack(spacing: 0) {
-                        TaskHierarchyDisclosure(isCollapsed: row.isCollapsed, title: task.title, onToggle: onToggle) {
-                            identity
-                        }
-                        if !task.labels.isEmpty {
-                            IssueLabelChips(labels: task.labels)
-                                .padding(.horizontal, IssueCellLayoutMetrics.metadataSpacing)
-                        }
-                        Button(action: onToggle) {
-                            identity
-                                .hidden()
-                                .frame(width: 0)
-                                .frame(maxWidth: .infinity)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityHidden(true)
+                    TaskHierarchyDisclosure(isCollapsed: row.isCollapsed, title: task.title, onToggle: onToggle) {
+                        identity
                     }
                 } else {
                     identity
@@ -42,7 +27,7 @@ struct TaskCell: View {
                         .foregroundColor(.textSecondary)
                 }
 
-                if !row.hasChildren && !task.labels.isEmpty {
+                if !task.labels.isEmpty {
                     IssueLabelChips(labels: task.labels)
                 }
             }

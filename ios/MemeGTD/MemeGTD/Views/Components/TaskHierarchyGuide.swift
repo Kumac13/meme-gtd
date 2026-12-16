@@ -84,10 +84,10 @@ struct TaskHierarchyDisclosure<Metadata: View>: View {
                 .accessibilityHidden(true)
             }
             .fixedSize(horizontal: true, vertical: false)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .padding(.bottom, -4)
         .accessibilityLabel(isCollapsed ? "Expand subtasks" : "Collapse subtasks")
         .accessibilityHint(title)
     }
