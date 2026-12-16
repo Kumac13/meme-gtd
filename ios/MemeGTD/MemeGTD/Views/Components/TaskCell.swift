@@ -12,7 +12,13 @@ struct TaskCell: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 8) {
-            IssueCellLayout(title: task.title, pending: pending, snippet: snippet, searchQuery: searchQuery) {
+            IssueCellLayout(
+                title: task.title,
+                pending: pending,
+                snippet: snippet,
+                searchQuery: searchQuery,
+                metadataFillsBottomInset: row.hasChildren
+            ) {
                 if row.hasChildren {
                     TaskHierarchyDisclosure(isCollapsed: row.isCollapsed, title: task.title, onToggle: onToggle) {
                         identity
