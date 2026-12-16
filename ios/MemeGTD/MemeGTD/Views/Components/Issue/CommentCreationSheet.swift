@@ -13,12 +13,12 @@ enum CommentCreationKind: String, CaseIterable {
         }
     }
 
-    func initialBody(from bodyMd: String) -> String {
+    func initialBody(from bodyMd: String, issueId: Int) -> String {
         switch self {
         case .task:
             let longestRun = bodyMd.split(whereSeparator: { $0 != "`" }).map(\.count).max() ?? 0
             let fence = String(repeating: "`", count: max(3, longestRun + 1))
-            return "from:\n\n\(fence)\n\(bodyMd)\n\(fence)"
+            return "from: #\(issueId)\n\(fence)md\n\(bodyMd)\n\(fence)"
         case .memo:
             return bodyMd.replacingOccurrences(of: "\r\n", with: "\n")
                 .replacingOccurrences(of: "\r", with: "\n")
@@ -46,7 +46,7 @@ struct CommentCreationSheet: View {
 
     var body: some View {
         let defaults = IssueCreationDefaults(
-            bodyMd: draft.kind.initialBody(from: draft.bodyMd),
+            bodyMd: draft.kind.initialBody(from: draft.bodyMd, issueId: draft.origin.issueId),
             labelNames: [], projectIds: [], commentOrigin: draft.origin
         )
         switch draft.kind {

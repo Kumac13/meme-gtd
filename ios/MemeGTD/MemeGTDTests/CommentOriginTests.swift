@@ -6,9 +6,9 @@ final class CommentOriginTests: XCTestCase {
     @MainActor
     func testCommentDraftFormattingWithInternalFence() {
         let original = "First\n\n```swift\nlet count = 1\n```"
-        XCTAssertEqual(CommentCreationKind.task.initialBody(from: original), "from:\n\n````\n\(original)\n````")
-        XCTAssertEqual(CommentCreationKind.memo.initialBody(from: "A\r\n\r\nB"), "> A\n> \n> B")
-        XCTAssertEqual(CommentCreationKind.article.initialBody(from: original), original)
+        XCTAssertEqual(CommentCreationKind.task.initialBody(from: original, issueId: 12), "from: #12\n````md\n\(original)\n````")
+        XCTAssertEqual(CommentCreationKind.memo.initialBody(from: "A\r\n\r\nB", issueId: 12), "> A\n> \n> B")
+        XCTAssertEqual(CommentCreationKind.article.initialBody(from: original, issueId: 12), original)
     }
 
     @MainActor

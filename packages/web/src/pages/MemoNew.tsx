@@ -13,7 +13,7 @@ export default function MemoNew() {
       <MemoForm
         key={draft?.origin.commentId}
         mode="create"
-        initialBodyMd={draft ? commentDraftBody('memo', draft.bodyMd) : undefined}
+        initialBodyMd={draft ? commentDraftBody('memo', draft) : undefined}
         commentOrigin={draft?.origin}
         onCancel={draft ? () => navigate(draft.returnPath, { replace: true }) : undefined}
       />
