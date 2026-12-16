@@ -2,6 +2,7 @@ import SwiftUI
 
 enum IssueCellLayoutMetrics {
     static let verticalInset: CGFloat = 10
+    static let metadataSpacing: CGFloat = 6
 }
 
 /// Shared title/snippet/metadata anatomy for issue list rows.
@@ -33,7 +34,7 @@ struct IssueCellLayout<Metadata: View>: View {
                     .padding(.top, 4)
             }
 
-            HStack(spacing: 6) { metadata() }
+            HStack(spacing: IssueCellLayoutMetrics.metadataSpacing) { metadata() }
                 .padding(.top, 6)
         }
         .padding(.vertical, IssueCellLayoutMetrics.verticalInset)
