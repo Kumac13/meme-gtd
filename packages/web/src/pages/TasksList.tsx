@@ -546,10 +546,19 @@ export default function TasksList() {
           </ToggleFilterButton>
         ))}
       </div>}
-      summary={filteredTasks.length > 0 ? <>
-        {total} {total === 1 ? 'task' : 'tasks'}
-        {hasActiveFilters && copyExportItemIds.length > 0 && <CopyResultsButtons type="tasks" filters={copyExportFilters} itemIds={copyExportItemIds} matchedComments={matchSnippets} />}
-      </> : undefined}
+      summary={filteredTasks.length > 0 ? <div className="flex items-center gap-x-3">
+        <span>
+          {total} {total === 1 ? 'task' : 'tasks'}
+          {hasActiveFilters && copyExportItemIds.length > 0 && <CopyResultsButtons type="tasks" filters={copyExportFilters} itemIds={copyExportItemIds} matchedComments={matchSnippets} />}
+        </span>
+        {taskTree.hasBranches && <button
+          type="button"
+          onClick={taskTree.toggleAll}
+          className="ml-auto shrink-0 whitespace-nowrap rounded px-2 py-1 font-medium text-gray-600 hover:bg-gray-100 hover:text-gray-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-github-green-600"
+        >
+          {taskTree.allExpanded ? 'Close all' : 'Expand all'}
+        </button>}
+      </div> : undefined}
       empty={filteredTasks.length === 0}
       emptyState={<EmptyState
           message={
