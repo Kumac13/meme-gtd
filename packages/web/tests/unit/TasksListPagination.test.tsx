@@ -133,6 +133,54 @@ describe('Task list pagination', () => {
     expect(LinksService.listIssueLinks).toHaveBeenCalledTimes(1);
   });
 
+  it('opens every branch and closes them together without changing the result count', async () => {
+    const title = (id: number) => `Task ${id}`;
+    const parents = new Map([[2, 1], [3, 2], [4, 3], [5, 4], [6, 5], [8, 7]]);
+    vi.mocked(TasksService.listTasks).mockResolvedValue({
+      data: Array.from({ length: 8 }, (_, index) => {
+        const id = index + 1;
+        return { ...task(title(id)), id, linkIds: parents.has(id) ? [id + 10] : [] };
+      }),
+      total: 64,
+    });
+    vi.mocked(LinksService.listIssueLinks).mockImplementation(id => {
+      const childId = Number(id);
+      const parentId = parents.get(childId);
+      const links: Awaited<ReturnType<typeof LinksService.listIssueLinks>> = parentId === undefined ? [] : [{
+        id: childId + 10,
+        sourceIssueId: childId,
+        targetIssueId: parentId,
+        linkType: 'child',
+        createdAt: '2026-12-09T00:00:00Z',
+        direction: 'outgoing',
+        targetIssue: { id: parentId, type: 'task', title: title(parentId), status: 'next' },
+      }];
+      return Promise.resolve(links) as ReturnType<typeof LinksService.listIssueLinks>;
+    });
+    renderTasks();
+
+    const visibleTasks = () => screen.getAllByRole('heading', { level: 2 }).map(heading => heading.textContent);
+    const expandAll = await screen.findByRole('button', { name: 'Expand all' });
+    expect(visibleTasks()).toEqual(['Task 1', 'Task 7']);
+    expect(expandAll.parentElement).toContainElement(screen.getByText('64 tasks'));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Expand children of Task 1' }));
+    expect(visibleTasks()).toEqual(['Task 1', 'Task 2', 'Task 7']);
+    fireEvent.click(expandAll);
+    expect(visibleTasks()).toEqual(Array.from({ length: 8 }, (_, index) => title(index + 1)));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse children of Task 7' }));
+    expect(visibleTasks()).not.toContain('Task 8');
+    fireEvent.click(screen.getByRole('button', { name: 'Expand children of Task 7' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Close all' }));
+    expect(visibleTasks()).toEqual(['Task 1', 'Task 7']);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Expand children of Task 1' }));
+    expect(visibleTasks()).toEqual(['Task 1', 'Task 2', 'Task 7']);
+    expect(screen.getByText('64 tasks')).toBeInTheDocument();
+    expect(TasksService.listTasks).toHaveBeenCalledTimes(1);
+  });
+
   it.each([
     ['/tasks?status=all', undefined],
     ['/tasks?label=work', 'work'],
@@ -174,7 +222,8 @@ describe('Task list pagination', () => {
     const toggle = await screen.findByRole('button', { name: 'Expand children of Parent task' });
     expect(screen.getAllByRole('heading', { level: 2 }).map(heading => heading.textContent))
       .toEqual(['Parent task', 'Other task']);
-    fireEvent.click(toggle);
+    fireEvent.click(screen.getByRole('button', { name: 'Expand all' }));
+    expect(toggle).toHaveAccessibleName('Collapse children of Parent task');
     expect(SearchService.keywordSearch).toHaveBeenLastCalledWith('1', 50, 0, 'task', undefined, undefined, undefined);
     expect(screen.getAllByRole('heading', { level: 2 }).map(heading => heading.textContent))
       .toEqual(['Parent task', 'Child task', 'Other task']);
