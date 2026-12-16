@@ -236,31 +236,16 @@ struct ArticleDetailView: View {
                 .padding(.bottom, 10)
             }
         }
-        .enableSwipeBack()
-        .navigationBarBackButtonHidden(true)
-        .toolbar {
-            AppToolbar(
-                title: toolbarTitle,
-                showsPending: delivery.hasPending,
-                onMenuTap: onMenuTap,
-                titleLineLimit: 1,
-                trailing: {
-                    Button(action: {
-                        HapticManager.impact(.light)
-                        linkedIssueNavigation.present()
-                    }) {
-                        Image(systemName: "ellipsis")
-                            .font(.system(size: 17, weight: .medium))
-                            .foregroundColor(.textPrimary)
-                    }
-                }
-            )
-        }
+        .issueDetailToolbar(
+            title: toolbarTitle,
+            showsPending: delivery.hasPending,
+            onMenuTap: onMenuTap,
+            onInfoTap: { linkedIssueNavigation.present() }
+        )
         .alert("Could not complete the action", isPresented: Binding(
             get: { viewModel.error != nil },
             set: { if !$0 { viewModel.error = nil } }
         )) { Button("OK") { viewModel.error = nil } } message: { Text(viewModel.error ?? "") }
-        .navigationBarTitleDisplayMode(.inline)
         .commentCreationSheet(draft: $commentCreationDraft) {
             Task { await viewModel.loadArticle() }
         }

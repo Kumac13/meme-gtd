@@ -212,6 +212,16 @@ describe('shared component boundaries (iOS)', () => {
     }
   });
 
+  it('keeps every issue detail view on the shared toolbar', () => {
+    const details = swiftFiles.filter((file) => file.startsWith('Views/') && file.endsWith('DetailView.swift'));
+    expect(details.length).toBeGreaterThanOrEqual(4);
+    for (const file of details) {
+      const contents = source(iosApp, file);
+      expect(contents, `${file} must use .issueDetailToolbar`).toContain('.issueDetailToolbar(');
+      expect(contents, `${file} must delegate the toolbar layout`).not.toContain('.toolbar {');
+    }
+  });
+
   it('keeps detail titles on IssueDetailTitle', () => {
     for (const path of ['Views/Components/TaskTitleSection.swift', 'Views/ArticleDetailView.swift', 'Views/TemplateDetailView.swift']) {
       expect(source(iosApp, path)).toContain('IssueDetailTitle(');
