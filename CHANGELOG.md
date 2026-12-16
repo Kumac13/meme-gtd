@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.79.1 - 2026-12-16
+
+### Bug Fixes
+
+- Web と iOS でコメントから Task を作成すると、本文の `from:` に引用元の Issue ID を入れ、コメントを Markdown のコードブロックとして引用する。
+
 ## 0.79.0 - 2026-12-16
 
 ### New Features

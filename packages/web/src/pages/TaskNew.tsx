@@ -104,7 +104,7 @@ export default function TaskNew() {
           <TaskForm
             key={draft.origin.commentId}
             mode="create"
-            initialBodyMd={commentDraftBody('task', draft.bodyMd)}
+            initialBodyMd={commentDraftBody('task', draft)}
             commentOrigin={draft.origin}
             onCancel={() => navigate(draft.returnPath, { replace: true })}
           />

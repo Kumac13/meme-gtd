@@ -30,10 +30,10 @@ export function commentPath(type: string, { issueId, commentId }: CommentOrigin)
   return `${issuePath(type, issueId)}#comment-${commentId}`;
 }
 
-export function commentDraftBody(type: CommentIssueType, bodyMd: string): string {
+export function commentDraftBody(type: CommentIssueType, { bodyMd, origin }: CommentDraft): string {
   if (type === 'article') return bodyMd;
   if (type === 'memo') return bodyMd.split('\n').map(line => `> ${line}`).join('\n');
   const fenceLength = (bodyMd.match(/`+/g) ?? []).reduce((length, run) => Math.max(length, run.length + 1), 3);
   const fence = '`'.repeat(fenceLength);
-  return `from:\n${fence}\n${bodyMd}\n${fence}`;
+  return `from: #${origin.issueId}\n${fence}md\n${bodyMd}\n${fence}`;
 }
