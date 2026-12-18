@@ -66,28 +66,42 @@ struct TaskHierarchyDisclosure<Metadata: View>: View {
     let isCollapsed: Bool
     let title: String
     let onToggle: () -> Void
+    let onSelect: () -> Void
     @ViewBuilder let metadata: () -> Metadata
 
     var body: some View {
-        Button(action: onToggle) {
-            VStack(alignment: .leading, spacing: 2) {
-                metadata()
-                GeometryReader { bounds in
-                    Path { path in
-                        path.move(to: CGPoint(x: 0, y: 1))
-                        path.addLine(to: CGPoint(x: bounds.size.width, y: 1))
-                    }
-                    .stroke(Color.accentDark, lineWidth: 2)
+        VStack(alignment: .leading, spacing: 2) {
+            metadata()
+            GeometryReader { bounds in
+                Path { path in
+                    path.move(to: CGPoint(x: 0, y: 1))
+                    path.addLine(to: CGPoint(x: bounds.size.width, y: 1))
                 }
-                .frame(height: 2)
-                .anchorPreference(key: TaskHierarchyDisclosureBounds.self, value: .bounds) { $0 }
-                .accessibilityHidden(true)
+                .stroke(Color.accentDark, lineWidth: 2)
             }
-            .fixedSize(horizontal: true, vertical: false)
-            .frame(minHeight: 44)
-            .contentShape(Rectangle())
+            .frame(height: 2)
+            .anchorPreference(key: TaskHierarchyDisclosureBounds.self, value: .bounds) { $0 }
+            .accessibilityHidden(true)
         }
-        .buttonStyle(.plain)
+        .fixedSize(horizontal: true, vertical: false)
+        .frame(minHeight: 44)
+        .overlay {
+            GeometryReader { bounds in
+                Color.clear
+                    .contentShape(Rectangle())
+                    .gesture(SpatialTapGesture().onEnded { tap in
+                        let target = CGRect(origin: .zero, size: bounds.size)
+                        if target.contains(tap.location) {
+                            onToggle()
+                        } else {
+                            onSelect()
+                        }
+                    })
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { onToggle() }
         .accessibilityLabel(isCollapsed ? "Expand subtasks" : "Collapse subtasks")
         .accessibilityHint(title)
     }

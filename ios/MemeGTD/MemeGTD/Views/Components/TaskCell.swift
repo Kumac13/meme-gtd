@@ -11,40 +11,36 @@ struct TaskCell: View {
     private var task: TaskItem { row.task }
 
     var body: some View {
-        HStack(alignment: .top, spacing: 8) {
-            IssueCellLayout(
-                title: task.title,
-                pending: pending,
-                snippet: snippet,
-                searchQuery: searchQuery,
-                metadataFillsBottomInset: row.hasChildren
-            ) {
-                if row.hasChildren {
-                    TaskHierarchyDisclosure(isCollapsed: row.isCollapsed, title: task.title, onToggle: onToggle) {
-                        identity
-                    }
-                } else {
+        IssueCellLayout(
+            title: task.title,
+            pending: pending,
+            snippet: snippet,
+            searchQuery: searchQuery,
+            metadataFillsBottomInset: row.hasChildren
+        ) {
+            if row.hasChildren {
+                TaskHierarchyDisclosure(
+                    isCollapsed: row.isCollapsed, title: task.title, onToggle: onToggle, onSelect: onSelect
+                ) {
                     identity
                 }
-
-                if let parentID = row.overflowParentID {
-                    Text("Child of #\(parentID)")
-                        .font(.system(size: 11))
-                        .foregroundColor(.textSecondary)
-                }
-
-                if !task.labels.isEmpty {
-                    IssueLabelChips(labels: task.labels)
-                }
+            } else {
+                identity
             }
-            .padding(.leading, TaskHierarchyGeometry.titleInset(row))
 
-            IssueItemMenu(onOpen: onSelect)
-                .padding(.top, 8)
-                .accessibilityLabel("More options")
+            if let parentID = row.overflowParentID {
+                Text("Child of #\(parentID)")
+                    .font(.system(size: 11))
+                    .foregroundColor(.textSecondary)
+            }
+
+            if !task.labels.isEmpty {
+                IssueLabelChips(labels: task.labels)
+            }
         }
+        .padding(.leading, TaskHierarchyGeometry.titleInset(row))
         .background(alignment: .center) {
-            // 行を開く操作と、展開・メニューの操作は独立したボタンにする。
+            // 展開領域の外側では行の詳細を開く。
             Button(action: onSelect) {
                 Color.clear.contentShape(Rectangle())
             }

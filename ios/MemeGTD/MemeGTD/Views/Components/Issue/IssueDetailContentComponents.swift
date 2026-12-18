@@ -8,15 +8,9 @@ struct IssueItemMenu: View {
     var onDelete: (() -> Void)?
     var mutationsDisabled = false
     var deletionDisabled = false
-    var onOpen: (() -> Void)?
 
     var body: some View {
         Menu {
-            if let onOpen {
-                Button(action: onOpen) {
-                    Label("Open task", systemImage: "arrow.right")
-                }
-            }
             if let onCopy {
                 Button(action: onCopy) {
                     Label("Copy", systemImage: "doc.on.doc")
