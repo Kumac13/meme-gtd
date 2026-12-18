@@ -10,6 +10,7 @@ struct IssueCellLayout<Metadata: View>: View {
     var pending = false
     var snippet: String? = nil
     var searchQuery: String? = nil
+    var metadataFillsBottomInset = false
     @ViewBuilder let metadata: () -> Metadata
 
     var body: some View {
@@ -34,9 +35,10 @@ struct IssueCellLayout<Metadata: View>: View {
             }
 
             HStack(spacing: 6) { metadata() }
-                .padding(.top, 6)
+                .padding(.top, metadataFillsBottomInset ? 0 : 6)
         }
-        .padding(.vertical, IssueCellLayoutMetrics.verticalInset)
+        .padding(.top, IssueCellLayoutMetrics.verticalInset)
+        .padding(.bottom, metadataFillsBottomInset ? 0 : IssueCellLayoutMetrics.verticalInset)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

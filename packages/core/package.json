@@ -1,6 +1,6 @@
 {
   "name": "meme-gtd-core",
-  "version": "0.79.1",
+  "version": "0.79.3",
   "private": true,
   "type": "module",
   "main": "dist/index.js",
