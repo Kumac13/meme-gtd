@@ -84,7 +84,7 @@ struct TaskHierarchyDisclosure<Metadata: View>: View {
                 .accessibilityHidden(true)
             }
             .fixedSize(horizontal: true, vertical: false)
-            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .frame(minHeight: 44)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
