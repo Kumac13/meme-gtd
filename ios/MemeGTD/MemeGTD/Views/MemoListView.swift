@@ -114,6 +114,7 @@ struct MemoListView: View {
                                 onIssueTap: { id, type in
                                     IssueRouteDestination(id: id, type: type, title: "")?.append(to: &navigationPath)
                                 },
+                                isLastMemo: index == memos.count - 1,
                                 onOpen: openMemo
                             )
                             .padding(.horizontal, 16)
