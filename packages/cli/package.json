@@ -14,8 +14,8 @@
     "test": "pnpm run -s build && node --test test/*.test.js test/commands/task/*.test.js test/commands/memo/*.test.js test/commands/project/*.test.js test/commands/db/*.test.js"
   },
   "dependencies": {
-    "@oclif/core": "^4.0.0",
-    "fs-extra": "^11.2.0",
+    "@oclif/core": "^5.1.18",
+    "fs-extra": "^11.4.1",
     "meme-gtd-config": "workspace:*",
     "meme-gtd-core": "workspace:*",
     "meme-gtd-db": "workspace:*",
@@ -24,10 +24,10 @@
   },
   "devDependencies": {
     "@types/fs-extra": "^11.0.4",
-    "@types/node": "^22.0.0",
+    "@types/node": "^26.6.12",
     "rimraf": "^5.0.7",
-    "tsx": "^4.15.0",
-    "typescript": "^5.5.4"
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2"
   },
   "oclif": {
     "bin": "mgtd",
