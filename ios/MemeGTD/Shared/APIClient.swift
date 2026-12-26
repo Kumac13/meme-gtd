@@ -9,6 +9,9 @@ enum APIError: Error, LocalizedError {
     case networkError(Error)
     case serverError(Int, String?)
     case decodingError(Error)
+    /// The development build refused a server outside its test environment.
+    /// Carries no URL: paths and queries may hold personal data.
+    case destinationNotAllowed
 
     var errorDescription: String? {
         switch self {
@@ -22,6 +25,8 @@ enum APIError: Error, LocalizedError {
             return "Server error (\(code)): \(message ?? "Unknown error")"
         case .decodingError(let error):
             return "Failed to parse response: \(error.localizedDescription)"
+        case .destinationNotAllowed:
+            return "This development build only connects to test servers."
         }
     }
 }
@@ -47,10 +52,30 @@ class APIClient {
 
     let baseUrl: String
     private let session: URLSession
+    private let serverPolicy: ServerDestinationPolicy
+    private let redirectGuard: RedirectGuard?
 
-    init(baseUrl: String, session: URLSession = .shared) {
+    init(
+        baseUrl: String,
+        session: URLSession = .shared,
+        serverPolicy: ServerDestinationPolicy = AppEnvironment.current.serverPolicy
+    ) {
         self.baseUrl = baseUrl
         self.session = session
+        self.serverPolicy = serverPolicy
+        self.redirectGuard = serverPolicy.isRestricted ? RedirectGuard(policy: serverPolicy) : nil
+    }
+
+    /// Every request goes through here: a restricted (development) build
+    /// refuses a destination outside its test environment before anything is
+    /// sent, and refuses redirects that leave it. Release passes no delegate,
+    /// so its transport is unchanged.
+    private func send(_ request: URLRequest) async throws -> (Data, URLResponse) {
+        guard let url = request.url, serverPolicy.allows(url) else {
+            logger.error("Blocked a request outside the test environment")
+            throw APIError.destinationNotAllowed
+        }
+        return try await session.data(for: request, delegate: redirectGuard)
     }
 
     // MARK: - Server reachability signal
@@ -106,11 +131,14 @@ class APIClient {
         // outages fail transport-level in well under a second regardless.
         request.timeoutInterval = 15
         do {
-            let (_, response) = try await session.data(for: request)
+            let (_, response) = try await send(request)
             let healthy = (response as? HTTPURLResponse).map { (200..<300).contains($0.statusCode) } ?? false
             if healthy { NotificationCenter.default.post(name: .apiHealthReady, object: baseUrl) }
             else { NotificationCenter.default.post(name: .apiHealthError, object: baseUrl) }
             return healthy
+        } catch APIError.destinationNotAllowed {
+            NotificationCenter.default.post(name: .apiHealthUnreachable, object: baseUrl)
+            return false
         } catch {
             if !isCancellation(error) { NotificationCenter.default.post(name: .apiHealthUnreachable, object: baseUrl) }
             return false
@@ -177,7 +205,7 @@ class APIClient {
         // below can throw too, but by then the server has already answered.
         let data: Data
         do {
-            let (received, response) = try await session.data(for: request)
+            let (received, response) = try await send(request)
             report(response)
             guard let httpResponse = response as? HTTPURLResponse else {
                 throw APIError.serverError(0, "Invalid response")
@@ -240,7 +268,7 @@ class APIClient {
         // other method — OfflineFirstSupport.isNetworkError relies on that
         // to classify a delete against an unreachable server as offline.
         do {
-            let (_, response) = try await session.data(for: request)
+            let (_, response) = try await send(request)
             report(response)
             guard let httpResponse = response as? HTTPURLResponse,
                   (200...299).contains(httpResponse.statusCode) else {
@@ -278,7 +306,7 @@ class APIClient {
     private func execute<T: Decodable>(_ request: URLRequest) async throws -> T {
         logger.info("execute: \(request.httpMethod ?? "?") \(request.url?.absoluteString ?? "nil")")
         do {
-            let (data, response) = try await session.data(for: request)
+            let (data, response) = try await send(request)
             report(response)
             guard let httpResponse = response as? HTTPURLResponse else {
                 throw APIError.serverError(0, "Invalid response")
@@ -345,7 +373,7 @@ class APIClient {
         request.httpMethod = "GET"
         request.timeoutInterval = 5
         do {
-            let (_, response) = try await session.data(for: request)
+            let (_, response) = try await send(request)
             if let httpResponse = response as? HTTPURLResponse {
                 return httpResponse.statusCode == 200
             }
@@ -353,5 +381,29 @@ class APIClient {
         } catch {
             return false
         }
+    }
+}
+
+/// Stops a development build from following a redirect out of its test
+/// environment (the 3xx response is returned to the caller instead).
+nonisolated final class RedirectGuard: NSObject, URLSessionTaskDelegate {
+    private let policy: ServerDestinationPolicy
+
+    init(policy: ServerDestinationPolicy) {
+        self.policy = policy
+    }
+
+    func urlSession(
+        _ session: URLSession,
+        task: URLSessionTask,
+        willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest,
+        completionHandler: @escaping (URLRequest?) -> Void
+    ) {
+        guard let url = request.url, policy.allows(url) else {
+            completionHandler(nil)
+            return
+        }
+        completionHandler(request)
     }
 }

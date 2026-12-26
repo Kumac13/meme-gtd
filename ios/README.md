@@ -1,8 +1,8 @@
 # iOS MemeGTD
 
-> 目的: iOSアプリのセットアップ・ビルド・実機インストール・デザインシステムのガイド
+> 目的: iOSアプリのセットアップ・開発版とTestFlight版の使い分け・デザインシステムのガイド
 > 読むタイミング: iOSアプリの環境構築・実機デプロイ・デザイン変更時
-> 更新タイミング: iOSのビルド要件・プロジェクト構成・デザインシステム変更時
+> 更新タイミング: iOSのビルド要件・署名・配信・プロジェクト構成・デザインシステム変更時
 
 meme-gtd のネイティブiOSアプリ。メモのタイムライン・スレッド詳細ビュー・記事保存用のSafari Share Extensionを含む。
 
@@ -10,7 +10,7 @@ meme-gtd のネイティブiOSアプリ。メモのタイムライン・スレ�
 
 - Xcode（iOS 26.2 SDK を含むバージョン）
 - iOS 26.2 以上（デプロイメントターゲット。`project.pbxproj` の `IPHONEOS_DEPLOYMENT_TARGET`）
-- Tailscale（API接続用）
+- 実機からプライベートなAPIサーバーへ接続する場合は Tailscale。Standalone では接続不要
 
 ## プロジェクト構成
 
@@ -45,78 +45,34 @@ ios/MemeGTD/
 - **Markdownレンダリング**: 見出し・強調・コードブロック・リンク・リスト
 - **Safari Share Extension**: Safariから記事を直接保存
 
-## ビルド
+## 開発版と日常版
 
-```bash
-cd ios/MemeGTD
+共有スキーム `MemeGTD` で開発する。本体と Safari 共有拡張は同じ Team で自動署名し、各構成で対応する [App Group](https://developer.apple.com/documentation/xcode/configuring-app-groups) のみを両方に割り当てる。
 
-# Simulator
-xcodebuild -scheme MemeGTD -destination 'platform=iOS Simulator,name=iPhone 17' build
+| 構成 | 本体 | 共有拡張 | 設定と SQLite の App Group |
+|---|---|---|---|
+| Debug（Mëmo Dev） | `name.kumac.MemeGTD.dev` | `name.kumac.MemeGTD.dev.ShareExtension` | `group.com.memegtd.app.dev` |
+| Release（Mëmo） | `name.kumac.MemeGTD` | `name.kumac.MemeGTD.ShareExtension` | `group.com.memegtd.app` |
 
-# 実機
-xcodebuild -scheme MemeGTD -destination 'platform=iOS,id=<DEVICE_ID>' build
-```
+- **開発用**　Run / Test は Debug。実機は Xcode でペアリングしてデベロッパモードを有効にする。新規インストールは Standalone で始まり、Server への切替で端末内データを送信する。開発時の接続先はテスト環境に限る。実機の `localhost` は iPhone 自身を指す。
+- **日常用**　Archive は Release。App Store Connect のアプリ登録は日常版の本体用。Profile も Release で動くため、計測は専用の端末またはシミュレータで行う。日常利用中の iPhone で Profile を実行するとインストール済みのアプリを置き換えるおそれがある。
+- **初回移行**　従来の開発ビルドを日常利用している場合、そのデータは Release 側の App Group にある。移行前に既存版を削除しない。署名と退避を確認してから Xcode で初回の内部配信を行う。
 
-ビルド+インストールの自動化手順は `.claude/skills/ios-deploy/SKILL.md`（設定値もここが正）。
+[開発版のビルドとインストール](../.claude/skills/ios-deploy/SKILL.md) · [データ退避・初回の内部配信](../.claude/skills/ios-deploy/SKILL.md#初回の内部配信) · [Xcode Cloud の設定](../.claude/skills/ios-deploy/SKILL.md#xcode-cloud)
 
-## iPhoneへのインストール
+## 開発版を試す
 
-### 1. iPhoneをMacに接続
+1. `ios/MemeGTD/MemeGTD.xcodeproj` を開く。シミュレータなら iPhone 17、実機なら USB でペアリングした iPhone を選ぶ。実機では「設定 → プライバシーとセキュリティ → デベロッパモード」をオンにし、画面の案内に従って再起動する。
+2. 実機では MemeGTD と ShareExtension の Signing & Capabilities で Team と開発用 App Group を確認する。Cmd+R で Mëmo Dev を起動し、Cmd+U でテストする。CLI のビルド・インストールには [ios-deploy](../.claude/skills/ios-deploy/SKILL.md) を使う。
+3. Server の検証では [test-env](../.claude/skills/test-env/SKILL.md) に従ってテスト用 API を起動する。シミュレータでは `http://localhost:3001` が使える。実機ではテスト用ホストへの接続をビルド時に許可する。下記の例のホスト名を iPhone から到達できるテスト用サーバーに置き換える。
 
-USBケーブルが必要。
+   ```bash
+   cd ios/MemeGTD
+   xcodebuild -scheme MemeGTD -configuration Debug -derivedDataPath "$PWD/build/Device" -destination 'generic/platform=iOS' -allowProvisioningUpdates MEMEGTD_TEST_SERVER_URL='https://test-mac.example.ts.net:3001' build
+   ```
 
-### 2. Xcodeでビルド
-
-1. `ios/MemeGTD/MemeGTD.xcodeproj` を開く
-2. デバイスドロップダウンから自分のiPhoneを選択
-3. 両ターゲットのSigning Teamを設定:
-   - Project Navigator → MemeGTD project → Signing & Capabilities
-   - TeamにApple IDを選択
-   - **MemeGTD と ShareExtension の両ターゲットで設定すること**
-4. Cmd+R でビルド・実行
-
-### 3. デベロッパーモードを有効化
-
-初回ビルド後:
-
-1. iPhone: 設定 → プライバシーとセキュリティ → デベロッパモード（最下部）→ ON
-2. 指示に従ってiPhoneを再起動
-
-### 4. 開発者証明書を信頼
-
-1. iPhone: 設定 → 一般 → VPNとデバイス管理
-2. 「デベロッパApp」の下の自分のApple IDをタップ
-3. 「信頼」をタップ
-
-### 5. 再度実行
-
-Xcodeから再度ビルド・実行するとインストール・起動できる。
-
-## 使い方
-
-1. アプリを開き、サイドメニューの歯車アイコンからAPI URLを設定
-2. タイムラインビューでメモを閲覧
-3. メモをタップしてスレッド表示・コメント追加
-4. 検索バーで `label:book` 構文によるラベル絞り込み
-5. Safariで共有 → 「MemeGTD」で記事保存
-
-## デプロイ（Claude Code）
-
-Apple Developer Program 未加入のため、無料開発者証明書で署名したアプリは**7日で期限切れ**になる。定期的な再ビルド・再インストールが必要。
-
-デプロイは ios-deploy スキルで自動化されている:
-
-```
-# Claude Code に依頼するだけ:
-> deploy the ios app
-```
-
-スキルの動作: Simulator/実機を**並列**ビルド → 両方成功後に**並列**インストール → Simulatorでアプリ自動起動。
-
-前提条件:
-- iPhoneがUSBでMacに接続されている
-- 両ターゲットのXcode署名設定済み（初回のみ）
-- Device ID が `.claude/skills/ios-deploy/SKILL.md` に設定済み
+   この製品は [実機へのインストール手順のステップ 3](../.claude/skills/ios-deploy/SKILL.md#実機) から使う。Xcode で直接実行する場合はプロジェクトの Build Settings → User-Defined → `MEMEGTD_TEST_SERVER_URL` の Debug に同じ URL を指定する。ポートは 3001、認証情報・パス・クエリ・フラグメントは含めない。個人のホスト名をコミットしない。
+4. Settings で Server に切り替える場合は、送信前に Server URL がテスト用の接続先と一致することを確認する。タイムラインでメモを開き、コメント追加と `label:book` の検索を試せる。Safari から共有する場合は Mëmo Dev を選ぶ。
 
 ## デザインシステム
 
@@ -208,8 +164,6 @@ ScrollView {
 
 ## 注意事項
 
-- **7日ルール**: 無料開発者証明書は7日で期限切れ。再ビルド・再インストールが必要
-- **Tailscale**: API接続にはiPhoneでTailscale VPN接続が必要
 - **Share Extensionのメモリ制限**: 120MB
 - **ダークモード**: 非対応（ライトモード固定）
 
@@ -225,7 +179,7 @@ ScrollView {
 
 ### 「API URL is not configured」
 
-アプリを開く → サイドメニュー → 歯車アイコン → API URLを設定。
+対象の版を確認して Settings で API URL を設定する。開発版にはテスト用の URL を指定する。
 
 ### 「Network error」
 

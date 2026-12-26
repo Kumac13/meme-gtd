@@ -14,8 +14,8 @@ private nonisolated let logger = Logger(subsystem: "name.kumac.MemeGTD", categor
 /// No screen reads from this database yet — the app only touches it at launch
 /// so the file and schema exist for the upcoming sync phases.
 nonisolated final class AppDatabase {
-    /// App Group identifier (same value as Settings.swift).
-    private static let appGroupIdentifier = "group.com.memegtd.app"
+    /// App Group identifier for this build configuration (same source as Settings.swift).
+    private static var appGroupIdentifier: String { AppEnvironment.current.appGroupIdentifier }
 
     /// The database connection: a DatabasePool (WAL) in production, an
     /// in-memory DatabaseQueue in unit tests.
