@@ -4,13 +4,9 @@ import XCTest
 /// Web 側の packages/web/tests/unit/ComponentBoundaries.test.ts と同じルールを
 /// Xcode のテスト実行でも検証する。ディレクトリ走査ベースなので新規ファイルも対象に入る。
 final class ComponentBoundaryTests: XCTestCase {
-    private static let appSourceURL = URL(fileURLWithPath: #filePath)
-        .deletingLastPathComponent() // MemeGTDTests/
-        .deletingLastPathComponent() // MemeGTD/ (project root)
-        .appendingPathComponent("MemeGTD")
-
     private func swiftFiles() throws -> [(path: String, contents: String)] {
-        let root = Self.appSourceURL
+        try SourceTree.requireAvailable()
+        let root = SourceTree.projectDirectory.appendingPathComponent("MemeGTD")
         guard let enumerator = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil) else {
             XCTFail("Cannot enumerate \(root.path)")
             return []

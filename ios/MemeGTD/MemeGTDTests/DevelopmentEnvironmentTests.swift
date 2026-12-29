@@ -95,11 +95,9 @@ final class DevelopmentEnvironmentTests: XCTestCase {
 
     // MARK: - Source configuration (Release must stay the everyday app)
 
-    private static let projectDirectory = URL(fileURLWithPath: #filePath)
-        .deletingLastPathComponent().deletingLastPathComponent()
-
     private func source(_ path: String) throws -> String {
-        try String(contentsOf: Self.projectDirectory.appendingPathComponent(path), encoding: .utf8)
+        try SourceTree.requireAvailable()
+        return try String(contentsOf: SourceTree.projectDirectory.appendingPathComponent(path), encoding: .utf8)
     }
 
     private func projectSettings(_ configuration: String) throws -> String {
@@ -199,16 +197,20 @@ final class DevelopmentEnvironmentTests: XCTestCase {
         XCTAssertFalse(fixture.allows("https://b.test/api/articles"))
         XCTAssertFalse(fixture.allows("http://127.0.0.1:3000/api/articles"))
 
+        try SourceTree.requireAvailable()
         let fileManager = FileManager.default
         for folder in ["MemeGTD", "Shared", "ShareExtension"] {
-            let root = Self.projectDirectory.appendingPathComponent(folder)
+            let root = SourceTree.projectDirectory.appendingPathComponent(folder)
             let files = try XCTUnwrap(fileManager.enumerator(at: root, includingPropertiesForKeys: nil))
+            var scanned = 0
             for case let file as URL in files where file.pathExtension == "swift" {
+                scanned += 1
                 let text = try String(contentsOf: file, encoding: .utf8)
                 let uses = text.components(separatedBy: "fixtureOrigins:").count - 1
                 let isDefinition = file.lastPathComponent == "AppEnvironment.swift"
                 XCTAssertEqual(uses, isDefinition ? 1 : 0, file.lastPathComponent)
             }
+            XCTAssertGreaterThan(scanned, 0, "\(folder) has no Swift sources to scan")
         }
     }
 
