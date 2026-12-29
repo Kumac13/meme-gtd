@@ -154,10 +154,11 @@ done
 ## Xcode Cloud
 
 1. Xcode の Integrate → Create Workflow で Release 本体を選び、GitHub の対象リポジトリへのアクセスを許可する。`ios/MemeGTD/MemeGTD.xcodeproj` の共有スキーム MemeGTD とコミット済みの Package.resolved を使う。iOS 26.2 以降に対応する Xcode・テスト端末を選ぶ。
-2. PR 用は Pull Request Changes（対象ブランチ main）で Test（Debug、MemeGTDTests、iPhone Simulator）を設定する。Test がビルドも行う。配信アクションや配信用の秘密情報は与えない。GitHub の main のルールに成功必須のチェックとして登録し、失敗した PR のマージを防ぐ。
-3. 手動配信した同一バージョンとの重複を防ぐため、App Store Connect → Xcode Cloud → Settings → Build Number で Next Build Number を確認し、必要なら使用済みの最大値より大きくする。以降は Cloud の自動採番を使う。
-4. 内部配信用は Branch Changes（main のみ）を起点に別ワークフローを作る。Test（Debug、MemeGTDTests）と Archive（Release、iOS）を追加する。Archive の Deployment Preparation と Post-action の両方で TestFlight Internal Testing を選び、成功時に初回と同じ内部グループに配信する。失敗時のメール通知を自分宛に設定する。
-5. main へのマージ後にコミット、Cloud の実行 ID、TestFlight のビルド番号・期限、グループ、実機更新を照合する。失敗時は最後に動作したビルドを失効させず、署名、Archive、アップロード処理、グループ割り当てのどこで止まったかを確認する。データ移行後の旧版への巻き戻しは DB の互換性確認後に行う。
+2. PR 用は Pull Request Changes（対象ブランチ main）で Test（Debug、MemeGTDTests、iPhone Simulator）を設定する。Test がビルドも行う。配信アクションや配信用の秘密情報は与えない。自動起動の安定を確かめるまで GitHub の必須チェックに登録しない。起動しない PR をマージできなくなるため、それまでは Test の結果をマージ前に目で確認する。Cloud のテスト環境にはソースが無く、ソースを読む構造チェックは skip になる。push 前のローカルのテストで検査する。
+3. 手動配信した同一バージョンとの重複を防ぐため、App Store Connect → Xcode Cloud → Settings → Build Number で Next Build Number を確認し、App Store Connect に送信済みのビルド番号の最大値より大きくする。以降は Cloud の自動採番を使う。
+4. 内部配信用は別ワークフローを作り、起点を2つ設定する。1つは Branch Changes（main のみ）で、`ios` フォルダの変更に絞る。もう1つは main の週1回の定期実行（On a Schedule）。定期実行にはフォルダの絞り込みが効かず、iOS の変更がない週も配信される。Test（Debug、MemeGTDTests）と Archive（Release、iOS）を追加する。Archive の Deployment Preparation と Post-action の両方で TestFlight Internal Testing を選び、成功時に初回と同じ内部グループに配信する。失敗時のメール通知を自分宛に設定する。
+5. 接続後に、PR の作成・更新、`ios` フォルダを変更した main へのマージ、定期実行のそれぞれでワークフローが自動起動することを確かめる。手動起動の成功で代用しない。起動しなければ、GitHub へのアクセス許可と起点の設定を確認する。
+6. main へのマージ後にコミット、Cloud の実行 ID、TestFlight のビルド番号・期限、グループ、実機更新を照合する。失敗時は最後に動作したビルドを失効させず、署名、Archive、アップロード処理、グループ割り当てのどこで止まったかを確認する。データ移行後の旧版への巻き戻しは DB の互換性確認後に行う。
 
 [初回の設定](https://developer.apple.com/documentation/xcode/configuring-your-first-xcode-cloud-workflow) ・ [ビルド番号](https://developer.apple.com/documentation/xcode/setting-the-next-build-number-for-xcode-cloud-builds) ・ [配信ワークフロー例](https://developer.apple.com/videos/play/wwdc2023/10278/)
 
