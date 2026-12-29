@@ -2,6 +2,12 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>MemeGTDAppGroup</key>
+	<string>$(MEMEGTD_APP_GROUP)</string>
+	<key>MemeGTDServerPolicy</key>
+	<string>$(MEMEGTD_SERVER_POLICY)</string>
+	<key>MemeGTDTestServerURL</key>
+	<string>$(MEMEGTD_TEST_SERVER_URL)</string>
 	<key>NSExtension</key>
 	<dict>
 		<key>NSExtensionAttributes</key>

@@ -9,7 +9,7 @@ xcodebuild -project MemeGTD.xcodeproj -scheme MemeGTD -destination 'platform=iOS
 xcodebuild test -project MemeGTD.xcodeproj -scheme MemeGTD -destination 'platform=iOS Simulator,name=iPhone 17'
 ```
 
-ビルド・デプロイの完全な手順は ios-deploy スキルを使うこと。
+ビルド・デプロイは ios-deploy スキルを使う。開発時のインストール・起動・終了は Debug（Mëmo Dev）のみ。Archive と Profile は Release のため、日常利用端末で Profile を実行しない。TestFlight 初回配信時は同スキルの署名照合・データ退避を先に行う。
 
 iOS の変更をユーザーが試す場合は ios-deploy の対象指定に従い、指定がなければ到達可能な実機へのインストールまで進める。UI 変更はシミュレーターで該当操作を行い、同じ画面の既存表示と見比べる。ユーザーの判断に必要な画面をスクリーンショットで提示する。
 
@@ -67,7 +67,7 @@ iOS の変更をユーザーが試す場合は ios-deploy の対象指定に従�
 ## 環境メモ
 
 - デプロイメントターゲット iOS 26.2 / Swift 5 言語モード
-- App Group `group.com.memegtd.app`（設定・ローカルDBの共有）。接続先APIサーバーURLは App Group UserDefaults キー `apiUrl`（デフォルト `http://localhost:3001`）
+- Bundle ID と App Group は構成ごとに [README](README.md#開発版と日常版) を参照。本体・共有拡張で同一構成の設定とDBを共有する。Debug の通信は test-env スキルのテスト環境に限定する。
 - カラーは `Shared/Colors.swift` の定義を使用、UI文言は英語（Webと統一）
-- ShareExtension のメモリ上限 120MB。実機での API 接続は Tailscale VPN が前提（実機は無料証明書のため7日ごとに再ビルドが必要）
-- Simulator の DB 確認: `xcrun simctl get_app_container booted name.kumac.MemeGTD groups` でコンテナパスを取得し `sqlite3 <path>/Library/Application\ Support/MemeGTD/local.sqlite ".tables"`
+- ShareExtension のメモリ上限 120MB。実機での API 接続は Tailscale VPN が前提
+- Simulator の DB 確認: `xcrun simctl get_app_container "iPhone 17" name.kumac.MemeGTD.dev groups` でコンテナパスを取得し `sqlite3 <path>/Library/Application\ Support/MemeGTD/local.sqlite ".tables"`

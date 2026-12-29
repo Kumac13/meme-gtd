@@ -12,6 +12,8 @@ Web・iOS では Task・Memo・Article のコメントメニューにある `Cop
 
 Taskの詳細画面（Web / iOS）では、コンテクストとして残す `Archive to Article` と、同じIssueをメモへ移す `Transfer to Memo` を選べる。コメントはどちらも本文と分けて保持する。
 
+[iOS アプリのセットアップ](ios/README.md)では、開発版と日常版の使い分け、TestFlight への移行、Xcode Cloud の配信設定を説明する。
+
 ## 動作前提
 
 - Node.js 22 以上（`.tool-versions` 参照）

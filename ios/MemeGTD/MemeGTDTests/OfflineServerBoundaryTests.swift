@@ -72,7 +72,8 @@ final class OfflineServerBoundaryTests: XCTestCase {
     private func client(_ host: String, protocolClass: URLProtocol.Type = ServerFixtureProtocol.self) -> APIClient {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [protocolClass]
-        return APIClient(baseUrl: "https://" + host, session: URLSession(configuration: configuration))
+        return APIClient(baseUrl: "https://" + host, session: URLSession(configuration: configuration),
+                         serverPolicy: ServerDestinationPolicy(fixtureOrigins: ["https://" + host]))
     }
 
     @MainActor
@@ -199,7 +200,8 @@ final class OfflineServerBoundaryTests: XCTestCase {
             defaults.removePersistentDomain(forName: suite)
             try? FileManager.default.removeItem(at: directory)
         }
-        let settings = Settings(userDefaults: defaults)
+        let settings = Settings(userDefaults: defaults,
+                                serverPolicy: ServerDestinationPolicy(fixtureOrigins: ["https://a.test", "https://b.test"]))
         func open(_ endpoint: String) throws -> AppDatabase {
             settings.apiUrl = endpoint
             return try AppDatabase(DatabaseQueue(path: directory.appendingPathComponent(settings.databaseFilename).path))

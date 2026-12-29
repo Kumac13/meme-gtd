@@ -16,7 +16,11 @@ class Settings {
     static let shared = Settings()
 
     // App Group identifier for sharing data between app and extension
-    private let appGroupIdentifier = "group.com.memegtd.app"
+    // (per build configuration: Debug = development app, Release = everyday app).
+    private let appGroupIdentifier: String
+
+    /// Servers this build may talk to (Debug: test environment only).
+    let serverPolicy: ServerDestinationPolicy
 
     private var userDefaults: UserDefaults? {
         suiteOverride ?? UserDefaults(suiteName: appGroupIdentifier)
@@ -30,11 +34,15 @@ class Settings {
 
     private init() {
         self.suiteOverride = nil
+        self.appGroupIdentifier = AppEnvironment.current.appGroupIdentifier
+        self.serverPolicy = AppEnvironment.current.serverPolicy
     }
 
     /// Test-only initializer.
-    init(userDefaults: UserDefaults) {
+    init(userDefaults: UserDefaults, serverPolicy: ServerDestinationPolicy = AppEnvironment.current.serverPolicy) {
         self.suiteOverride = userDefaults
+        self.appGroupIdentifier = AppEnvironment.current.appGroupIdentifier
+        self.serverPolicy = serverPolicy
     }
 
     var apiUrl: String? {
@@ -87,8 +95,12 @@ class Settings {
     // Default API URL for initial setup
     static let defaultApiUrl = "http://localhost:3001"
 
-    // Get API URL with fallback to default
+    // Get API URL with fallback to default. A development build ignores a
+    // stored or launch-argument URL outside its test environment, so every
+    // caller (requests, attachments, per-server DB) stays on a test server.
     var effectiveApiUrl: String {
-        apiUrl ?? Settings.defaultApiUrl
+        guard serverPolicy.isRestricted else { return apiUrl ?? Settings.defaultApiUrl }
+        if let apiUrl, serverPolicy.allows(apiUrl) { return apiUrl }
+        return serverPolicy.defaultApiUrl
     }
 }

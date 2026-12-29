@@ -117,7 +117,8 @@ final class OfflineTaskReplayTests: XCTestCase {
         let db = try AppDatabase(DatabaseQueue(path: path))
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [TaskRelationFixture.self]
-        let api = APIClient(baseUrl: "https://relations.test", session: URLSession(configuration: config))
+        let api = APIClient(baseUrl: "https://relations.test", session: URLSession(configuration: config),
+                            serverPolicy: ServerDestinationPolicy(fixtureOrigins: ["https://relations.test"]))
         let relations = RemoteIssueRelationsDataSource(client: api, localPendingTasks: LocalIssueRelationsDataSource(database: db))
         let pendingLinks = try await relations.listLinks(issueId: taskID)
         let pendingURLs = try await relations.listUrlLinks(issueId: taskID)

@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct ContentView: View {
-    @State private var apiUrl: String = Settings.shared.apiUrl ?? Settings.defaultApiUrl
+    @State private var apiUrl: String = Settings.shared.apiUrl ?? Settings.shared.serverPolicy.defaultApiUrl
     @State private var isSaved: Bool = false
     @State private var isTestingConnection: Bool = false
     @State private var connectionStatus: ConnectionStatus = .unknown

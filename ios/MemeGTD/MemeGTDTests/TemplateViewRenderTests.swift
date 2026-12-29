@@ -11,7 +11,7 @@ final class TemplateViewRenderTests: XCTestCase {
     private func containerURL() throws -> URL {
         guard
             let url = FileManager.default.containerURL(
-                forSecurityApplicationGroupIdentifier: "group.com.memegtd.app")
+                forSecurityApplicationGroupIdentifier: AppEnvironment.current.appGroupIdentifier)
         else {
             throw XCTSkip("App Group container unavailable")
         }
