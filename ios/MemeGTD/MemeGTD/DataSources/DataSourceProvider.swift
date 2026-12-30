@@ -61,6 +61,8 @@ final class DataSourceProvider: ObservableObject {
 
     init(
         memos: MemoDataSource? = nil,
+        tasks: TaskDataSource? = nil,
+        articles: ArticleDataSource? = nil,
         issueRelations: IssueRelationsDataSource? = nil,
         templates: TemplateDataSource? = nil
     ) {
@@ -74,6 +76,8 @@ final class DataSourceProvider: ObservableObject {
         self.templates = RemoteTemplateDataSource()
         rebuildDataSources()
         if let memos { self.memos = memos }
+        if let tasks { self.tasks = tasks }
+        if let articles { self.articles = articles }
         if let issueRelations { self.issueRelations = issueRelations }
         if let templates { self.templates = templates }
     }

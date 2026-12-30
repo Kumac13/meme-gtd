@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 
 @MainActor
 protocol IssueMetadataProvider: ObservableObject {
@@ -36,12 +37,35 @@ protocol IssueBookmarkProvider: ObservableObject {
 
 @MainActor
 protocol IssueCopyProvider: ObservableObject {
+    /// コピーする文面。まだ読み込めていなければ nil。
+    var copyAllContentsText: String? { get }
+}
+
+extension IssueCopyProvider {
     /// コピーできたら true。
-    func copyAllContents() -> Bool
+    func copyAllContents() -> Bool {
+        guard let text = copyAllContentsText else { return false }
+        UIPasteboard.general.string = text
+        HapticManager.notification(.success)
+        return true
+    }
 }
 
 @MainActor
 protocol IssueJSONCopyProvider: ObservableObject {
+    /// コピーする JSON。まだ読み込めていなければ nil。
+    var copyAllContentsJSONText: String? { get }
+}
+
+extension IssueJSONCopyProvider {
     /// コピーできたら true。
-    func copyAllContentsWithJSON() -> Bool
+    func copyAllContentsWithJSON() -> Bool {
+        guard let text = copyAllContentsJSONText else {
+            HapticManager.notification(.error)
+            return false
+        }
+        UIPasteboard.general.string = text
+        HapticManager.notification(.success)
+        return true
+    }
 }

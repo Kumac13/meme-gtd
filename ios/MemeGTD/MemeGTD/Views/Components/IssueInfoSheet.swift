@@ -30,25 +30,18 @@ struct IssueInfoSheet<VM: IssueMetadataProvider>: View {
     @State private var selectedLabelNames: Set<String> = []
     @State private var selectedProjectIds: Set<Int> = []
 
-    private func conversionButton(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
-        VStack(spacing: 0) {
-            Button {
-                dismiss()
-                action()
-            } label: {
-                HStack {
-                    Text(title)
-                        .foregroundColor(.textPrimary)
-                    Spacer()
-                    Image(systemName: icon)
-                        .foregroundColor(.textSecondary)
-                }
-                .font(.system(size: 15))
-                .padding(.horizontal, 16)
-                .padding(.vertical, 14)
-            }
-            .disabled(disabledActions.contains(.convert))
-            Divider().padding(.leading, 16)
+    /// シートを閉じて、続きを親画面に任せる行。
+    private func closingRow(
+        _ title: String,
+        icon: String,
+        requires requiredAction: IssueDetailAction,
+        action: @escaping () -> Void
+    ) -> some View {
+        IssueInfoRow(disabled: disabledActions.contains(requiredAction), action: {
+            dismiss()
+            action()
+        }) {
+            IssueInfoIconLabel(title: title, icon: icon)
         }
     }
 
@@ -67,117 +60,58 @@ struct IssueInfoSheet<VM: IssueMetadataProvider>: View {
                 VStack(spacing: 0) {
                     // Bookmark
                     if let bookmarkProvider {
-                        Button(action: {
+                        IssueInfoRow(disabled: bookmarkProvider.isBookmarking || disabledActions.contains(.bookmark), action: {
                             Task { await bookmarkProvider.toggleBookmark() }
                         }) {
-                            HStack {
-                                Text("Bookmark")
-                                    .font(.system(size: 15))
-                                    .foregroundColor(.textPrimary)
-                                Spacer()
-                                Image(systemName: bookmarkProvider.isBookmarked ? "bookmark.fill" : "bookmark")
-                                    .font(.system(size: 18))
-                                    .foregroundColor(bookmarkProvider.isBookmarked ? .accent : .textSecondary)
-                            }
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 14)
+                            IssueInfoIconLabel(
+                                title: "Bookmark",
+                                icon: bookmarkProvider.isBookmarked ? "bookmark.fill" : "bookmark",
+                                iconColor: bookmarkProvider.isBookmarked ? .accent : .textSecondary,
+                                iconSize: 18
+                            )
                         }
-                        .disabled(bookmarkProvider.isBookmarking || disabledActions.contains(.bookmark))
-
-                        Divider().padding(.leading, 16)
+                        IssueInfoDivider()
                     }
 
                     // New Task (optional, for tasks)
-                    if let onNewTask = onNewTask {
-                        Button(action: {
-                            dismiss()
-                            onNewTask()
-                        }) {
-                            HStack {
-                                Text("New Task")
-                                    .font(.system(size: 15))
-                                    .foregroundColor(.textPrimary)
-                                Spacer()
-                                Image(systemName: "plus.square")
-                                    .font(.system(size: 15))
-                                    .foregroundColor(.textSecondary)
-                            }
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 14)
-                        }
-                        .disabled(disabledActions.contains(.newTask))
-
-                        Divider().padding(.leading, 16)
+                    if let onNewTask {
+                        closingRow("New Task", icon: "plus.square", requires: .newTask, action: onNewTask)
+                        IssueInfoDivider()
                     }
 
                     if let onArchiveToArticle {
-                        conversionButton("Archive to Article", icon: "archivebox", action: onArchiveToArticle)
+                        closingRow("Archive to Article", icon: "archivebox", requires: .convert, action: onArchiveToArticle)
+                        IssueInfoDivider()
                     }
                     if let onTransferToMemo {
-                        conversionButton("Transfer to Memo", icon: "note.text", action: onTransferToMemo)
+                        closingRow("Transfer to Memo", icon: "note.text", requires: .convert, action: onTransferToMemo)
+                        IssueInfoDivider()
                     }
 
                     // Add Child (optional, for tasks)
-                    if let onAddChild = onAddChild {
-                        Button(action: {
-                            dismiss()
-                            onAddChild()
-                        }) {
-                            HStack {
-                                Text("Add Child")
-                                    .font(.system(size: 15))
-                                    .foregroundColor(.textPrimary)
-                                Spacer()
-                                Image(systemName: "arrow.turn.down.right")
-                                    .font(.system(size: 15))
-                                    .foregroundColor(.textSecondary)
-                            }
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 14)
-                        }
-                        .disabled(disabledActions.contains(.addChild))
-
-                        Divider().padding(.leading, 16)
+                    if let onAddChild {
+                        closingRow("Add Child", icon: "arrow.turn.down.right", requires: .addChild, action: onAddChild)
+                        IssueInfoDivider()
                     }
 
-                    // Edit Title (Task only)
-                    if let onEditTitle = onEditTitle {
-                        Button(action: {
+                    // Edit Title (optional)
+                    if let onEditTitle {
+                        IssueInfoRow(disabled: disabledActions.contains(.editTitle), action: {
                             dismiss()
                             onEditTitle()
                         }) {
-                            HStack {
-                                Text("Title")
-                                    .font(.system(size: 15))
-                                    .foregroundColor(.textPrimary)
-                                Spacer()
-                                Text("Edit")
-                                    .font(.system(size: 15))
-                                    .foregroundColor(.textSecondary)
-                            }
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 14)
+                            IssueInfoEditLabel(title: "Title")
                         }
-                        .disabled(disabledActions.contains(.editTitle))
-
-                        Divider().padding(.leading, 16)
+                        IssueInfoDivider()
                     }
 
                     // Labels
-                    Button(action: {
+                    IssueInfoRow(disabled: disabledActions.contains(.labels), action: {
                         selectedLabelNames = Set(viewModel.issueLabels)
                         showLabelPicker = true
                     }) {
                         VStack(alignment: .leading, spacing: 0) {
-                            HStack {
-                                Text("Labels")
-                                    .font(.system(size: 15))
-                                    .foregroundColor(.textPrimary)
-                                Spacer()
-                                Text("Edit")
-                                    .font(.system(size: 15))
-                                    .foregroundColor(.textSecondary)
-                            }
+                            IssueInfoEditLabel(title: "Labels")
 
                             if !viewModel.issueLabels.isEmpty {
                                 FlowLayout(spacing: 6) {
@@ -193,34 +127,20 @@ struct IssueInfoSheet<VM: IssueMetadataProvider>: View {
                                 }
                                 .padding(.top, 8)
                             } else {
-                                Text("None")
-                                    .font(.system(size: 13))
-                                    .foregroundColor(.textSecondary)
-                                    .padding(.top, 4)
+                                IssueInfoNoneLabel()
                             }
                         }
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 14)
                     }
-                    .disabled(disabledActions.contains(.labels))
 
-                    Divider().padding(.leading, 16)
+                    IssueInfoDivider()
 
                     // Projects
-                    Button(action: {
+                    IssueInfoRow(disabled: disabledActions.contains(.projects), action: {
                         selectedProjectIds = Set(viewModel.associatedProjects.map(\.id))
                         showProjectPicker = true
                     }) {
                         VStack(alignment: .leading, spacing: 0) {
-                            HStack {
-                                Text("Projects")
-                                    .font(.system(size: 15))
-                                    .foregroundColor(.textPrimary)
-                                Spacer()
-                                Text("Edit")
-                                    .font(.system(size: 15))
-                                    .foregroundColor(.textSecondary)
-                            }
+                            IssueInfoEditLabel(title: "Projects")
 
                             if !viewModel.associatedProjects.isEmpty {
                                 VStack(alignment: .leading, spacing: 4) {
@@ -232,32 +152,18 @@ struct IssueInfoSheet<VM: IssueMetadataProvider>: View {
                                 }
                                 .padding(.top, 6)
                             } else {
-                                Text("None")
-                                    .font(.system(size: 13))
-                                    .foregroundColor(.textSecondary)
-                                    .padding(.top, 4)
+                                IssueInfoNoneLabel()
                             }
                         }
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 14)
                     }
-                    .disabled(disabledActions.contains(.projects))
 
-                    Divider().padding(.leading, 16)
+                    IssueInfoDivider()
 
                     // Links
                     if let linkProvider {
                     VStack(alignment: .leading, spacing: 0) {
                         Button(action: { showLinkPicker = true }) {
-                            HStack {
-                                Text("Links")
-                                    .font(.system(size: 15))
-                                    .foregroundColor(.textPrimary)
-                                Spacer()
-                                Text("Edit")
-                                    .font(.system(size: 15))
-                                    .foregroundColor(.textSecondary)
-                            }
+                            IssueInfoEditLabel(title: "Links")
                         }
                         .disabled(disabledActions.contains(.links))
 
@@ -329,101 +235,47 @@ struct IssueInfoSheet<VM: IssueMetadataProvider>: View {
                             }
                             .padding(.top, 6)
                         } else {
-                            Text("None")
-                                .font(.system(size: 13))
-                                .foregroundColor(.textSecondary)
-                                .padding(.top, 4)
+                            IssueInfoNoneLabel()
                         }
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 14)
+                    .issueInfoRowPadding()
 
-                    Divider().padding(.leading, 16)
+                    IssueInfoDivider()
                     }
 
                     // Copy All Contents
-                    Button(action: {
+                    IssueInfoRow(action: {
                         if copyProvider.copyAllContents() { onCopied() }
                         dismiss()
                     }) {
-                        HStack {
-                            Text("Copy All Contents")
-                                .font(.system(size: 15))
-                                .foregroundColor(.textPrimary)
-                            Spacer()
-                            Image(systemName: "doc.on.doc")
-                                .font(.system(size: 15))
-                                .foregroundColor(.textSecondary)
-                        }
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 14)
+                        IssueInfoIconLabel(title: "Copy All Contents", icon: "doc.on.doc")
                     }
 
                     if let jsonCopyProvider {
-                        Divider().padding(.leading, 16)
-
-                        Button(action: {
+                        IssueInfoDivider()
+                        IssueInfoRow(action: {
                             if jsonCopyProvider.copyAllContentsWithJSON() { onCopied() }
                             dismiss()
                         }) {
-                            HStack {
-                                Text("Copy All Contents with JSON")
-                                    .font(.system(size: 15))
-                                    .foregroundColor(.textPrimary)
-                                Spacer()
-                                Image(systemName: "curlybraces.square")
-                                    .font(.system(size: 15))
-                                    .foregroundColor(.textSecondary)
-                            }
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 14)
+                            IssueInfoIconLabel(title: "Copy All Contents with JSON", icon: "curlybraces.square")
                         }
                     }
 
                     // Promote to Task (optional, for memos)
-                    if let onPromoteToTask = onPromoteToTask {
-                        Divider().padding(.leading, 16)
-
-                        Button(action: {
-                            dismiss()
-                            onPromoteToTask()
-                        }) {
-                            HStack {
-                                Text("Promote to Task")
-                                    .font(.system(size: 15))
-                                    .foregroundColor(.textPrimary)
-                                Spacer()
-                                Image(systemName: "arrow.up.forward.square")
-                                    .font(.system(size: 15))
-                                    .foregroundColor(.textSecondary)
-                            }
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 14)
-                        }
-                        .disabled(disabledActions.contains(.promoteToTask))
+                    if let onPromoteToTask {
+                        IssueInfoDivider()
+                        closingRow("Promote to Task", icon: "arrow.up.forward.square", requires: .promoteToTask, action: onPromoteToTask)
                     }
 
-                    // Delete (optional, for tasks)
-                    if let onDelete = onDelete {
-                        Divider().padding(.leading, 16)
-
-                        Button(action: {
+                    // Delete (optional)
+                    if let onDelete {
+                        IssueInfoDivider()
+                        IssueInfoRow(disabled: disabledActions.contains(.delete), action: {
                             dismiss()
                             onDelete()
                         }) {
-                            HStack {
-                                Text("Delete")
-                                    .font(.system(size: 15))
-                                    .foregroundColor(.red)
-                                Spacer()
-                                Image(systemName: "trash")
-                                    .font(.system(size: 15))
-                                    .foregroundColor(.red)
-                            }
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 14)
+                            IssueInfoIconLabel(title: "Delete", icon: "trash", titleColor: .red, iconColor: .red)
                         }
-                        .disabled(disabledActions.contains(.delete))
                     }
                 }
                 .padding(.bottom, 16)

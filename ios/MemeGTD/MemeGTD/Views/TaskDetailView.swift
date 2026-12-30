@@ -14,19 +14,16 @@ struct TaskDetailView: View {
     @EnvironmentObject var taskStore: TaskStore
     @EnvironmentObject var memoStore: MemoStore
     @EnvironmentObject var articleStore: ArticleStore
-    /// 情報シートが閉じてから出す確認。閉じる途中に重ねて出さない。
-    @State private var pendingConfirmation: ConfirmationRequest?
     @EnvironmentObject var dataSources: DataSourceProvider
     @StateObject private var viewModel: TaskDetailViewModel
     @Environment(\.dismiss) private var dismiss
     @State private var confirmation: ConfirmationRequest?
-    @StateObject private var linkedIssueNavigation = DeferredSheetActionCoordinator<IssueLink>()
+    /// 情報シート。確認・移動・New Task は、閉じ切ってから行う。
+    @StateObject private var infoSheet = DeferredSheetActionCoordinator<() -> Void>()
     @State private var toastMessage: String?
     @State private var showStatusPicker: Bool = false
-    @State private var editingMode: EditingMode = .none
     @State private var createTaskMode: CreateTaskMode? = nil
     @StateObject private var newTaskCreation = CreationPresentationCoordinator<CreateTaskModeKind>()
-    @State private var beginNewTaskAfterInfoDismiss = false
     @State private var imageAttachment = ImageAttachmentCoordinator()
     @ObservedObject private var connectivity = ConnectivityMonitor.shared
 
@@ -34,11 +31,9 @@ struct TaskDetailView: View {
         connectivity.isOfflineReadOnly || (Settings.shared.appMode == .server && taskId < 0 && delivery.serverID == nil)
     }
 
-    enum EditingMode: Equatable {
-        case none
-        case title
-        case body
-        case comment(Int)
+    /// 変換中は情報シートの操作だけを止める。入力欄は接続だけで決める。
+    private var unavailableActions: Set<IssueDetailAction> {
+        .unavailableForTask(isReadOnly: isOfflineReadOnly)
     }
 
     init(taskId: Int, initialTitle: String? = nil, commentId: Int? = nil, onMenuTap: @escaping () -> Void, onNavigateToLinkedIssue: ((Int, String, String, Int?) -> Void)? = nil, onTransferredToMemo: ((Int) -> Void)? = nil) {
@@ -49,13 +44,6 @@ struct TaskDetailView: View {
         self.onNavigateToLinkedIssue = onNavigateToLinkedIssue
         self.onTransferredToMemo = onTransferredToMemo
         self._viewModel = StateObject(wrappedValue: TaskDetailViewModel(taskId: taskId))
-    }
-
-    private var isEditingOnlineOnly: Bool {
-        switch editingMode {
-        case .none, .comment: false
-        default: isOfflineReadOnly
-        }
     }
 
     var body: some View {
@@ -101,8 +89,7 @@ struct TaskDetailView: View {
                             ),
                             mutationsDisabled: isOfflineReadOnly,
                             onEdit: {
-                                viewModel.replyBody = task.bodyMd
-                                editingMode = .body
+                                viewModel.beginEditing(.body, text: task.bodyMd)
                             },
                             onIssueTap: { id, type in
                                 onNavigateToLinkedIssue?(id, type, "", nil)
@@ -115,18 +102,14 @@ struct TaskDetailView: View {
                         )
 
                         // === Timeline: Comments + Activities interleaved ===
-                        if !delivery.historyAvailable {
-                            Text("Earlier replies have not been downloaded.")
-                                .font(.footnote).foregroundStyle(.secondary)
-                        }
+                        IssueHistoryNotice(delivery: delivery)
                         IssueTimeline(
                             entries: viewModel.timelineEntries,
                             issueId: viewModel.relationIssueId,
                             pendingComments: delivery.pendingComments,
                             deletionDisabled: isOfflineReadOnly,
                             onEditComment: { comment in
-                                viewModel.replyBody = comment.bodyMd
-                                editingMode = .comment(comment.id)
+                                viewModel.beginEditing(.comment(comment.id), text: comment.bodyMd)
                             },
                             onDeleteComment: { comment in
                                 Task { await viewModel.deleteComment(comment.id) }
@@ -163,47 +146,11 @@ struct TaskDetailView: View {
             )
             .safeAreaBar(edge: .bottom) {
                 IssueDetailComposer(
-                    draft: viewModel.replyDraft,
+                    viewModel: viewModel,
                     imageAttachment: imageAttachment,
-                    placeholder: composerPlaceholder,
-                    disabled: viewModel.task == nil || isEditingOnlineOnly,
-                    submitting: viewModel.isSubmittingReply,
-                    notice: composerNotice,
-                    onDismissNotice: {
-                        editingMode = .none
-                        viewModel.replyBody = ""
-                    },
-                    onExpand: {
-                        scrollActions.composerDidExpand()
-                    },
-                    onSubmit: {
-                        switch editingMode {
-                        case .title:
-                            Task {
-                                guard await viewModel.updateTask(title: viewModel.replyBody) else { return }
-                                editingMode = .none
-                                viewModel.replyBody = ""
-                            }
-                        case .body:
-                            Task {
-                                guard await viewModel.updateTask(bodyMd: viewModel.replyBody) else { return }
-                                editingMode = .none
-                                viewModel.replyBody = ""
-                            }
-                        case .comment(let commentId):
-                            Task {
-                                guard await viewModel.updateComment(commentId, bodyMd: viewModel.replyBody) else { return }
-                                editingMode = .none
-                                viewModel.replyBody = ""
-                            }
-                        case .none:
-                            Task {
-                                if await viewModel.addComment() {
-                                    scrollActions.submissionDidComplete()
-                                }
-                            }
-                        }
-                    }
+                    disabled: viewModel.task == nil || unavailableActions.contains(viewModel.editingMode.action),
+                    onExpand: { scrollActions.composerDidExpand() },
+                    onCommentPosted: { scrollActions.submissionDidComplete() }
                 )
                 .padding(.horizontal, 16)
                 .padding(.bottom, 10)
@@ -213,30 +160,15 @@ struct TaskDetailView: View {
             title: toolbarTitle,
             showsPending: delivery.hasPending,
             onMenuTap: onMenuTap,
-            onInfoTap: { linkedIssueNavigation.present() }
+            onInfoTap: { infoSheet.present() }
         )
-        .alert("Could not complete the action", isPresented: Binding(
-            get: { viewModel.error != nil },
-            set: { if !$0 { viewModel.error = nil } }
-        )) { Button("OK") { viewModel.error = nil } } message: { Text(viewModel.error ?? "") }
+        .issueDetailErrorAlert($viewModel.error)
         .commentCreationSheet(draft: $commentCreationDraft) {
             Task { await viewModel.loadTask() }
         }
         .sheet(
-            isPresented: $linkedIssueNavigation.isPresented,
-            onDismiss: {
-                linkedIssueNavigation.performPending { link in
-                    let target = link.targetIssue
-                    let commentId = link.originIssueId == target.id ? link.originCommentId : nil
-                    onNavigateToLinkedIssue?(target.id, target.type, target.title, commentId)
-                }
-                confirmation = pendingConfirmation
-                pendingConfirmation = nil
-                if beginNewTaskAfterInfoDismiss {
-                    beginNewTaskAfterInfoDismiss = false
-                    newTaskCreation.beginChoosing()
-                }
-            }
+            isPresented: $infoSheet.isPresented,
+            onDismiss: { infoSheet.performPending { $0() } }
         ) {
             IssueInfoSheet(
                 viewModel: viewModel,
@@ -248,14 +180,11 @@ struct TaskDetailView: View {
                 onCopied: { toastMessage = "Copied!" },
                 onEditTitle: {
                     if let task = viewModel.task {
-                        viewModel.replyBody = task.title
-                        editingMode = .title
+                        viewModel.beginEditing(.title, text: task.title)
                     }
                 },
-                onDelete: { pendingConfirmation = deleteConfirmation },
-                onNewTask: {
-                    beginNewTaskAfterInfoDismiss = true
-                },
+                onDelete: { infoSheet.requestAfterDismiss { confirmation = deleteConfirmation } },
+                onNewTask: { infoSheet.requestAfterDismiss { newTaskCreation.beginChoosing() } },
                 onAddChild: {
                     if let task = viewModel.task {
                         createTaskMode = CreateTaskMode(kind: .quickChild(
@@ -265,10 +194,10 @@ struct TaskDetailView: View {
                         ))
                     }
                 },
-                onArchiveToArticle: { pendingConfirmation = conversionConfirmation(to: "article") },
-                onTransferToMemo: { pendingConfirmation = conversionConfirmation(to: "memo") },
-                onNavigateToIssue: { target in
-                    linkedIssueNavigation.requestAfterDismiss(target)
+                onArchiveToArticle: { infoSheet.requestAfterDismiss { confirmation = conversionConfirmation(to: "article") } },
+                onTransferToMemo: { infoSheet.requestAfterDismiss { confirmation = conversionConfirmation(to: "memo") } },
+                onNavigateToIssue: { link in
+                    infoSheet.requestAfterDismiss { link.open(with: onNavigateToLinkedIssue) }
                 },
                 labelCountKeyPath: \.taskCount
             )
@@ -394,26 +323,6 @@ struct TaskDetailView: View {
         // number to surface.
         let title = viewModel.task?.title ?? initialTitle.flatMap { $0.isEmpty ? nil : $0 } ?? (taskId > 0 ? "#\(taskId)" : "Task")
         return title
-    }
-
-    // MARK: - Composer helpers
-
-    private var composerPlaceholder: String {
-        switch editingMode {
-        case .title: return "Edit title..."
-        case .body: return "Edit body..."
-        case .comment: return "Edit..."
-        case .none: return "Add a comment..."
-        }
-    }
-
-    private var composerNotice: String? {
-        switch editingMode {
-        case .title: return "Editing title"
-        case .body: return "Editing body"
-        case .comment: return "Editing comment"
-        case .none: return nil
-        }
     }
 
     // MARK: - Status Picker Sheet

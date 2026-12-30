@@ -8,7 +8,7 @@ final class DetailScreenBehaviorTests: XCTestCase {
     // MARK: - Template の編集
 
     func testTemplateEditKeepsTheInputWhenSavingFails() async {
-        for mode in [TemplateDetailViewModel.EditingMode.title, .body] {
+        for mode in [IssueEditingMode.title, .body] {
             let viewModel = TemplateDetailViewModel(templateId: 1)
             viewModel.dataSources = DataSourceProvider(templates: TemplateStub(failsToUpdate: true))
             viewModel.editingMode = mode
@@ -187,6 +187,43 @@ final class DetailScreenBehaviorTests: XCTestCase {
         XCTAssertEqual(model.error, "Update failed")
     }
 
+    /// 閉じるときに確認も出る場合は、確認を先に通し、それが終わってからエラーを出す。
+    /// 実際の詳細画面と同じく NavigationStack の中で確かめる。
+    func testErrorWaitsForTheConfirmationThatFollowsTheSheet() async throws {
+        let model = SheetProbeModel()
+        let root = try show(NavigationStack { SheetProbe(model: model) })
+        try await waitUntil("sheet opens") { root.presentedViewController != nil }
+
+        model.error = "Update failed"
+        model.pending = ConfirmationRequest(title: "Delete Memo", message: "", confirmLabel: "Delete", onConfirm: {})
+        model.isSheetPresented = false
+
+        func alertTitle() -> String? { (root.presentedViewController as? UIAlertController)?.title }
+        try await waitUntil("confirmation appears") { alertTitle() == "Delete Memo" }
+        try await Task.sleep(nanoseconds: 300_000_000)
+        XCTAssertEqual(alertTitle(), "Delete Memo")
+
+        model.confirmation = nil
+        try await waitUntil("error appears") { alertTitle() == "Could not complete the action" }
+        XCTAssertEqual(model.error, "Update failed")
+    }
+
+    /// シートがないときのエラーと、1件目を閉じた後の2件目も出る。
+    func testErrorIsShownAgainAfterTheFirstIsDismissed() async throws {
+        let model = SheetProbeModel()
+        model.isSheetPresented = false
+        let root = try show(SheetProbe(model: model))
+
+        for message in ["First", "Second"] {
+            model.error = message
+            try await waitUntil("\(message) appears") {
+                (root.presentedViewController as? UIAlertController)?.message == message
+            }
+            model.error = nil
+            try await waitUntil("\(message) closes") { root.presentedViewController == nil }
+        }
+    }
+
     private var window: UIWindow?
 
     private func show(_ view: some View) throws -> UIViewController {
@@ -218,7 +255,6 @@ final class DetailScreenBehaviorTests: XCTestCase {
 @MainActor
 private final class SheetProbeModel {
     var isSheetPresented = true
-    var isCovered = true
     var pending: ConfirmationRequest?
     var confirmation: ConfirmationRequest?
     var toast: String?
@@ -230,9 +266,8 @@ private struct SheetProbe: View {
 
     var body: some View {
         Text("Detail")
-            .issueDetailErrorAlert($model.error, isCovered: model.isCovered)
+            .issueDetailErrorAlert($model.error)
             .sheet(isPresented: $model.isSheetPresented, onDismiss: {
-                model.isCovered = false
                 model.confirmation = model.pending
                 model.pending = nil
             }) { Text("Sheet") }

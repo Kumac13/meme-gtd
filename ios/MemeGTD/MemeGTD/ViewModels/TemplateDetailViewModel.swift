@@ -3,14 +3,8 @@ import SwiftUI
 
 /// Template detail exposes only the metadata and copy capabilities it supports.
 @MainActor
-class TemplateDetailViewModel: ObservableObject, IssueMetadataManaging, IssueCopyProvider {
-    enum EditingMode: Equatable {
-        case none
-        case title
-        case body
-    }
-
-    @Published var editingMode: EditingMode = .none
+class TemplateDetailViewModel: ObservableObject, IssueMetadataManaging, IssueEditing, IssueCopyProvider {
+    @Published var editingMode: IssueEditingMode = .none
 
     let templateId: Int
     var metadataIssueId: Int { templateId }
@@ -46,15 +40,9 @@ class TemplateDetailViewModel: ObservableObject, IssueMetadataManaging, IssueCop
 
     func metadataDidChange() async { templateStore?.needsReload = true }
 
-    func copyAllContents() -> Bool {
-        guard let template else { return false }
-        var text = "# \(template.title ?? "Template #\(template.id)")\n\n"
-        if !template.bodyMd.isEmpty {
-            text += template.bodyMd
-        }
-        UIPasteboard.general.string = text
-        HapticManager.notification(.success)
-        return true
+    var copyAllContentsText: String? {
+        guard let template else { return nil }
+        return "# \(template.title ?? "Template #\(template.id)")\n\n" + template.bodyMd
     }
 
     // MARK: - Load
@@ -89,27 +77,17 @@ class TemplateDetailViewModel: ObservableObject, IssueMetadataManaging, IssueCop
 
     // MARK: - Update / Delete
 
-    /// 保存できたときだけ編集を終える。失敗時は入力を残す。
-    func submitEdit() async {
-        let draft = replyBody
-        let mode = editingMode
-        let saved: Bool
+    func saveEdit(_ mode: IssueEditingMode, text: String) async -> Bool {
         switch mode {
-        case .title: saved = await updateTemplate(title: draft)
-        case .body: saved = await updateTemplate(bodyMd: draft)
-        case .none: return
-        }
-        if saved, editingMode == mode, replyBody == draft {
-            replyBody = ""
-            editingMode = .none
+        case .title: await updateTemplate(title: text)
+        case .body: await updateTemplate(bodyMd: text)
+        case .none, .comment: false
         }
     }
 
     @discardableResult
     func updateTemplate(title: String? = nil, bodyMd: String? = nil, templateTarget: String? = nil) async -> Bool {
-        isSubmittingReply = true
-        defer { isSubmittingReply = false }
-        do {
+        await performSubmission {
             var request = UpdateTemplateRequest()
             request.title = title
             request.bodyMd = bodyMd
@@ -118,10 +96,6 @@ class TemplateDetailViewModel: ObservableObject, IssueMetadataManaging, IssueCop
             template = updated
             templateStore?.updateItem(updated)
             templateStore?.needsReload = true
-            return true
-        } catch {
-            self.error = error.localizedDescription
-            return false
         }
     }
 

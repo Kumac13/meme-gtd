@@ -216,6 +216,18 @@ private struct IssueContentTimestamp: View {
     }
 }
 
+/// 端末にまだ過去のコメントがないときの案内。
+struct IssueHistoryNotice: View {
+    let delivery: ThreadDelivery
+
+    var body: some View {
+        if !delivery.historyAvailable {
+            Text("Earlier replies have not been downloaded.")
+                .font(.footnote).foregroundStyle(.secondary)
+        }
+    }
+}
+
 /// Detail のタイトルと、その末尾に続く `#id`。
 struct IssueDetailTitle: View {
     let title: String

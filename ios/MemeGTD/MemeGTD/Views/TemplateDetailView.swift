@@ -14,13 +14,10 @@ struct TemplateDetailView: View {
     @StateObject private var viewModel: TemplateDetailViewModel
     @Environment(\.dismiss) private var dismiss
     @State private var confirmation: ConfirmationRequest?
-    /// 情報シートが閉じてから出す確認。閉じる途中に重ねて出さない。
-    @State private var pendingConfirmation: ConfirmationRequest?
-    @State private var showInfoSheet: Bool = false
+    /// 情報シート。確認は、閉じ切ってから出す。
+    @StateObject private var infoSheet = DeferredSheetActionCoordinator<() -> Void>()
     @State private var toastMessage: String?
     @State private var showTargetPicker: Bool = false
-    /// 閉じるアニメーションが終わるまで true。
-    @State private var isCoveredBySheet: Bool = false
     @ObservedObject private var connectivity = ConnectivityMonitor.shared
 
     init(templateId: Int, initialTitle: String? = nil, onMenuTap: @escaping () -> Void) {
@@ -82,8 +79,7 @@ struct TemplateDetailView: View {
                             updatedAt: template.updatedAt,
                             emptyText: "No body provided.",
                             onEdit: {
-                                viewModel.replyBody = template.bodyMd
-                                viewModel.editingMode = .body
+                                viewModel.beginEditing(.body, text: template.bodyMd)
                             }
                         )
                     }
@@ -104,14 +100,11 @@ struct TemplateDetailView: View {
                 if viewModel.editingMode != .none {
                     FloatingComposer(
                         text: $viewModel.replyBody,
-                        placeholder: composerPlaceholder,
+                        placeholder: viewModel.editingMode.placeholder,
                         disabled: viewModel.isLoading,
                         submitting: viewModel.isSubmittingReply,
-                        notice: composerNotice,
-                        onDismissNotice: {
-                            viewModel.editingMode = .none
-                            viewModel.replyBody = ""
-                        },
+                        notice: viewModel.editingMode.notice,
+                        onDismissNotice: viewModel.cancelEditing,
                         onSubmit: {
                             Task { await viewModel.submitEdit() }
                         }
@@ -123,19 +116,12 @@ struct TemplateDetailView: View {
             .issueDetailToolbar(
                 title: toolbarTitle,
                 onMenuTap: onMenuTap,
-                onInfoTap: { showInfoSheet = true }
+                onInfoTap: { infoSheet.present() }
             )
-            .issueDetailErrorAlert($viewModel.error, isCovered: isCoveredBySheet)
-            .onChange(of: showInfoSheet || showTargetPicker) { _, isPresented in
-                if isPresented { isCoveredBySheet = true }
-            }
+            .issueDetailErrorAlert($viewModel.error)
             .sheet(
-                isPresented: $showInfoSheet,
-                onDismiss: {
-                    isCoveredBySheet = false
-                    confirmation = pendingConfirmation
-                    pendingConfirmation = nil
-                }
+                isPresented: $infoSheet.isPresented,
+                onDismiss: { infoSheet.performPending { $0() } }
             ) {
                 IssueInfoSheet(
                     viewModel: viewModel,
@@ -146,16 +132,15 @@ struct TemplateDetailView: View {
                     onCopied: { toastMessage = "Copied!" },
                     onEditTitle: {
                         if let template = viewModel.template {
-                            viewModel.replyBody = template.title ?? ""
-                            viewModel.editingMode = .title
+                            viewModel.beginEditing(.title, text: template.title ?? "")
                         }
                     },
-                    onDelete: { pendingConfirmation = deleteConfirmation },
+                    onDelete: { infoSheet.requestAfterDismiss { confirmation = deleteConfirmation } },
                     labelCountKeyPath: \.taskCount
                 )
                 .presentationDetents([.fraction(0.7), .large])
             }
-            .sheet(isPresented: $showTargetPicker, onDismiss: { isCoveredBySheet = false }) {
+            .sheet(isPresented: $showTargetPicker) {
                 targetPickerSheet
                     .presentationDetents([.medium])
             }
@@ -195,24 +180,6 @@ struct TemplateDetailView: View {
 
     private var toolbarTitle: String {
         viewModel.template?.title ?? initialTitle ?? (templateId > 0 ? "#\(templateId)" : "")
-    }
-
-    // MARK: - Composer helpers
-
-    private var composerPlaceholder: String {
-        switch viewModel.editingMode {
-        case .title: return "Edit title..."
-        case .body: return "Edit body..."
-        case .none: return ""
-        }
-    }
-
-    private var composerNotice: String? {
-        switch viewModel.editingMode {
-        case .title: return "Editing title"
-        case .body: return "Editing body"
-        case .none: return nil
-        }
     }
 
     // MARK: - Target Picker Sheet (issues.template_target)

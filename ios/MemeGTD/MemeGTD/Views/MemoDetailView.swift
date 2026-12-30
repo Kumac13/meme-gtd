@@ -15,10 +15,9 @@ struct MemoDetailView: View {
     @StateObject private var viewModel: MemoDetailViewModel
     @Environment(\.dismiss) private var dismiss
     @State private var confirmation: ConfirmationRequest?
-    @StateObject private var linkedIssueNavigation = DeferredSheetActionCoordinator<IssueLink>()
+    /// 情報シート。移動は、閉じ切ってから行う。
+    @StateObject private var infoSheet = DeferredSheetActionCoordinator<() -> Void>()
     @State private var toastMessage: String?
-    @State private var editingMemo: Bool = false
-    @State private var editingCommentId: Int? = nil
     @State private var imageAttachment = ImageAttachmentCoordinator()
     @State private var createTaskMode: CreateTaskMode? = nil
     @ObservedObject private var connectivity = ConnectivityMonitor.shared
@@ -41,10 +40,7 @@ struct MemoDetailView: View {
         ) { scrollActions in
             ScrollView {
                 LazyVStack(spacing: 0) {
-                    if !delivery.historyAvailable {
-                        Text("Earlier replies have not been downloaded.")
-                            .font(.footnote).foregroundStyle(.secondary)
-                    }
+                    IssueHistoryNotice(delivery: delivery)
                     if let memo = viewModel.memo {
                         let issueReferenceTitles = viewModel.issueReferenceTitles
                         let allItems = buildTimelineItems(memo: memo, comments: viewModel.comments)
@@ -82,14 +78,10 @@ struct MemoDetailView: View {
                                         pending: item.commentId.map(delivery.pendingComments.contains) ?? delivery.parentPending,
                                         labels: nil,
                                         onEdit: {
-                                            viewModel.replyBody = item.bodyMd
-                                            if item.isOriginal {
-                                                editingMemo = true
-                                                editingCommentId = nil
-                                            } else {
-                                                editingMemo = false
-                                                editingCommentId = item.commentId
-                                            }
+                                            viewModel.beginEditing(
+                                                item.commentId.map(IssueEditingMode.comment) ?? .body,
+                                                text: item.bodyMd
+                                            )
                                         },
                                         onDelete: {
                                             if item.isOriginal {
@@ -137,41 +129,11 @@ struct MemoDetailView: View {
             )
             .safeAreaBar(edge: .bottom) {
                 IssueDetailComposer(
-                    draft: viewModel.replyDraft,
+                    viewModel: viewModel,
                     imageAttachment: imageAttachment,
-                    placeholder: (editingMemo || editingCommentId != nil) ? "Edit..." : "Add a comment...",
                     disabled: viewModel.memo == nil,
-                    submitting: viewModel.isSubmittingReply,
-                    notice: editingMemo ? "Editing this memo" : editingCommentId != nil ? "Editing this comment" : nil,
-                    onDismissNotice: {
-                        editingMemo = false
-                        editingCommentId = nil
-                        viewModel.replyBody = ""
-                    },
-                    onExpand: {
-                        scrollActions.composerDidExpand()
-                    },
-                    onSubmit: {
-                        if editingMemo {
-                            Task {
-                                guard await viewModel.updateMemo(bodyMd: viewModel.replyBody) else { return }
-                                editingMemo = false
-                                viewModel.replyBody = ""
-                            }
-                        } else if let commentId = editingCommentId {
-                            Task {
-                                guard await viewModel.updateComment(commentId, bodyMd: viewModel.replyBody) else { return }
-                                editingCommentId = nil
-                                viewModel.replyBody = ""
-                            }
-                        } else {
-                            Task {
-                                if await viewModel.addComment() {
-                                    scrollActions.submissionDidComplete()
-                                }
-                            }
-                        }
-                    }
+                    onExpand: { scrollActions.composerDidExpand() },
+                    onCommentPosted: { scrollActions.submissionDidComplete() }
                 )
                 .padding(.horizontal, 16)
                 .padding(.bottom, 10)
@@ -182,24 +144,15 @@ struct MemoDetailView: View {
             issueId: viewModel.relationIssueId,
             showsPending: delivery.hasPending,
             onMenuTap: onMenuTap,
-            onInfoTap: { linkedIssueNavigation.present() }
+            onInfoTap: { infoSheet.present() }
         )
-        .alert("Could not complete the action", isPresented: Binding(
-            get: { viewModel.error != nil },
-            set: { if !$0 { viewModel.error = nil } }
-        )) { Button("OK") { viewModel.error = nil } } message: { Text(viewModel.error ?? "") }
+        .issueDetailErrorAlert($viewModel.error)
         .commentCreationSheet(draft: $commentCreationDraft) {
             Task { await viewModel.loadMemo() }
         }
         .sheet(
-            isPresented: $linkedIssueNavigation.isPresented,
-            onDismiss: {
-                linkedIssueNavigation.performPending { link in
-                    let target = link.targetIssue
-                    let commentId = link.originIssueId == target.id ? link.originCommentId : nil
-                    onNavigateToLinkedIssue?(target.id, target.type, target.title, commentId)
-                }
-            }
+            isPresented: $infoSheet.isPresented,
+            onDismiss: { infoSheet.performPending { $0() } }
         ) {
             IssueInfoSheet(
                 viewModel: viewModel,
@@ -254,8 +207,8 @@ struct MemoDetailView: View {
                         ))
                     }
                 },
-                onNavigateToIssue: { target in
-                    linkedIssueNavigation.requestAfterDismiss(target)
+                onNavigateToIssue: { link in
+                    infoSheet.requestAfterDismiss { link.open(with: onNavigateToLinkedIssue) }
                 }
             )
             .presentationDetents([.fraction(0.6), .large])

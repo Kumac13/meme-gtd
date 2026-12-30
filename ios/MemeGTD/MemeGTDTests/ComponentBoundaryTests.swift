@@ -73,6 +73,50 @@ final class ComponentBoundaryTests: XCTestCase {
         }
     }
 
+    /// 編集・コメント・Bookmark・コピーは Protocols/ の default implementation が所有する。
+    func testDetailViewModelsDoNotReimplementSharedActions() throws {
+        let targets = try swiftFiles().filter { $0.path.hasSuffix("DetailViewModel.swift") }
+        XCTAssertGreaterThanOrEqual(targets.count, 4)
+        for file in targets {
+            XCTAssertTrue(
+                file.contents.contains("IssueEditing,") || file.contents.contains("IssueCommentManaging"),
+                "\(file.path) must adopt IssueEditing or IssueCommentManaging"
+            )
+            for pattern in [
+                "func submitEdit(", "func addComment(", "func updateComment(", "func deleteComment(",
+                "func fetchCommentHistory(", "func toggleBookmark(", "func copyAllContents", "UIPasteboard",
+                "isSubmittingReply = true", "enum EditingMode",
+            ] {
+                XCTAssertFalse(file.contents.contains(pattern), "\(file.path) must not own '\(pattern)' — use the shared protocols")
+            }
+        }
+    }
+
+    /// 編集状態は ViewModel、エラー・履歴の案内・リンク先への移動は共通部品が所有する。
+    func testIssueDetailViewsDelegateEditingErrorsAndNotices() throws {
+        let targets = try swiftFiles().filter { $0.path.hasPrefix("Views/") && $0.path.hasSuffix("DetailView.swift") }
+        XCTAssertGreaterThanOrEqual(targets.count, 4)
+        for file in targets {
+            XCTAssertTrue(file.contents.contains(".issueDetailErrorAlert("), "\(file.path) must use .issueDetailErrorAlert")
+            for pattern in [
+                ".alert(", "enum EditingMode", "@State private var editing", "\"Editing ", "\"Edit title",
+                "Earlier replies have not", "originCommentId",
+            ] {
+                XCTAssertFalse(file.contents.contains(pattern), "\(file.path) must not own '\(pattern)'")
+            }
+        }
+    }
+
+    func testInfoSheetRowsUseSharedRows() throws {
+        let sheet = try XCTUnwrap(try swiftFiles().first { $0.path == "Views/Components/IssueInfoSheet.swift" })
+        for pattern in ["IssueInfoRow(", "IssueInfoIconLabel(", "IssueInfoEditLabel("] {
+            XCTAssertTrue(sheet.contents.contains(pattern), "IssueInfoSheet must use \(pattern)")
+        }
+        for pattern in [".padding(.vertical, 14)", "Divider().padding(", "Text(\"Edit\")", "Text(\"None\")"] {
+            XCTAssertFalse(sheet.contents.contains(pattern), "IssueInfoSheet must not own '\(pattern)' — use IssueInfoRows.swift")
+        }
+    }
+
     func testMetadataAndRelationServicesAreOnlyConstructedInSharedProtocols() throws {
         let allowlist = ["Protocols/IssueDetailManaging.swift"]
         for file in try swiftFiles() where !allowlist.contains(file.path) {

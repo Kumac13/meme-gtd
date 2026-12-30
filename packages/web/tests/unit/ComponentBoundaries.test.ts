@@ -213,6 +213,49 @@ describe('shared component boundaries (iOS)', () => {
     }
   });
 
+  it('keeps detail ViewModels off their own editing, comment, bookmark and copy code', () => {
+    // 編集・コメント・Bookmark・コピーは Protocols/ の default implementation が所有する。
+    const detailViewModels = swiftFiles.filter((file) => file.endsWith('DetailViewModel.swift'));
+    expect(detailViewModels.length).toBeGreaterThanOrEqual(4);
+    for (const file of detailViewModels) {
+      const contents = source(iosApp, file);
+      expect(contents, `${file} must adopt IssueEditing or IssueCommentManaging`)
+        .toMatch(/IssueEditing,|IssueCommentManaging/);
+      for (const pattern of [
+        'func submitEdit(', 'func addComment(', 'func updateComment(', 'func deleteComment(',
+        'func fetchCommentHistory(', 'func toggleBookmark(', 'func copyAllContents', 'UIPasteboard',
+        'isSubmittingReply = true', 'enum EditingMode',
+      ]) {
+        expect(contents, `${file} must not own '${pattern}' — use the shared protocols`).not.toContain(pattern);
+      }
+    }
+  });
+
+  it('keeps editing state, errors, notices and link navigation out of detail views', () => {
+    const details = swiftFiles.filter((file) => file.startsWith('Views/') && file.endsWith('DetailView.swift'));
+    expect(details.length).toBeGreaterThanOrEqual(4);
+    for (const file of details) {
+      const contents = source(iosApp, file);
+      expect(contents, `${file} must use .issueDetailErrorAlert`).toContain('.issueDetailErrorAlert(');
+      for (const pattern of [
+        '.alert(', 'enum EditingMode', '@State private var editing', '"Editing ', '"Edit title',
+        'Earlier replies have not', 'originCommentId',
+      ]) {
+        expect(contents, `${file} must not own '${pattern}'`).not.toContain(pattern);
+      }
+    }
+  });
+
+  it('keeps info sheet rows on the shared rows', () => {
+    const sheet = source(iosApp, 'Views/Components/IssueInfoSheet.swift');
+    for (const pattern of ['IssueInfoRow(', 'IssueInfoIconLabel(', 'IssueInfoEditLabel(']) {
+      expect(sheet).toContain(pattern);
+    }
+    for (const pattern of ['.padding(.vertical, 14)', 'Divider().padding(', 'Text("Edit")', 'Text("None")']) {
+      expect(sheet, `IssueInfoSheet must not own '${pattern}' — use IssueInfoRows.swift`).not.toContain(pattern);
+    }
+  });
+
   it('keeps metadata/relation service construction inside the shared protocols', () => {
     for (const pattern of ['IssueMetadataService(', 'IssueRelationService(']) {
       expectOwnedBy(iosApp, swiftFiles, pattern, ['Protocols/IssueDetailManaging.swift']);

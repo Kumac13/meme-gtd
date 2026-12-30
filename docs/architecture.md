@@ -139,7 +139,9 @@ iOS の SwiftUI 実装は、リソース別画面を共通コンポーネント�
 
 `TemplateChooserSheet` は Blank／Template 選択だけでなく、Template を `IssueCreationDefaults` へ変換する責務も持つ。Task 一覧、Article 一覧、Task Detail は変換済み初期値だけを受け取り、本文・Label・Project の適用規則を呼び出し側へ複製しない。
 
-Sheet 内の操作から親の navigation hierarchy を変更する場合は `DeferredSheetActionCoordinator` を使い、payload を保留して Sheet の `onDismiss` 後に遷移する。dismiss と `NavigationPath` 更新を同時に行うと空の遷移先が表示されるため、Detail 内のIssueリンクは必ずこの順序を通す。
+Sheet 内の操作から親の navigation hierarchy を変更する場合は `DeferredSheetActionCoordinator` を使い、payload を保留して Sheet の `onDismiss` 後に遷移する。dismiss と `NavigationPath` 更新を同時に行うと空の遷移先が表示されるため、Detail 内のIssueリンクは必ずこの順序を通す。情報シートから出す確認とNew Taskも同じcoordinatorで保留する。
+
+Detailのエラーは`.issueDetailErrorAlert`が表示する。シートの後ろで立てたalertは閉じた後も表示されないため、このmodifierがUIKitの表示状態を調べ、上に何もなくなってから出す。シートごとの`onDismiss`で状態を戻す方式は、シートを足したときに漏れるので採らない。
 
 Issue IDからDetailへ遷移するroute判定は`IssueRouteDestination`を単一の正とする。activity payloadやIssue linkの`type`を`memo` / `task` / `article` / `template`へ明示的に対応させ、未知または欠落したtypeをTaskへfallbackさせない。
 
@@ -148,6 +150,8 @@ Issue link pickerの横断候補検索は`IssuePickerSearchService`を単一の�
 保存済みDetailのIssue Link / 外部URL操作は`IssueRelationService`を単一の正とし、ViewModel adapterは`IssueRelationManaging`のdefault implementationを使う。Memo / Task / Articleで共通する取得、追加後の再取得、削除後の配列更新、picker item変換、検索、error・haptic lifecycleを共有し、activity再取得などリソース固有の副作用だけをhookに残す。
 
 DetailのLabel / Project操作は`IssueMetadataService`を単一の正とし、ViewModel adapterは`IssueMetadataManaging`のdefault implementationを使う。Memo / Task / Article / Templateで共通する候補の独立並列取得、選択差分の適用、新規Labelの候補整合、確定後の再取得順序を共有する。一部の候補取得やmutationが失敗しても他の処理を継続し、resource本体、store、activityの更新内容だけをhookに残す。
+
+Detailの編集状態は`IssueEditingMode`としてViewModelが持ち、`IssueEditing`のdefault implementationが開始、取り消し、保存後の終了を所有する。保存に失敗したときと、保存中に別の編集へ移ったときは入力を残す。二重送信の防止、エラー、触覚は`performSubmission`の1箇所にあり、4種の本体の保存とコメントの追加・編集が通る。コメントは`IssueCommentManaging`、Bookmarkは`IssueBookmarkManaging`、コピーは`IssueCopyProvider` / `IssueJSONCopyProvider`のdefault implementationを使う。種類ごとに違うAPIの呼び出し、storeの更新、コピーする文面だけを各ViewModelに残し、Memoはリンクの履歴を時系列に並べるためコメントの保存後にその履歴も取り直す。
 
 Issue一覧ViewModelの追加読込とexport feedbackは`IssueListStateProviding`のdefault implementationを使う。Task / Memo / Article / TemplateはSwiftUIが直接監視する`@Published`状態、query構築、API response型、store適用を所有し、非同期lifecycleだけを共通実装へ渡す。
 

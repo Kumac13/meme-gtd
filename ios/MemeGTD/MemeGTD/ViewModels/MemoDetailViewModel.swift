@@ -2,20 +2,18 @@ import Combine
 import SwiftUI
 
 @MainActor
-class MemoDetailViewModel: ObservableObject, IssueMetadataManaging, IssueRelationManaging, IssueBookmarkProvider, IssueCopyProvider, IssueJSONCopyProvider {
+class MemoDetailViewModel: ObservableObject, IssueMetadataManaging, IssueCommentManaging, IssueBookmarkManaging, IssueCopyProvider, IssueJSONCopyProvider {
     var issueTypeLabel: String { "memo" }
     var isBookmarked: Bool { memo?.isBookmarked ?? false }
+    var isIssueLoaded: Bool { memo != nil }
     var issueLabels: [String] { memo?.labels ?? [] }
     @Published var activityLogs: [ActivityLogEntry] = []
     @Published var memo: Memo?
     @Published var comments: [Comment] = []
     @Published var isLoading: Bool = false
     @Published var error: String?
+    @Published var editingMode: IssueEditingMode = .none
     let replyDraft = IssueReplyDraft()
-    var replyBody: String {
-        get { replyDraft.text }
-        set { replyDraft.text = newValue }
-    }
     @Published var isSubmittingReply: Bool = false
     @Published var isBookmarking: Bool = false
 
@@ -52,8 +50,7 @@ class MemoDetailViewModel: ObservableObject, IssueMetadataManaging, IssueRelatio
 
         do {
             memo = try await dataSources.memos.getMemo(id: memoId)
-            let commentList = try await fetchCommentHistory()
-            if dataSources.syncScheduler == nil { comments = commentList }
+            applyCommentHistory(try await fetchCommentHistory())
         } catch {
             self.error = error.localizedDescription
         }
@@ -83,7 +80,7 @@ class MemoDetailViewModel: ObservableObject, IssueMetadataManaging, IssueRelatio
 
     func applyMemo(_ memo: Memo, comments: [Comment]) {
         self.memo = memo
-        if dataSources.syncScheduler == nil { self.comments = comments }
+        applyCommentHistory(comments)
     }
 
     func reloadSyncedBody() async {
@@ -114,120 +111,54 @@ class MemoDetailViewModel: ObservableObject, IssueMetadataManaging, IssueRelatio
         try await dataSources.memos.promotePreview(memoId: relationIssueId)
     }
 
-    // MARK: - Bookmark
+    // MARK: - Shared detail hooks
 
-    func toggleBookmark() async {
-        guard let currentMemo = memo else { return }
-        isBookmarking = true
-
-        do {
-            let updated: Memo = currentMemo.isBookmarked
-                ? try await dataSources.memos.unbookmarkMemo(id: memoId)
-                : try await dataSources.memos.bookmarkMemo(id: memoId)
-            memo = updated
-            memoStore?.updateItem(updated)
-            memoStore?.needsReload = true
-            HapticManager.impact(.light)
-        } catch {
-            self.error = error.localizedDescription
-            HapticManager.notification(.error)
-        }
-
-        isBookmarking = false
+    func saveBookmark(_ isBookmarked: Bool) async throws {
+        let updated: Memo = isBookmarked
+            ? try await dataSources.memos.bookmarkMemo(id: memoId)
+            : try await dataSources.memos.unbookmarkMemo(id: memoId)
+        memo = updated
+        memoStore?.updateItem(updated)
+        memoStore?.needsReload = true
     }
 
-    private func fetchCommentHistory() async throws -> [Comment] {
-        if dataSources.syncScheduler != nil {
-            try await dataSources.memos.prepareCommentHistory(issueId: memoId)
-            return []
-        }
-        return try await dataSources.memos.listComments(memoId: memoId)
+    var commentClient: IssueCommentClient {
+        let source = dataSources.memos
+        let id = memoId
+        return IssueCommentClient(
+            prepareHistory: { try await source.prepareCommentHistory(issueId: id) },
+            list: { try await source.listComments(memoId: id) },
+            create: { try await source.createComment(memoId: id, $0) },
+            update: { try await source.updateComment(memoId: id, commentId: $0, $1) },
+            delete: { try await source.deleteComment(memoId: id, commentId: $0) }
+        )
     }
 
-    // MARK: - Comments
-
-    func addComment() async -> Bool {
-        let body = replyBody.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !isSubmittingReply, !body.isEmpty else { return false }
-
-        isSubmittingReply = true
-
-        do {
-            let request = CreateCommentRequest(bodyMd: body)
-            let comment: Comment = try await dataSources.memos.createComment(
-                memoId: memoId,
-                request
-            )
-            if dataSources.syncScheduler == nil { comments.append(comment) }
-            replyBody = ""
-            HapticManager.notification(.success)
-            // Server may have created relates links from `#id` mentions.
-            Task { await loadIssueLinks(); await relationDidChange() }
-            isSubmittingReply = false
-            return true
-        } catch {
-            self.error = error.localizedDescription
-            HapticManager.notification(.error)
-            isSubmittingReply = false
-            return false
-        }
+    /// Memo の時系列はリンクの履歴も並べるので、リンクと一緒に取り直す。
+    func commentDidChange() async {
+        await loadIssueLinks()
+        await relationDidChange()
     }
 
-    func updateComment(_ commentId: Int, bodyMd: String) async -> Bool {
-        guard !isSubmittingReply else { return false }
-        isSubmittingReply = true
-        defer { isSubmittingReply = false }
-        do {
-            let request = UpdateCommentRequest(bodyMd: bodyMd)
-            let updated: Comment = try await dataSources.memos.updateComment(
-                memoId: memoId,
-                commentId: commentId,
-                request
-            )
-            if let index = comments.firstIndex(where: { $0.id == commentId }), comments[index] != updated {
-                comments[index] = updated
-            }
-            Task { await loadIssueLinks(); await relationDidChange() }
-            return true
-        } catch {
-            self.error = error.localizedDescription
-            return false
+    func saveEdit(_ mode: IssueEditingMode, text: String) async -> Bool {
+        switch mode {
+        case .body: await updateMemo(bodyMd: text)
+        case .comment(let id): await updateComment(id, bodyMd: text)
+        case .none, .title: false
         }
     }
 
     // MARK: - Update Memo
 
     func updateMemo(bodyMd: String) async -> Bool {
-        guard !isSubmittingReply else { return false }
-        isSubmittingReply = true
-        defer { isSubmittingReply = false }
-        do {
-            let request = UpdateMemoRequest(bodyMd: bodyMd, isBookmarked: nil)
-            let updated: Memo = try await dataSources.memos.updateMemo(
+        await performSubmission {
+            let updated = try await dataSources.memos.updateMemo(
                 id: memoId,
-                request
+                UpdateMemoRequest(bodyMd: bodyMd, isBookmarked: nil)
             )
             memo = updated
             memoStore?.updateItem(updated)
-            HapticManager.notification(.success)
-            Task { await loadIssueLinks(); await relationDidChange() }
-            return true
-        } catch {
-            self.error = error.localizedDescription
-            HapticManager.notification(.error)
-            return false
-        }
-    }
-
-    func deleteComment(_ commentId: Int) async {
-        do {
-            try await dataSources.memos.deleteComment(
-                memoId: memoId,
-                commentId: commentId
-            )
-            comments.removeAll { $0.id == commentId }
-        } catch {
-            self.error = error.localizedDescription
+            Task { await commentDidChange() }
         }
     }
 
@@ -254,35 +185,13 @@ class MemoDetailViewModel: ObservableObject, IssueMetadataManaging, IssueRelatio
 
     // MARK: - Copy All Contents
 
-    func copyAllContents() -> Bool {
-        guard let memo = memo else { return false }
-
-        var text = memo.bodyMd
-
-        if !comments.isEmpty {
-            text += "\n\n## Comments\n"
-            for comment in comments {
-                text += "\n---\n\n\(comment.bodyMd)"
-            }
-        }
-
-        UIPasteboard.general.string = text
-        HapticManager.notification(.success)
-        return true
+    var copyAllContentsText: String? {
+        guard let memo else { return nil }
+        return memo.bodyMd + commentsCopySection
     }
 
     var copyAllContentsJSONText: String? {
         guard let memo else { return nil }
         return IssueCopyJSONEncoder.string(item: memo, comments: comments)
-    }
-
-    func copyAllContentsWithJSON() -> Bool {
-        guard let text = copyAllContentsJSONText else {
-            HapticManager.notification(.error)
-            return false
-        }
-        UIPasteboard.general.string = text
-        HapticManager.notification(.success)
-        return true
     }
 }
