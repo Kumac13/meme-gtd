@@ -108,7 +108,8 @@ final class ComponentBoundaryTests: XCTestCase {
     }
 
     func testInfoSheetRowsUseSharedRows() throws {
-        let sheet = try XCTUnwrap(try swiftFiles().first { $0.path == "Views/Components/IssueInfoSheet.swift" })
+        let files = try swiftFiles()
+        let sheet = try XCTUnwrap(files.first { $0.path == "Views/Components/IssueInfoSheet.swift" })
         for pattern in ["IssueInfoRow(", "IssueInfoIconLabel(", "IssueInfoEditLabel("] {
             XCTAssertTrue(sheet.contents.contains(pattern), "IssueInfoSheet must use \(pattern)")
         }
