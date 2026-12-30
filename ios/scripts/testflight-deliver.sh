@@ -5,7 +5,7 @@
 #
 # state/sent            最後に送った「コミット ビルド番号 送信時刻」
 # state/pending         送信中の「コミット ビルド番号 失敗回数 次に試す時刻」
-# state/check-failures  送信の判定まで進めなかった連続回数
+# state/check-failures  main か画面ロックを確認できなかった連続回数
 set -euo pipefail
 export GIT_TERMINAL_PROMPT=0
 
@@ -18,6 +18,7 @@ WEEK=604800
 finished=""
 step=""
 step_log=""
+screen=""
 
 main() {
   local now head sent sent_at sha="" build tries next arc
@@ -50,6 +51,7 @@ main() {
     && git -C "$REPO" diff --quiet "$sent" "$head" -- ios; then
     finish; return 0
   fi
+  if ! check_screen; then wait_for_unlock; return 0; fi
 
   # Apple が受け取った番号は二度と使えず、受け取ったかを手元で確かめられない場合がある。
   # 再試行も新しい番号と最新のコミットで archive からやり直し、失敗回数だけを引き継ぐ
@@ -62,6 +64,8 @@ main() {
   write_state pending "$sha $build $tries 0"
   log "start $build $sha (attempt $((tries + 1)))"
   if ! deliver "$sha" "$build" "$arc"; then
+    # ロックは失敗に数えない。pending の次の時刻は 0 なので、解除後の最初の起動でやり直す
+    if [ "$screen" != unlocked ]; then wait_for_unlock; return 0; fi
     tries=$((tries + 1))
     next=$(($(date +%s) + (tries < 6 ? 300 * (1 << tries) : 21600)))
     write_state pending "$sha $build $tries $next"
@@ -78,12 +82,33 @@ record_sent() {
   log "sent $2 $1"
 }
 
+# 画面のロック中は xcodebuild がキーチェーンを読めず、Xcode 27.0 はアカウントを設定から消すとみられる。
+# 以後はこの Mac のすべての配信が失敗するため、ロック中は xcodebuild を始めない
+check_screen() {
+  local users
+  screen=unknown
+  users=$(ioreg -n Root -d1 -a | plutil -extract IOConsoleUsers json -o - -) || return 1
+  case "$users" in
+    ''|'[]') return 1 ;;
+    *'"CGSSessionScreenIsLocked":true'*) screen=locked; return 1 ;;
+  esac
+  screen=unlocked
+}
+
+# ロックは正常な待ち。判定できないときは確認の失敗に数え、続いたら on_exit が知らせる
+wait_for_unlock() {
+  log "waiting (screen: $screen)"
+  [ "$screen" = locked ] || return 1
+  finish
+}
+
 # if の中から呼ぶと set -e が効かないため、各行で明示的に戻る
 deliver() {
   local sha=$1 build=$2 arc=$3
   step=checkout; step_log="$W/logs/agent.log"
   git -C "$REPO" checkout --quiet --force --detach "$sha" || return 1
   step=archive; step_log="$W/logs/$build-archive.log"
+  check_screen || return 1
   limit 2400 xcodebuild archive -project "$REPO/ios/MemeGTD/MemeGTD.xcodeproj" -scheme MemeGTD \
     -configuration Release -destination 'generic/platform=iOS' -derivedDataPath "$W/DerivedData" \
     -archivePath "$arc" -allowProvisioningUpdates CURRENT_PROJECT_VERSION="$build" \
@@ -91,6 +116,7 @@ deliver() {
   [ "$(archive_value "$arc" CFBundleIdentifier)" = "$BUNDLE_ID" ] || return 1
   [ "$(archive_value "$arc" CFBundleVersion)" = "$build" ] || return 1
   step=upload; step_log="$W/logs/$build-upload.log"
+  check_screen || return 1
   limit 1800 xcodebuild -exportArchive -archivePath "$arc" -exportPath "$W/out/$build" \
     -exportOptionsPlist "$W/ExportOptions.plist" -allowProvisioningUpdates \
     > "$step_log" 2>&1 || return 1
@@ -159,7 +185,7 @@ on_exit() {
   log "check failed ($count in a row)"
   # 3回目（約15分）と、その後は72回（約6時間）ごと。回数を書けないときは毎回知らせる
   if ! write_state check-failures "$count" || [ "$count" -eq 3 ] || [ $((count % 72)) -eq 0 ]; then
-    notify "Cannot check main for a new build ($count times in a row). See $W/logs/agent.log"
+    notify "Cannot check main or the screen lock ($count times in a row). See $W/logs/agent.log"
   fi
 }
 

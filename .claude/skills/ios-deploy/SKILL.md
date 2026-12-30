@@ -155,6 +155,8 @@ done
 
 Mac の LaunchAgent（`name.kumac.memegtd.testflight`）が5分ごとに main を取得し、`ios/scripts/testflight-deliver.sh` で archive と送信を行う。`ios/` に変更があるか、前回の送信から7日たつと送る。ビルド番号は UTC の「年月日.その日の経過分」。iOS のテストは実行しないため、push 前のローカルのテストで検査する。
 
+Mac の画面がロックされている間は `xcodebuild` を始めず、5分ごとに確かめて、解除後に送る。手動でも、ロック中に `-allowProvisioningUpdates` や `-exportArchive` を付けた `xcodebuild` を実行しない。Xcode 27.0 がサインイン済みのアカウントを設定から消すとみられ、以後の配信がすべて失敗するため。
+
 以下の `~/Library/Application Support/meme-gtd-testflight/` を「作業フォルダ」と呼ぶ。専用 clone の `repo/`、送信の設定 `ExportOptions.plist`、`archives/`、`logs/`、`state/` が入る。ログには Team ID などが含まれるため、共有や commit をしない。
 
 ### 登録と解除
@@ -196,7 +198,7 @@ tail -n 20 logs/agent.log
 
 ### 失敗したとき
 
-失敗すると Mac に通知が出て、10分後から間隔を倍に延ばし、最大6時間おきに、新しい番号と最新の main で archive からやり直す。Apple が受け取った番号は再利用できず、受け取ったかを手元で確かめられない場合があるため。まれに同じコミットのビルドが2つ届く。途中で `ios/` に新しい変更が入ると、新しい方をすぐに送る。main を確認できない状態が約15分続いたときも通知する。
+失敗すると Mac に通知が出て、10分後から間隔を倍に延ばし、最大6時間おきに、新しい番号と最新の main で archive からやり直す。Apple が受け取った番号は再利用できず、受け取ったかを手元で確かめられない場合があるため。まれに同じコミットのビルドが2つ届く。途中で `ios/` に新しい変更が入ると、新しい方をすぐに送る。main か画面ロックを確認できない状態が約15分続いたときも通知する。
 
 1. `state/pending` の「コミット ビルド番号 失敗回数 次に試す時刻」と、`logs/` にあるそのビルド番号の `-archive.log` か `-upload.log` で、止まった工程を確かめる。最後に動作したビルドは失効させない。
 2. 通知に `Xcode is signed out` とある場合は、Xcode → Settings → Accounts でサインインし直す。
