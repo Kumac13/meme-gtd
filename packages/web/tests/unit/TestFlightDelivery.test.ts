@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 // ios/scripts/ の TestFlight 配信スクリプトの判定。iOS のみの変更でも Web テストは実行するため、ここに置く。
-// 一時的な HOME とローカルの git、偽の xcodebuild / osascript / launchctl / date で動かし、外部には何も送らない。
+// 一時的な HOME とローカルの git、偽の xcodebuild / ioreg / osascript / launchctl / date で動かし、外部には何も送らない。
 
 // vitest は packages/web をカレントディレクトリとして実行する
 const scripts = join(process.cwd(), '../../ios/scripts');
@@ -23,6 +23,11 @@ const fakes = {
   -*) exec /bin/date "$@" ;;
   *) exec /bin/date -r "$FAKE_NOW" "$@" ;;
 esac`,
+  // IOConsoleUsers だけを、本物と同じ形で返す
+  ioreg: `[ -f "$FAKE_DIR/screen-unknown" ] && exit 1
+locked=; if [ -f "$FAKE_DIR/screen-locked" ]; then locked='<key>CGSSessionScreenIsLocked</key><true/>'; fi
+echo '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>IOConsoleUsers</key><array><dict>'
+echo "<key>kCGSSessionOnConsoleKey</key><true/>$locked</dict></array></dict></plist>"`,
   osascript: 'echo "${@: -1}" >> "$FAKE_DIR/notifications"',
   // 送信記録は、本物と同じく archive の Info.plist に書く
   xcodebuild: `set -e
@@ -46,6 +51,10 @@ if [ "$mode" = archive ]; then
   buddy "Add :ApplicationProperties dict"
   buddy "Add :ApplicationProperties:CFBundleIdentifier string $bundle"
   buddy "Add :ApplicationProperties:CFBundleVersion string $build"
+  # locked-after-archive は、archive の間に画面がロックされた状態
+  for state in locked unknown; do
+    if [ -f "$FAKE_DIR/$state-after-archive" ]; then touch "$FAKE_DIR/screen-$state"; fi
+  done
 else
   build=$(/usr/libexec/PlistBuddy -c "Print :ApplicationProperties:CFBundleVersion" "$archive/Info.plist")
   echo "upload $build $(cat "$archive/commit")" >> "$FAKE_DIR/calls"
@@ -345,7 +354,7 @@ describe.skipIf(process.platform !== 'darwin')('TestFlight delivery scripts', ()
       statuses.push(deliver(), deliver());
       expect(statuses.every((status) => status !== 0)).toBe(true);
       expect(notifications()).toHaveLength(1);
-      expect(notifications()[0]).toContain('Cannot check main for a new build (3 times in a row).');
+      expect(notifications()[0]).toContain('Cannot check main or the screen lock (3 times in a row).');
 
       setState('check-failures', '71');
       deliver();
@@ -353,6 +362,71 @@ describe.skipIf(process.platform !== 'darwin')('TestFlight delivery scripts', ()
 
       renameSync(`${remote}.off`, remote);
       expect(deliver()).toBe(0);
+      expect(state('check-failures')).toBeUndefined();
+    });
+
+    it('waits without a record or a notification while the screen is locked', () => {
+      const commit = merge('ios/App.swift', '1');
+      fail('screen-locked');
+      for (let i = 0; i < 4; i += 1) expect(deliver()).toBe(0);
+      expect(calls()).toEqual([]);
+      expect(state('pending')).toBeUndefined();
+      expect(state('check-failures')).toBeUndefined();
+      expect(notifications()).toEqual([]);
+
+      recover('screen-locked');
+      expect(deliver()).toBe(0);
+      expect(calls()).toEqual(['archive 20261230.720', `upload 20261230.720 ${commit}`]);
+    });
+
+    it('keeps the failure count of a due retry while the screen is locked', () => {
+      const commit = merge('ios/App.swift', '1');
+      const pending = `${commit} 20261230.700 2 ${now}`;
+      setState('pending', pending);
+      fail('screen-locked');
+      expect(deliver()).toBe(0);
+      expect(state('pending')).toEqual(pending.split(' '));
+      expect(calls()).toEqual([]);
+    });
+
+    it('does not upload when the screen was locked during the archive, and starts over after the unlock', () => {
+      const commit = merge('ios/App.swift', '1');
+      fail('locked-after-archive');
+      expect(deliver()).toBe(0);
+      expect(calls()).toEqual(['archive 20261230.720']);
+      expect(state('pending')).toEqual([commit, '20261230.720', '0', '0']);
+      expect(state('sent')?.[0]).toBe(first);
+
+      // ロックが続く間は archive もやり直さない
+      now += 5 * minute;
+      expect(deliver()).toBe(0);
+      expect(calls()).toHaveLength(1);
+      expect(notifications()).toEqual([]);
+
+      recover('locked-after-archive');
+      recover('screen-locked');
+      now += 5 * minute;
+      expect(deliver()).toBe(0);
+      expect(calls().slice(1)).toEqual(['archive 20261230.730', `upload 20261230.730 ${commit}`]);
+      expect(state('sent')).toEqual([commit, '20261230.730', String(now)]);
+      expect(state('pending')).toBeUndefined();
+    });
+
+    it.each(['screen-unknown', 'unknown-after-archive'])('does not send when it cannot read the screen lock, and notifies if it persists (%s)', (file) => {
+      merge('ios/App.swift', '1');
+      fail(file);
+      for (let i = 0; i < 2; i += 1) expect(deliver()).not.toBe(0);
+      expect(notifications()).toEqual([]);
+      expect(deliver()).not.toBe(0);
+      expect(notifications()).toHaveLength(1);
+      expect(notifications()[0]).toContain('Cannot check main or the screen lock (3 times in a row).');
+      expect(calls().every((call) => call.startsWith('archive'))).toBe(true);
+
+      recover('screen-unknown');
+      if (file !== 'screen-unknown') recover(file);
+      now += 5 * minute;
+      expect(deliver()).toBe(0);
+      expect(calls().at(-1)).toContain('upload 20261230.725 ');
       expect(state('check-failures')).toBeUndefined();
     });
 
