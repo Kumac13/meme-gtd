@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.81.0 - 2026-12-30
+
+### New Features
+
+- iOS の日常版（Mëmo）を、`ios/` を変更した PR が main に入るか、前回の送信から7日たつと、Mac の LaunchAgent が自動で TestFlight に送るようにした。
+  - 登録は `ios/scripts/install-testflight-agent.sh`、解除は `--uninstall` を付けて実行する。
+  - 失敗すると Mac に通知し、間隔を延ばしながら新しいビルド番号でやり直す。Xcode の再サインインが必要なときは、通知で分かる。
+- 継続配信の手順を、Xcode Cloud からこの方式に置き換えた。
+
+### Tests
+
+- 配信の判定、再試行、二重送信の防止、登録のテストを、偽の `xcodebuild` とローカルの git で追加した。macOS でだけ実行する。実際の LaunchAgent からの送信は未確認。
+
 ## 0.80.1 - 2026-12-29
 
 ### Bug Fixes
