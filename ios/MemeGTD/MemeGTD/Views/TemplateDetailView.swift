@@ -13,17 +13,15 @@ struct TemplateDetailView: View {
     @EnvironmentObject var dataSources: DataSourceProvider
     @StateObject private var viewModel: TemplateDetailViewModel
     @Environment(\.dismiss) private var dismiss
-    @State private var showDeleteConfirm: Bool = false
+    @State private var confirmation: ConfirmationRequest?
+    /// 情報シートが閉じてから出す確認。閉じる途中に重ねて出さない。
+    @State private var pendingConfirmation: ConfirmationRequest?
     @State private var showInfoSheet: Bool = false
-    @State private var showCopiedFeedback: Bool = false
+    @State private var toastMessage: String?
     @State private var showTargetPicker: Bool = false
-    @State private var editingMode: EditingMode = .none
-
-    enum EditingMode: Equatable {
-        case none
-        case title
-        case body
-    }
+    /// 閉じるアニメーションが終わるまで true。
+    @State private var isCoveredBySheet: Bool = false
+    @ObservedObject private var connectivity = ConnectivityMonitor.shared
 
     init(templateId: Int, initialTitle: String? = nil, onMenuTap: @escaping () -> Void) {
         self.templateId = templateId
@@ -85,7 +83,7 @@ struct TemplateDetailView: View {
                             emptyText: "No body provided.",
                             onEdit: {
                                 viewModel.replyBody = template.bodyMd
-                                editingMode = .body
+                                viewModel.editingMode = .body
                             }
                         )
                     }
@@ -97,20 +95,13 @@ struct TemplateDetailView: View {
             .scrollDismissesKeyboard(.immediately)
             .ignoresSafeArea(edges: .top)
             .scrollEdgeEffectStyle(.soft, for: .vertical)
-            .refreshable {
-                await withCheckedContinuation { continuation in
-                    Task { @MainActor in
-                        HapticManager.impact(.medium)
-                        if let fetched = await viewModel.fetchTemplate() {
-                            viewModel.applyTemplate(fetched)
-                        }
-                        HapticManager.notification(.success)
-                        continuation.resume()
-                    }
-                }
-            }
+            .issueRefreshable(
+                scheduler: nil,
+                fetch: viewModel.fetchTemplate,
+                apply: viewModel.applyTemplate
+            )
             .safeAreaBar(edge: .bottom) {
-                if editingMode != .none {
+                if viewModel.editingMode != .none {
                     FloatingComposer(
                         text: $viewModel.replyBody,
                         placeholder: composerPlaceholder,
@@ -118,26 +109,11 @@ struct TemplateDetailView: View {
                         submitting: viewModel.isSubmittingReply,
                         notice: composerNotice,
                         onDismissNotice: {
-                            editingMode = .none
+                            viewModel.editingMode = .none
                             viewModel.replyBody = ""
                         },
                         onSubmit: {
-                            switch editingMode {
-                            case .title:
-                                Task {
-                                    await viewModel.updateTemplate(title: viewModel.replyBody)
-                                    editingMode = .none
-                                    viewModel.replyBody = ""
-                                }
-                            case .body:
-                                Task {
-                                    await viewModel.updateTemplate(bodyMd: viewModel.replyBody)
-                                    editingMode = .none
-                                    viewModel.replyBody = ""
-                                }
-                            case .none:
-                                break
-                            }
+                            Task { await viewModel.submitEdit() }
                         }
                     )
                     .padding(.horizontal, 16)
@@ -149,40 +125,42 @@ struct TemplateDetailView: View {
                 onMenuTap: onMenuTap,
                 onInfoTap: { showInfoSheet = true }
             )
-            .sheet(isPresented: $showInfoSheet) {
+            .issueDetailErrorAlert($viewModel.error, isCovered: isCoveredBySheet)
+            .onChange(of: showInfoSheet || showTargetPicker) { _, isPresented in
+                if isPresented { isCoveredBySheet = true }
+            }
+            .sheet(
+                isPresented: $showInfoSheet,
+                onDismiss: {
+                    isCoveredBySheet = false
+                    confirmation = pendingConfirmation
+                    pendingConfirmation = nil
+                }
+            ) {
                 IssueInfoSheet(
                     viewModel: viewModel,
-                    showCopiedFeedback: $showCopiedFeedback,
                     bookmarkProvider: nil,
                     linkProvider: nil,
                     copyProvider: viewModel,
+                    disabledActions: .unavailableForTemplate(isOffline: connectivity.isOfflineReadOnly),
+                    onCopied: { toastMessage = "Copied!" },
                     onEditTitle: {
                         if let template = viewModel.template {
                             viewModel.replyBody = template.title ?? ""
-                            editingMode = .title
+                            viewModel.editingMode = .title
                         }
                     },
-                    onDelete: { showDeleteConfirm = true },
+                    onDelete: { pendingConfirmation = deleteConfirmation },
                     labelCountKeyPath: \.taskCount
                 )
                 .presentationDetents([.fraction(0.7), .large])
             }
-            .sheet(isPresented: $showTargetPicker) {
+            .sheet(isPresented: $showTargetPicker, onDismiss: { isCoveredBySheet = false }) {
                 targetPickerSheet
                     .presentationDetents([.medium])
             }
-            .alert("Delete Template", isPresented: $showDeleteConfirm) {
-                Button("Cancel", role: .cancel) {}
-                Button("Delete", role: .destructive) {
-                    Task {
-                        if await viewModel.deleteTemplate() {
-                            dismiss()
-                        }
-                    }
-                }
-            } message: {
-                Text("Are you sure you want to delete this template? This action cannot be undone.")
-            }
+            .confirmationModal($confirmation)
+            .feedbackToast($toastMessage)
             .overlay {
                 LoadingOverlay(
                     isPresented: viewModel.isLoading && viewModel.template == nil,
@@ -198,6 +176,21 @@ struct TemplateDetailView: View {
         }
     }
 
+    private var deleteConfirmation: ConfirmationRequest {
+        ConfirmationRequest(
+            title: "Delete Template",
+            message: "Are you sure you want to delete this template? This action cannot be undone.",
+            confirmLabel: "Delete",
+            role: .destructive
+        ) {
+            Task {
+                if await viewModel.deleteTemplate() {
+                    dismiss()
+                }
+            }
+        }
+    }
+
     // MARK: - Toolbar title
 
     private var toolbarTitle: String {
@@ -207,7 +200,7 @@ struct TemplateDetailView: View {
     // MARK: - Composer helpers
 
     private var composerPlaceholder: String {
-        switch editingMode {
+        switch viewModel.editingMode {
         case .title: return "Edit title..."
         case .body: return "Edit body..."
         case .none: return ""
@@ -215,7 +208,7 @@ struct TemplateDetailView: View {
     }
 
     private var composerNotice: String? {
-        switch editingMode {
+        switch viewModel.editingMode {
         case .title: return "Editing title"
         case .body: return "Editing body"
         case .none: return nil

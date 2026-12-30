@@ -27,7 +27,11 @@ iOS の変更をユーザーが試す場合は ios-deploy の対象指定に従�
 新しい画面・ViewModel を作るとき、以下は共通実装を必ず使う。既存リソースからのコピーは禁止。所有権ルールの正は `docs/architecture.md`、構造チェックは `MemeGTDTests/ComponentBoundaryTests.swift`（Xcodeテスト）と Web側 `ComponentBoundaries.test.ts`（Web CI）が実行する:
 
 - Issue情報シート: `IssueInfoSheet` の `ModalHeader` を固定し、操作一覧を `ScrollView` に収める（項目追加でsheetの上下が見切れるのを防ぐ）
-- 実行前の確認モーダル: `ConfirmationRequest` と `.confirmationModal` を使う（確認文と確定時のcallbackを渡す）
+- 実行前の確認モーダル: `ConfirmationRequest` と `.confirmationModal` を使う（確認文と確定時のcallbackを渡す）。独自の `.alert` や `.confirmationDialog` で確認を書かない。情報シートの操作から確認を出すときは、シートの `onDismiss` で `ConfirmationRequest` を設定する
+- 保存先や接続によって失敗する操作の無効化: `Set<IssueDetailAction>` の `unavailableFor…` で決め、`IssueInfoSheet` の `disabledActions` に渡す。DataSource の対応範囲を変えたらここも更新する
+- 引っ張って更新: 一覧は `.issueListRefreshable`、詳細は `.issueRefreshable` を使う。取得の成否を返すと、同期と取得の結果から触覚を決める
+- 詳細画面の一時的な通知: `.feedbackToast` を使う（コピーの完了は、閉じる情報シートではなく親画面に出す）
+- シートの後ろで起きたエラー: シート表示中の親画面の `.alert` は表示されず、閉じた後も出ない。`.issueDetailErrorAlert` に `isCovered` を渡し、閉じ切ってから出す
 - Issue 詳細のツールバー: `.issueDetailToolbar` が左右のボタン、タイトル幅、1行の末尾省略を所有する。Memo は本文プレビューと `issueId` を渡す
 - Detail 本文のタイトル: `IssueDetailTitle`（タイトル末尾の `#id` を所有する）
 - 一覧セル（title・検索highlight・snippet・metadata行の配置）: `IssueCellLayout`

@@ -143,6 +143,7 @@ struct IssueTimeline: View {
     let entries: [TimelineEntry]
     let issueId: Int
     var pendingComments: Set<Int> = []
+    var mutationsDisabled = false
     var deletionDisabled = false
     let onEditComment: (Comment) -> Void
     let onDeleteComment: (Comment) -> Void
@@ -173,6 +174,7 @@ struct IssueTimeline: View {
                         onCreateFromComment: onCreateFromComment.map { create in
                             { kind in create(comment, kind) }
                         },
+                        mutationsDisabled: mutationsDisabled,
                         deletionDisabled: deletionDisabled,
                         onEdit: { onEditComment(comment) },
                         onDelete: { onDeleteComment(comment) },

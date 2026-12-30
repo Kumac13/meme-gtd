@@ -145,8 +145,7 @@ struct MemoListView: View {
             .id(viewModel.isDateFiltered ? "filtered" : "feed")
             .issueListRefreshable(scheduler: dataSources.syncScheduler) {
                 if viewModel.isDateFiltered {
-                    await viewModel.loadAllMemos()
-                    return
+                    return await viewModel.loadAllMemos()
                 }
 
                 let hasMore = memoStore.hasMore
@@ -154,13 +153,13 @@ struct MemoListView: View {
                     ? await viewModel.fetchOlderMemos()
                     : await viewModel.fetchMemos()
 
-                if let response {
-                    if hasMore {
-                        viewModel.applyOlderMemos(response)
-                    } else {
-                        viewModel.applyMemos(response)
-                    }
+                guard let response else { return false }
+                if hasMore {
+                    viewModel.applyOlderMemos(response)
+                } else {
+                    viewModel.applyMemos(response)
                 }
+                return true
             }
             .task {
                 viewModel.store = memoStore

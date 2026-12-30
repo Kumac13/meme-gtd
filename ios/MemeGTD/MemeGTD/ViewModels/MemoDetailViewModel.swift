@@ -174,6 +174,9 @@ class MemoDetailViewModel: ObservableObject, IssueMetadataManaging, IssueRelatio
     }
 
     func updateComment(_ commentId: Int, bodyMd: String) async -> Bool {
+        guard !isSubmittingReply else { return false }
+        isSubmittingReply = true
+        defer { isSubmittingReply = false }
         do {
             let request = UpdateCommentRequest(bodyMd: bodyMd)
             let updated: Comment = try await dataSources.memos.updateComment(
@@ -195,6 +198,9 @@ class MemoDetailViewModel: ObservableObject, IssueMetadataManaging, IssueRelatio
     // MARK: - Update Memo
 
     func updateMemo(bodyMd: String) async -> Bool {
+        guard !isSubmittingReply else { return false }
+        isSubmittingReply = true
+        defer { isSubmittingReply = false }
         do {
             let request = UpdateMemoRequest(bodyMd: bodyMd, isBookmarked: nil)
             let updated: Memo = try await dataSources.memos.updateMemo(
@@ -248,8 +254,8 @@ class MemoDetailViewModel: ObservableObject, IssueMetadataManaging, IssueRelatio
 
     // MARK: - Copy All Contents
 
-    func copyAllContents() {
-        guard let memo = memo else { return }
+    func copyAllContents() -> Bool {
+        guard let memo = memo else { return false }
 
         var text = memo.bodyMd
 
@@ -262,6 +268,7 @@ class MemoDetailViewModel: ObservableObject, IssueMetadataManaging, IssueRelatio
 
         UIPasteboard.general.string = text
         HapticManager.notification(.success)
+        return true
     }
 
     var copyAllContentsJSONText: String? {
@@ -269,12 +276,13 @@ class MemoDetailViewModel: ObservableObject, IssueMetadataManaging, IssueRelatio
         return IssueCopyJSONEncoder.string(item: memo, comments: comments)
     }
 
-    func copyAllContentsWithJSON() {
+    func copyAllContentsWithJSON() -> Bool {
         guard let text = copyAllContentsJSONText else {
             HapticManager.notification(.error)
-            return
+            return false
         }
         UIPasteboard.general.string = text
         HapticManager.notification(.success)
+        return true
     }
 }

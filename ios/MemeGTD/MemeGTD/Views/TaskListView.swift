@@ -66,9 +66,9 @@ struct TaskListView: View {
         }
         .contentMargins(.bottom, IssueListSwitcher.height, for: .scrollContent)
         .issueListRefreshable(scheduler: dataSources.syncScheduler) {
-            if let response = await viewModel.fetchTasks() {
-                viewModel.applyTasks(response)
-            }
+            guard let response = await viewModel.fetchTasks() else { return false }
+            viewModel.applyTasks(response)
+            return true
         }
         .safeAreaInset(edge: .top) {
             VStack(spacing: 0) {

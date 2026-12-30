@@ -160,18 +160,39 @@ describe('shared component boundaries (web)', () => {
 });
 
 describe('shared component boundaries (iOS)', () => {
-  it('keeps task conversion confirmation on the common modal', () => {
-    const task = source(iosApp, 'Views/TaskDetailView.swift');
-    expect(task).toContain('.confirmationModal($conversionConfirmation)');
-    expect(task).toContain('ConfirmationRequest(');
-  });
-
   // CI（web-ci.yml）で唯一自動実行される iOS 境界チェック。
   // Xcode 側の同等チェックは MemeGTDTests/ComponentBoundaryTests.swift。
   const swiftFiles = listFiles(iosApp, ['.swift']);
 
   it('scans a sane number of Swift files', () => {
     expect(swiftFiles.length).toBeGreaterThan(50);
+  });
+
+  it('keeps every confirmation on the common modal', () => {
+    // 実行前の確認は必ず Cancel を持つ。独自の .alert や .confirmationDialog で確認を書かせない。
+    for (const pattern of ['Button("Cancel", role: .cancel)', '.confirmationDialog(']) {
+      expectOwnedBy(iosApp, swiftFiles, pattern, ['Views/Components/Foundation/ConfirmationModal.swift']);
+    }
+    const confirming = swiftFiles.filter((file) =>
+      (file.startsWith('Views/') && file.endsWith('DetailView.swift')) || file === 'Views/SettingsView.swift');
+    expect(confirming.length).toBeGreaterThanOrEqual(5);
+    for (const file of confirming) {
+      expect(source(iosApp, file), `${file} must use .confirmationModal`).toContain('.confirmationModal(');
+      expect(source(iosApp, file), `${file} must use ConfirmationRequest`).toContain('ConfirmationRequest(');
+    }
+  });
+
+  it('keeps pull-to-refresh on the shared modifiers', () => {
+    expectOwnedBy(iosApp, swiftFiles, '.refreshable {', ['Views/Components/Issue/IssueRefreshable.swift']);
+  });
+
+  it('shows copy completion on the detail view, not in the closing info sheet', () => {
+    expect(source(iosApp, 'Views/Components/IssueInfoSheet.swift')).not.toContain('Copied!');
+    const details = swiftFiles.filter((file) => file.startsWith('Views/') && file.endsWith('DetailView.swift'));
+    expect(details.length).toBeGreaterThanOrEqual(4);
+    for (const file of details) {
+      expect(source(iosApp, file), `${file} must use .feedbackToast`).toContain('.feedbackToast(');
+    }
   });
 
   it('keeps every list ViewModel on IssueListStateProviding (including future ones)', () => {

@@ -14,13 +14,14 @@ struct MemoDetailView: View {
     @EnvironmentObject var dataSources: DataSourceProvider
     @StateObject private var viewModel: MemoDetailViewModel
     @Environment(\.dismiss) private var dismiss
-    @State private var showDeleteConfirm: Bool = false
+    @State private var confirmation: ConfirmationRequest?
     @StateObject private var linkedIssueNavigation = DeferredSheetActionCoordinator<IssueLink>()
-    @State private var showCopiedFeedback: Bool = false
+    @State private var toastMessage: String?
     @State private var editingMemo: Bool = false
     @State private var editingCommentId: Int? = nil
     @State private var imageAttachment = ImageAttachmentCoordinator()
     @State private var createTaskMode: CreateTaskMode? = nil
+    @ObservedObject private var connectivity = ConnectivityMonitor.shared
 
     init(memoId: Int, initialTitle: String? = nil, commentId: Int? = nil, onMenuTap: @escaping () -> Void, onNavigateToLinkedIssue: ((Int, String, String, Int?) -> Void)? = nil) {
         self.memoId = memoId
@@ -92,7 +93,7 @@ struct MemoDetailView: View {
                                         },
                                         onDelete: {
                                             if item.isOriginal {
-                                                showDeleteConfirm = true
+                                                confirmation = deleteConfirmation
                                             } else {
                                                 Task { await viewModel.deleteComment(item.commentId!) }
                                             }
@@ -129,28 +130,11 @@ struct MemoDetailView: View {
             }
             .scrollDismissesKeyboard(.immediately)
             .scrollEdgeEffectStyle(.soft, for: .vertical)
-            .refreshable {
-                await withCheckedContinuation { continuation in
-                    Task { @MainActor in
-                        HapticManager.impact(.medium)
-
-                        let start = Date()
-                        let result = await viewModel.fetchMemo()
-
-                        let elapsed = Date().timeIntervalSince(start)
-                        let remaining = 0.75 - elapsed
-                        if remaining > 0 {
-                            try? await Task.sleep(nanoseconds: UInt64(remaining * 1_000_000_000))
-                        }
-
-                        if let (memo, comments) = result {
-                            viewModel.applyMemo(memo, comments: comments)
-                        }
-                        HapticManager.notification(.success)
-                        continuation.resume()
-                    }
-                }
-            }
+            .issueRefreshable(
+                scheduler: dataSources.syncScheduler,
+                fetch: viewModel.fetchMemo,
+                apply: { memo, comments in viewModel.applyMemo(memo, comments: comments) }
+            )
             .safeAreaBar(edge: .bottom) {
                 IssueDetailComposer(
                     draft: viewModel.replyDraft,
@@ -219,11 +203,12 @@ struct MemoDetailView: View {
         ) {
             IssueInfoSheet(
                 viewModel: viewModel,
-                showCopiedFeedback: $showCopiedFeedback,
                 bookmarkProvider: viewModel,
                 linkProvider: viewModel,
                 copyProvider: viewModel,
                 jsonCopyProvider: viewModel,
+                disabledActions: .unavailableForMemo(isOffline: connectivity.isOfflineReadOnly),
+                onCopied: { toastMessage = "Copied!" },
                 onPromoteToTask: {
                     let fallback = viewModel.memo?.bodyMd ?? ""
                     Task { @MainActor in
@@ -286,18 +271,8 @@ struct MemoDetailView: View {
             )
             .presentationDetents([.large])
         }
-        .alert("Delete Memo", isPresented: $showDeleteConfirm) {
-            Button("Cancel", role: .cancel) {}
-            Button("Delete", role: .destructive) {
-                Task {
-                    if await viewModel.deleteMemo() {
-                        dismiss()
-                    }
-                }
-            }
-        } message: {
-            Text("Are you sure you want to delete this memo? This action cannot be undone.")
-        }
+        .confirmationModal($confirmation)
+        .feedbackToast($toastMessage)
         .overlay {
             LoadingOverlay(
                 isPresented: viewModel.isLoading && viewModel.memo == nil,
@@ -323,6 +298,21 @@ struct MemoDetailView: View {
             viewModel.memoStore = memoStore
             viewModel.dataSources = dataSources
             await viewModel.loadMemo()
+        }
+    }
+
+    private var deleteConfirmation: ConfirmationRequest {
+        ConfirmationRequest(
+            title: "Delete Memo",
+            message: "Are you sure you want to delete this memo? This action cannot be undone.",
+            confirmLabel: "Delete",
+            role: .destructive
+        ) {
+            Task {
+                if await viewModel.deleteMemo() {
+                    dismiss()
+                }
+            }
         }
     }
 

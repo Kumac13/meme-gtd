@@ -2,15 +2,14 @@ import SwiftUI
 
 struct IssueInfoSheet<VM: IssueMetadataProvider>: View {
     @ObservedObject var viewModel: VM
-    @Binding var showCopiedFeedback: Bool
     var bookmarkProvider: (any IssueBookmarkProvider)?
     var linkProvider: (any IssueLinkProvider)?
     let copyProvider: any IssueCopyProvider
     var jsonCopyProvider: (any IssueJSONCopyProvider)? = nil
-    /// Disables every write action (offline read-only cache, Phase 7).
-    /// Copy and link navigation stay available. Defaults to false so
-    /// existing call sites (memos) keep their behavior.
-    var isReadOnly: Bool = false
+    /// いまの保存先と接続では失敗するため無効にする操作。コピーとリンク先への移動は常に使える。
+    var disabledActions: Set<IssueDetailAction> = []
+    /// コピーに成功したとき。シートは直後に閉じるので、完了は親画面で知らせる。
+    let onCopied: () -> Void
     var onEditTitle: (() -> Void)?
     var onDelete: (() -> Void)?
     var onNewTask: (() -> Void)?
@@ -20,7 +19,6 @@ struct IssueInfoSheet<VM: IssueMetadataProvider>: View {
     var onPromoteToTask: (() -> Void)?
     var onNavigateToIssue: ((IssueLink) -> Void)?
     var labelCountKeyPath: KeyPath<IssueLabel, Int> = \.memoCount
-    @ObservedObject private var connectivity = ConnectivityMonitor.shared
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
 
@@ -31,7 +29,6 @@ struct IssueInfoSheet<VM: IssueMetadataProvider>: View {
     @State private var linkUpdateError: String?
     @State private var selectedLabelNames: Set<String> = []
     @State private var selectedProjectIds: Set<Int> = []
-    @State private var showJSONCopiedFeedback = false
 
     private func conversionButton(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
         VStack(spacing: 0) {
@@ -50,7 +47,7 @@ struct IssueInfoSheet<VM: IssueMetadataProvider>: View {
                 .padding(.horizontal, 16)
                 .padding(.vertical, 14)
             }
-            .disabled(isReadOnly)
+            .disabled(disabledActions.contains(.convert))
             Divider().padding(.leading, 16)
         }
     }
@@ -85,7 +82,7 @@ struct IssueInfoSheet<VM: IssueMetadataProvider>: View {
                             .padding(.horizontal, 16)
                             .padding(.vertical, 14)
                         }
-                        .disabled(bookmarkProvider.isBookmarking || isReadOnly)
+                        .disabled(bookmarkProvider.isBookmarking || disabledActions.contains(.bookmark))
 
                         Divider().padding(.leading, 16)
                     }
@@ -108,7 +105,7 @@ struct IssueInfoSheet<VM: IssueMetadataProvider>: View {
                             .padding(.horizontal, 16)
                             .padding(.vertical, 14)
                         }
-                        .disabled(isReadOnly)
+                        .disabled(disabledActions.contains(.newTask))
 
                         Divider().padding(.leading, 16)
                     }
@@ -138,7 +135,7 @@ struct IssueInfoSheet<VM: IssueMetadataProvider>: View {
                             .padding(.horizontal, 16)
                             .padding(.vertical, 14)
                         }
-                        .disabled(isReadOnly)
+                        .disabled(disabledActions.contains(.addChild))
 
                         Divider().padding(.leading, 16)
                     }
@@ -161,7 +158,7 @@ struct IssueInfoSheet<VM: IssueMetadataProvider>: View {
                             .padding(.horizontal, 16)
                             .padding(.vertical, 14)
                         }
-                        .disabled(isReadOnly)
+                        .disabled(disabledActions.contains(.editTitle))
 
                         Divider().padding(.leading, 16)
                     }
@@ -205,7 +202,7 @@ struct IssueInfoSheet<VM: IssueMetadataProvider>: View {
                         .padding(.horizontal, 16)
                         .padding(.vertical, 14)
                     }
-                    .disabled(isReadOnly)
+                    .disabled(disabledActions.contains(.labels))
 
                     Divider().padding(.leading, 16)
 
@@ -244,7 +241,7 @@ struct IssueInfoSheet<VM: IssueMetadataProvider>: View {
                         .padding(.horizontal, 16)
                         .padding(.vertical, 14)
                     }
-                    .disabled(isReadOnly)
+                    .disabled(disabledActions.contains(.projects))
 
                     Divider().padding(.leading, 16)
 
@@ -262,7 +259,7 @@ struct IssueInfoSheet<VM: IssueMetadataProvider>: View {
                                     .foregroundColor(.textSecondary)
                             }
                         }
-                        .disabled(isReadOnly)
+                        .disabled(disabledActions.contains(.links))
 
                         if !linkProvider.issueLinks.isEmpty || !linkProvider.urlLinks.isEmpty {
                             VStack(alignment: .leading, spacing: 6) {
@@ -300,7 +297,7 @@ struct IssueInfoSheet<VM: IssueMetadataProvider>: View {
                                         }
                                         .accessibilityValue(link.displayLabel)
                                         Spacer()
-                                        if !isReadOnly && !connectivity.isOfflineReadOnly {
+                                        if !disabledActions.contains(.links) {
                                             linkActions(link, provider: linkProvider)
                                         }
                                     }
@@ -346,15 +343,11 @@ struct IssueInfoSheet<VM: IssueMetadataProvider>: View {
 
                     // Copy All Contents
                     Button(action: {
-                        copyProvider.copyAllContents()
-                        showCopiedFeedback = true
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
-                            showCopiedFeedback = false
-                        }
+                        if copyProvider.copyAllContents() { onCopied() }
                         dismiss()
                     }) {
                         HStack {
-                            Text(showCopiedFeedback ? "Copied!" : "Copy All Contents")
+                            Text("Copy All Contents")
                                 .font(.system(size: 15))
                                 .foregroundColor(.textPrimary)
                             Spacer()
@@ -370,15 +363,11 @@ struct IssueInfoSheet<VM: IssueMetadataProvider>: View {
                         Divider().padding(.leading, 16)
 
                         Button(action: {
-                            jsonCopyProvider.copyAllContentsWithJSON()
-                            showJSONCopiedFeedback = true
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
-                                showJSONCopiedFeedback = false
-                            }
+                            if jsonCopyProvider.copyAllContentsWithJSON() { onCopied() }
                             dismiss()
                         }) {
                             HStack {
-                                Text(showJSONCopiedFeedback ? "Copied!" : "Copy All Contents with JSON")
+                                Text("Copy All Contents with JSON")
                                     .font(.system(size: 15))
                                     .foregroundColor(.textPrimary)
                                 Spacer()
@@ -411,7 +400,7 @@ struct IssueInfoSheet<VM: IssueMetadataProvider>: View {
                             .padding(.horizontal, 16)
                             .padding(.vertical, 14)
                         }
-                        .disabled(isReadOnly)
+                        .disabled(disabledActions.contains(.promoteToTask))
                     }
 
                     // Delete (optional, for tasks)
@@ -434,7 +423,7 @@ struct IssueInfoSheet<VM: IssueMetadataProvider>: View {
                             .padding(.horizontal, 16)
                             .padding(.vertical, 14)
                         }
-                        .disabled(isReadOnly)
+                        .disabled(disabledActions.contains(.delete))
                     }
                 }
                 .padding(.bottom, 16)

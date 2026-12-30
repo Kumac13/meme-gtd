@@ -36,10 +36,12 @@ protocol IssueBookmarkProvider: ObservableObject {
 
 @MainActor
 protocol IssueCopyProvider: ObservableObject {
-    func copyAllContents()
+    /// コピーできたら true。
+    func copyAllContents() -> Bool
 }
 
 @MainActor
 protocol IssueJSONCopyProvider: ObservableObject {
-    func copyAllContentsWithJSON()
+    /// コピーできたら true。
+    func copyAllContentsWithJSON() -> Bool
 }

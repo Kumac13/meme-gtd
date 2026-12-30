@@ -130,7 +130,7 @@ iOS の SwiftUI 実装は、リソース別画面を共通コンポーネント�
 - `Issue/`: 相対時刻、ラベルチップ、Issue 種別バッジ、詳細カードなど、Memo / Task / Article / Template が共有する表示プリミティブ。Task / Article / Template の Detail のタイトルは `IssueDetailTitle` が描き、タイトルの末尾に `#id` を続ける。Task / Memo / Article / Template の詳細ツールバーは `.issueDetailToolbar` を使う。共通 modifier が左右のボタン、利用可能なタイトル幅、1行の末尾省略を所有し、各画面はタイトルと操作の callback を渡す。タイトルを持たない Memo は本文のプレビューと `issueId` を渡し、`ToolbarIssueID` が番号を表示する。端末内だけの行（負数の id）では番号を出さない
 - `Forms/`: 作成フォームの遷移行、空選択表示、segmented picker。Task / Article / Template のフォームはこれらと共通の title / body / metadata section を合成する。metadata section が Label / Project 候補の取得、picker 表示、draft の確定・キャンセルを所有し、各作成画面は確定済みの選択値と保存処理だけを所有する
 - `Pickers/`: 選択状態、セクション見出し、Issue 候補表示、外部 URL 入力。`IssueLinkPicker` が recent/search の非同期状態、debounce、空表示、URL 入力、処理中表示を一括所有する。保存済み Detail と作成待ち Task の差は selection / mutation callback のアダプターだけに限定する
-- Issue 一覧: Task / Article / Template の上端基準一覧は `StandardIssueList` が行タップ、区切り線、追加読込を所有する。4種すべての filter bar、pull-to-refresh、検索終了処理は `IssueListFilterBar` と一覧用 View modifier を共有し、Memo / Task の検索モード切替、modal作成画面の作成ボタン領域、検索結果のcopy actionも同じ意味単位で共有する
+- Issue 一覧: Task / Article / Template の上端基準一覧は `StandardIssueList` が行タップ、区切り線、追加読込を所有する。4種すべての filter bar、pull-to-refresh、検索終了処理は `IssueListFilterBar` と一覧用 View modifier を共有し（pull-to-refresh の手順と触覚は詳細画面の `.issueRefreshable` とも共通で、同期と取得の両方が成功したときだけ成功とする）、Memo / Task の検索モード切替、modal作成画面の作成ボタン領域、検索結果のcopy actionも同じ意味単位で共有する
 - Memo の一覧: Memo は下端基準の時系列、日付区切り、作成後のscrollを持つため `StandardIssueList` の対象外とする。ただしfilter、refresh、search lifecycleなど意味が同じ周辺部品には参加させ、一覧全体をリソース種別の分岐で汎用化しない
 - Memo の作成: Memo は title / metadata を先に入力する modal ではなく、一覧の `FloatingComposer` から即時作成するクイックキャプチャを維持する。`FloatingComposer` は Memo 作成と各 Detail のコメント入力で共有し、展開、入力可否、送信、画像添付入口の UI を一箇所に置く。Memo 固有の保存、Project filter からの関連付け、作成後の timeline scroll は `MemoListViewModel` / `MemoListView` に残す
 - リソース別 View: データ取得、画面遷移、シート表示、リソース固有アクションを所有し、共通部品へ値と callback を渡す
@@ -151,7 +151,7 @@ DetailのLabel / Project操作は`IssueMetadataService`を単一の正とし、V
 
 Issue一覧ViewModelの追加読込とexport feedbackは`IssueListStateProviding`のdefault implementationを使う。Task / Memo / Article / TemplateはSwiftUIが直接監視する`@Published`状態、query構築、API response型、store適用を所有し、非同期lifecycleだけを共通実装へ渡す。
 
-Detailが共有UIへ公開する機能は`IssueMetadataProvider`、`IssueLinkProvider`、`IssueBookmarkProvider`、`IssueCopyProvider`へ分割する。`IssueInfoSheet`は`ModalHeader`を固定し、操作一覧を`ScrollView`へ収めてsheetの高さを超える項目へアクセス可能にする。Metadataだけを必須とし、LinksとBookmarkはoptional capabilityとして受け取る。TemplateはMetadataとCopyだけを実装し、未対応機能のno-opを持たない。
+Detailが共有UIへ公開する機能は`IssueMetadataProvider`、`IssueLinkProvider`、`IssueBookmarkProvider`、`IssueCopyProvider`へ分割する。`IssueInfoSheet`は`ModalHeader`を固定し、操作一覧を`ScrollView`へ収めてsheetの高さを超える項目へアクセス可能にする。Metadataだけを必須とし、LinksとBookmarkはoptional capabilityとして受け取る。TemplateはMetadataとCopyだけを実装し、未対応機能のno-opを持たない。保存先や接続によって失敗する操作は`IssueDetailAction`の集合で表し、操作ごとに無効にする（MemoのBookmarkは端末に保存できるなど、画面全体の読み取り専用では表せないため）。
 
 Detailのscroll位置制御は`IssueDetailScrollShell`を使う。初期表示はinteraction policyとして指定し、Memoは最新位置、Task / Article / Templateは上端を正とする。composer展開とコメント投稿成功後の最下部移動は明示的なactionとしてshellへ渡し、非同期ロードやコメント件数の変化を投稿完了の代用にしない。
 

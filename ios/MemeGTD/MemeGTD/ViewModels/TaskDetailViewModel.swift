@@ -357,8 +357,8 @@ class TaskDetailViewModel: ObservableObject, IssueMetadataManaging, IssueRelatio
 
     // MARK: - Copy All Contents
 
-    func copyAllContents() {
-        guard let task = task else { return }
+    func copyAllContents() -> Bool {
+        guard let task = task else { return false }
 
         var text = "# \(task.title)\n\n"
         if !task.bodyMd.isEmpty {
@@ -374,6 +374,7 @@ class TaskDetailViewModel: ObservableObject, IssueMetadataManaging, IssueRelatio
 
         UIPasteboard.general.string = text
         HapticManager.notification(.success)
+        return true
     }
 
     var copyAllContentsJSONText: String? {
@@ -381,12 +382,13 @@ class TaskDetailViewModel: ObservableObject, IssueMetadataManaging, IssueRelatio
         return IssueCopyJSONEncoder.string(item: task, comments: comments)
     }
 
-    func copyAllContentsWithJSON() {
+    func copyAllContentsWithJSON() -> Bool {
         guard let text = copyAllContentsJSONText else {
             HapticManager.notification(.error)
-            return
+            return false
         }
         UIPasteboard.general.string = text
         HapticManager.notification(.success)
+        return true
     }
 }

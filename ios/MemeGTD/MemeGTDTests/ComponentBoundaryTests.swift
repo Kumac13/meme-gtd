@@ -20,11 +20,40 @@ final class ComponentBoundaryTests: XCTestCase {
         return files
     }
 
-    func testTaskConversionsUseSharedConfirmation() throws {
+    /// 実行前の確認は必ず Cancel を持つ。独自の .alert や .confirmationDialog で確認を書かせない。
+    func testConfirmationsUseSharedConfirmationModal() throws {
         let files = try swiftFiles()
-        let task = try XCTUnwrap(files.first { $0.path == "Views/TaskDetailView.swift" })
-        XCTAssertTrue(task.contents.contains(".confirmationModal($conversionConfirmation)"))
-        XCTAssertTrue(task.contents.contains("ConfirmationRequest("))
+        for file in files where file.path != "Views/Components/Foundation/ConfirmationModal.swift" {
+            for pattern in ["Button(\"Cancel\", role: .cancel)", ".confirmationDialog("] {
+                XCTAssertFalse(file.contents.contains(pattern), "\(file.path) must confirm via .confirmationModal")
+            }
+        }
+        let confirming = files.filter {
+            ($0.path.hasPrefix("Views/") && $0.path.hasSuffix("DetailView.swift")) || $0.path == "Views/SettingsView.swift"
+        }
+        XCTAssertGreaterThanOrEqual(confirming.count, 5)
+        for file in confirming {
+            XCTAssertTrue(file.contents.contains(".confirmationModal("), "\(file.path) must use .confirmationModal")
+            XCTAssertTrue(file.contents.contains("ConfirmationRequest("), "\(file.path) must use ConfirmationRequest")
+        }
+    }
+
+    func testPullToRefreshUsesSharedModifier() throws {
+        for file in try swiftFiles() where file.path != "Views/Components/Issue/IssueRefreshable.swift" {
+            XCTAssertFalse(file.contents.contains(".refreshable {"), "\(file.path) must use the shared refresh modifiers")
+        }
+    }
+
+    /// 情報シートはコピー直後に閉じるので、完了は親の詳細画面のトーストで知らせる。
+    func testIssueDetailViewsShowCopyFeedbackOutsideTheSheet() throws {
+        let files = try swiftFiles()
+        let sheet = try XCTUnwrap(files.first { $0.path == "Views/Components/IssueInfoSheet.swift" })
+        XCTAssertFalse(sheet.contents.contains("Copied!"))
+        let targets = files.filter { $0.path.hasPrefix("Views/") && $0.path.hasSuffix("DetailView.swift") }
+        XCTAssertGreaterThanOrEqual(targets.count, 4)
+        for file in targets {
+            XCTAssertTrue(file.contents.contains(".feedbackToast("), "\(file.path) must use .feedbackToast")
+        }
     }
 
     func testListViewModelsAdoptIssueListStateProviding() throws {

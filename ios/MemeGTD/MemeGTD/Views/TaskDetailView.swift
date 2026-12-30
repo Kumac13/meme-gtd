@@ -14,14 +14,14 @@ struct TaskDetailView: View {
     @EnvironmentObject var taskStore: TaskStore
     @EnvironmentObject var memoStore: MemoStore
     @EnvironmentObject var articleStore: ArticleStore
-    @State private var pendingConversion: String?
-    @State private var conversionConfirmation: ConfirmationRequest?
+    /// 情報シートが閉じてから出す確認。閉じる途中に重ねて出さない。
+    @State private var pendingConfirmation: ConfirmationRequest?
     @EnvironmentObject var dataSources: DataSourceProvider
     @StateObject private var viewModel: TaskDetailViewModel
     @Environment(\.dismiss) private var dismiss
-    @State private var showDeleteConfirm: Bool = false
+    @State private var confirmation: ConfirmationRequest?
     @StateObject private var linkedIssueNavigation = DeferredSheetActionCoordinator<IssueLink>()
-    @State private var showCopiedFeedback: Bool = false
+    @State private var toastMessage: String?
     @State private var showStatusPicker: Bool = false
     @State private var editingMode: EditingMode = .none
     @State private var createTaskMode: CreateTaskMode? = nil
@@ -156,29 +156,11 @@ struct TaskDetailView: View {
             .background(Color.menuBackground)
             .scrollDismissesKeyboard(.immediately)
             .scrollEdgeEffectStyle(.soft, for: .vertical)
-            .refreshable {
-                await withCheckedContinuation { continuation in
-                    Task { @MainActor in
-                        HapticManager.impact(.medium)
-
-                        let start = Date()
-                        let sync = await dataSources.syncScheduler?.refresh()
-                        let result = await viewModel.fetchTask()
-
-                        let elapsed = Date().timeIntervalSince(start)
-                        let remaining = 0.75 - elapsed
-                        if remaining > 0 {
-                            try? await Task.sleep(nanoseconds: UInt64(remaining * 1_000_000_000))
-                        }
-
-                        if let (task, comments, activities) = result {
-                            viewModel.applyTask(task, comments: comments, activities: activities)
-                        }
-                        HapticManager.notification(result == nil || sync?.errors.isEmpty == false ? .error : .success)
-                        continuation.resume()
-                    }
-                }
-            }
+            .issueRefreshable(
+                scheduler: dataSources.syncScheduler,
+                fetch: viewModel.fetchTask,
+                apply: { task, comments, activities in viewModel.applyTask(task, comments: comments, activities: activities) }
+            )
             .safeAreaBar(edge: .bottom) {
                 IssueDetailComposer(
                     draft: viewModel.replyDraft,
@@ -248,17 +230,8 @@ struct TaskDetailView: View {
                     let commentId = link.originIssueId == target.id ? link.originCommentId : nil
                     onNavigateToLinkedIssue?(target.id, target.type, target.title, commentId)
                 }
-                if let target = pendingConversion {
-                    pendingConversion = nil
-                    conversionConfirmation = ConfirmationRequest(
-                        title: target == "article" ? "Archive to Article?" : "Transfer to Memo?",
-                        message: target == "article"
-                            ? "Copy this task and its comments to a new article? The original task will remain unchanged. The article and copied comments will use the current date and time."
-                            : "Change this task itself into a memo? It will no longer appear as a task. Original dates, comments, and relationships will be kept. Task status and scheduling will be removed.",
-                        confirmLabel: target == "article" ? "Archive to Article" : "Transfer to Memo",
-                        onConfirm: { performConversion(target) }
-                    )
-                }
+                confirmation = pendingConfirmation
+                pendingConfirmation = nil
                 if beginNewTaskAfterInfoDismiss {
                     beginNewTaskAfterInfoDismiss = false
                     newTaskCreation.beginChoosing()
@@ -267,19 +240,19 @@ struct TaskDetailView: View {
         ) {
             IssueInfoSheet(
                 viewModel: viewModel,
-                showCopiedFeedback: $showCopiedFeedback,
                 bookmarkProvider: viewModel,
                 linkProvider: viewModel,
                 copyProvider: viewModel,
                 jsonCopyProvider: viewModel,
-                isReadOnly: isOfflineReadOnly || viewModel.isConverting,
+                disabledActions: .unavailableForTask(isReadOnly: isOfflineReadOnly || viewModel.isConverting),
+                onCopied: { toastMessage = "Copied!" },
                 onEditTitle: {
                     if let task = viewModel.task {
                         viewModel.replyBody = task.title
                         editingMode = .title
                     }
                 },
-                onDelete: { showDeleteConfirm = true },
+                onDelete: { pendingConfirmation = deleteConfirmation },
                 onNewTask: {
                     beginNewTaskAfterInfoDismiss = true
                 },
@@ -292,8 +265,8 @@ struct TaskDetailView: View {
                         ))
                     }
                 },
-                onArchiveToArticle: { pendingConversion = "article" },
-                onTransferToMemo: { pendingConversion = "memo" },
+                onArchiveToArticle: { pendingConfirmation = conversionConfirmation(to: "article") },
+                onTransferToMemo: { pendingConfirmation = conversionConfirmation(to: "memo") },
                 onNavigateToIssue: { target in
                     linkedIssueNavigation.requestAfterDismiss(target)
                 },
@@ -341,19 +314,8 @@ struct TaskDetailView: View {
             )
             .presentationDetents([.large])
         }
-        .confirmationModal($conversionConfirmation)
-        .alert("Delete Task", isPresented: $showDeleteConfirm) {
-            Button("Cancel", role: .cancel) {}
-            Button("Delete", role: .destructive) {
-                Task {
-                    if await viewModel.deleteTask() {
-                        dismiss()
-                    }
-                }
-            }
-        } message: {
-            Text("Are you sure you want to delete this task? This action cannot be undone.")
-        }
+        .confirmationModal($confirmation)
+        .feedbackToast($toastMessage)
         .overlay {
             LoadingOverlay(
                 isPresented: viewModel.isLoading && viewModel.task == nil,
@@ -386,6 +348,17 @@ struct TaskDetailView: View {
         }
     }
 
+    private func conversionConfirmation(to target: String) -> ConfirmationRequest {
+        ConfirmationRequest(
+            title: target == "article" ? "Archive to Article?" : "Transfer to Memo?",
+            message: target == "article"
+                ? "Copy this task and its comments to a new article? The original task will remain unchanged. The article and copied comments will use the current date and time."
+                : "Change this task itself into a memo? It will no longer appear as a task. Original dates, comments, and relationships will be kept. Task status and scheduling will be removed.",
+            confirmLabel: target == "article" ? "Archive to Article" : "Transfer to Memo",
+            onConfirm: { performConversion(target) }
+        )
+    }
+
     private func performConversion(_ target: String) {
         guard !isOfflineReadOnly else { return }
         Task {
@@ -395,6 +368,21 @@ struct TaskDetailView: View {
             } else if target == "memo", let id = await viewModel.transferToMemo() {
                 memoStore.needsReload = true
                 onTransferredToMemo?(id)
+            }
+        }
+    }
+
+    private var deleteConfirmation: ConfirmationRequest {
+        ConfirmationRequest(
+            title: "Delete Task",
+            message: "Are you sure you want to delete this task? This action cannot be undone.",
+            confirmLabel: "Delete",
+            role: .destructive
+        ) {
+            Task {
+                if await viewModel.deleteTask() {
+                    dismiss()
+                }
             }
         }
     }

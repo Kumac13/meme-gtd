@@ -30,9 +30,9 @@ struct TemplateListView: View {
             TemplateCell(template: template)
         }
         .issueListRefreshable {
-            if let response = await viewModel.fetchTemplates() {
-                viewModel.applyTemplates(response)
-            }
+            guard let response = await viewModel.fetchTemplates() else { return false }
+            viewModel.applyTemplates(response)
+            return true
         }
         .safeAreaInset(edge: .top) {
             IssueListFilterBar {

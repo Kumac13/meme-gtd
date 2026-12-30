@@ -9,8 +9,8 @@ final class IssueInfoSheetLayoutTests: XCTestCase {
         let vm = TaskDetailViewModel(taskId: -1)
         for height: CGFloat in [400, 550, 800] {
             let sheet = IssueInfoSheet(
-                viewModel: vm, showCopiedFeedback: .constant(false),
-                bookmarkProvider: vm, linkProvider: vm, copyProvider: vm, jsonCopyProvider: vm,
+                viewModel: vm,
+                bookmarkProvider: vm, linkProvider: vm, copyProvider: vm, jsonCopyProvider: vm, onCopied: {},
                 onEditTitle: {}, onDelete: {}, onNewTask: {}, onAddChild: {},
                 onArchiveToArticle: {}, onTransferToMemo: {}, onNavigateToIssue: { _ in }
             )

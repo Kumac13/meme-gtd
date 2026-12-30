@@ -59,7 +59,11 @@ final class DataSourceProvider: ObservableObject {
     /// scene-activation triggers and views can hook pull-to-refresh.
     private(set) var syncScheduler: SyncScheduler?
 
-    init(memos: MemoDataSource? = nil, issueRelations: IssueRelationsDataSource? = nil) {
+    init(
+        memos: MemoDataSource? = nil,
+        issueRelations: IssueRelationsDataSource? = nil,
+        templates: TemplateDataSource? = nil
+    ) {
         self.memos = RemoteMemoDataSource()
         self.tasks = RemoteTaskDataSource()
         self.articles = RemoteArticleDataSource()
@@ -71,6 +75,7 @@ final class DataSourceProvider: ObservableObject {
         rebuildDataSources()
         if let memos { self.memos = memos }
         if let issueRelations { self.issueRelations = issueRelations }
+        if let templates { self.templates = templates }
     }
 
     /// Called from SettingsView after the Storage Mode changes. Swaps the

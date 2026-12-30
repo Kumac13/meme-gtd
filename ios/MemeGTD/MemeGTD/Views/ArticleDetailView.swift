@@ -15,9 +15,11 @@ struct ArticleDetailView: View {
     @StateObject private var viewModel: ArticleDetailViewModel
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
-    @State private var showDeleteConfirm: Bool = false
+    @State private var confirmation: ConfirmationRequest?
+    /// 情報シートが閉じてから出す確認。閉じる途中に重ねて出さない。
+    @State private var pendingConfirmation: ConfirmationRequest?
     @StateObject private var linkedIssueNavigation = DeferredSheetActionCoordinator<IssueLink>()
-    @State private var showCopiedFeedback: Bool = false
+    @State private var toastMessage: String?
     @State private var imageAttachment = ImageAttachmentCoordinator()
     @ObservedObject private var connectivity = ConnectivityMonitor.shared
 
@@ -37,10 +39,16 @@ struct ArticleDetailView: View {
         self._viewModel = StateObject(wrappedValue: ArticleDetailViewModel(articleId: articleId))
     }
 
-    private var isEditingOnlineOnly: Bool {
+    private var unavailableActions: Set<IssueDetailAction> {
+        .unavailableForArticle(isReadOnly: isOfflineReadOnly, appMode: Settings.shared.appMode)
+    }
+
+    private var composerAction: IssueDetailAction {
         switch viewModel.editingMode {
-        case .none, .comment: false
-        default: isOfflineReadOnly
+        case .none: .addComment
+        case .title: .editTitle
+        case .body: .editBody
+        case .comment: .editComment
         }
     }
 
@@ -131,7 +139,7 @@ struct ArticleDetailView: View {
                             pending: delivery.parentPending,
                             emptyText: "No content available.",
                             copyText: article.bodyMd,
-                            mutationsDisabled: isOfflineReadOnly,
+                            mutationsDisabled: unavailableActions.contains(.editBody),
                             onEdit: article.origin == .manual ? {
                                 viewModel.replyBody = article.bodyMd
                                 viewModel.editingMode = .body
@@ -151,7 +159,8 @@ struct ArticleDetailView: View {
                             entries: viewModel.timelineEntries,
                             issueId: viewModel.articleId,
                             pendingComments: delivery.pendingComments,
-                            deletionDisabled: isOfflineReadOnly,
+                            mutationsDisabled: unavailableActions.contains(.editComment),
+                            deletionDisabled: unavailableActions.contains(.deleteComment),
                             onEditComment: { comment in
                                 viewModel.replyBody = comment.bodyMd
                                 viewModel.editingMode = .comment(comment.id)
@@ -181,35 +190,17 @@ struct ArticleDetailView: View {
             .background(Color.menuBackground)
             .scrollDismissesKeyboard(.immediately)
             .scrollEdgeEffectStyle(.soft, for: .vertical)
-            .refreshable {
-                await withCheckedContinuation { continuation in
-                    Task { @MainActor in
-                        HapticManager.impact(.medium)
-
-                        let start = Date()
-                        let sync = await dataSources.syncScheduler?.refresh()
-                        let result = await viewModel.fetchArticle()
-
-                        let elapsed = Date().timeIntervalSince(start)
-                        let remaining = 0.75 - elapsed
-                        if remaining > 0 {
-                            try? await Task.sleep(nanoseconds: UInt64(remaining * 1_000_000_000))
-                        }
-
-                        if let (article, comments, activities) = result {
-                            viewModel.applyArticle(article, comments: comments, activities: activities)
-                        }
-                        HapticManager.notification(result == nil || sync?.errors.isEmpty == false ? .error : .success)
-                        continuation.resume()
-                    }
-                }
-            }
+            .issueRefreshable(
+                scheduler: dataSources.syncScheduler,
+                fetch: viewModel.fetchArticle,
+                apply: { article, comments, activities in viewModel.applyArticle(article, comments: comments, activities: activities) }
+            )
             .safeAreaBar(edge: .bottom) {
                 IssueDetailComposer(
                     draft: viewModel.replyDraft,
                     imageAttachment: imageAttachment,
                     placeholder: viewModel.editingMode == .none ? "Add a comment..." : "Edit...",
-                    disabled: viewModel.article == nil || isEditingOnlineOnly,
+                    disabled: viewModel.article == nil || unavailableActions.contains(composerAction),
                     submitting: viewModel.isSubmittingReply,
                     notice: viewModel.editingMode == .none ? nil : "Editing",
                     onDismissNotice: {
@@ -257,18 +248,20 @@ struct ArticleDetailView: View {
                     let commentId = link.originIssueId == target.id ? link.originCommentId : nil
                     onNavigateToLinkedIssue?(target.id, target.type, target.title, commentId)
                 }
+                confirmation = pendingConfirmation
+                pendingConfirmation = nil
             }
         ) {
             IssueInfoSheet(
                 viewModel: viewModel,
-                showCopiedFeedback: $showCopiedFeedback,
                 bookmarkProvider: viewModel,
                 linkProvider: viewModel,
                 copyProvider: viewModel,
                 jsonCopyProvider: viewModel,
-                isReadOnly: isOfflineReadOnly,
+                disabledActions: unavailableActions,
+                onCopied: { toastMessage = "Copied!" },
                 onEditTitle: editTitleAction,
-                onDelete: { showDeleteConfirm = true },
+                onDelete: { pendingConfirmation = deleteConfirmation },
                 onNavigateToIssue: { target in
                     linkedIssueNavigation.requestAfterDismiss(target)
                 },
@@ -276,18 +269,8 @@ struct ArticleDetailView: View {
             )
             .presentationDetents([.fraction(0.7), .large])
         }
-        .alert("Delete Article", isPresented: $showDeleteConfirm) {
-            Button("Cancel", role: .cancel) {}
-            Button("Delete", role: .destructive) {
-                Task {
-                    if await viewModel.deleteArticle() {
-                        dismiss()
-                    }
-                }
-            }
-        } message: {
-            Text("Are you sure you want to delete this article? This action cannot be undone.")
-        }
+        .confirmationModal($confirmation)
+        .feedbackToast($toastMessage)
         .overlay {
             LoadingOverlay(
                 isPresented: viewModel.isLoading && viewModel.article == nil,
@@ -313,6 +296,21 @@ struct ArticleDetailView: View {
             viewModel.articleStore = articleStore
             viewModel.dataSources = dataSources
             await viewModel.loadArticle()
+        }
+    }
+
+    private var deleteConfirmation: ConfirmationRequest {
+        ConfirmationRequest(
+            title: "Delete Article",
+            message: "Are you sure you want to delete this article? This action cannot be undone.",
+            confirmLabel: "Delete",
+            role: .destructive
+        ) {
+            Task {
+                if await viewModel.deleteArticle() {
+                    dismiss()
+                }
+            }
         }
     }
 

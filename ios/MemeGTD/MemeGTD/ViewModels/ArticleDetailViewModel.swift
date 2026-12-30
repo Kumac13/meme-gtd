@@ -300,10 +300,11 @@ class ArticleDetailViewModel: ObservableObject, IssueMetadataManaging, IssueRela
         return sections.joined(separator: "\n\n")
     }
 
-    func copyAllContents() {
-        guard let text = copyAllContentsText else { return }
+    func copyAllContents() -> Bool {
+        guard let text = copyAllContentsText else { return false }
         UIPasteboard.general.string = text
         HapticManager.notification(.success)
+        return true
     }
 
     var copyAllContentsJSONText: String? {
@@ -311,12 +312,13 @@ class ArticleDetailViewModel: ObservableObject, IssueMetadataManaging, IssueRela
         return IssueCopyJSONEncoder.string(item: article, comments: comments)
     }
 
-    func copyAllContentsWithJSON() {
+    func copyAllContentsWithJSON() -> Bool {
         guard let text = copyAllContentsJSONText else {
             HapticManager.notification(.error)
-            return
+            return false
         }
         UIPasteboard.general.string = text
         HapticManager.notification(.success)
+        return true
     }
 }
