@@ -54,7 +54,7 @@ ios/MemeGTD/
 | Debug（Mëmo Dev） | `name.kumac.MemeGTD.dev` | `name.kumac.MemeGTD.dev.ShareExtension` | `group.com.memegtd.app.dev` |
 | Release（Mëmo） | `name.kumac.MemeGTD` | `name.kumac.MemeGTD.ShareExtension` | `group.com.memegtd.app` |
 
-- **開発用**　Run / Test は Debug。実機は Xcode でペアリングしてデベロッパモードを有効にする。新規インストールは Standalone で始まり、Server への切替で端末内データを送信する。開発時の接続先はテスト環境に限る。実機の `localhost` は iPhone 自身を指す。
+- **開発用**　Run / Test は Debug。実機は Xcode でペアリングしてデベロッパモードを有効にする。新規インストールは Standalone で始まり、Server への切替で端末内データを送信する。接続先は `localhost:3001` と、ビルド時に `MEMEGTD_TEST_SERVER_URL` で明示したサーバーに限る。実機の `localhost` は iPhone 自身を指す。
 - **日常用**　Archive は Release。App Store Connect のアプリ登録は日常版の本体用。Profile も Release で動くため、計測は専用の端末またはシミュレータで行う。日常利用中の iPhone で Profile を実行するとインストール済みのアプリを置き換えるおそれがある。
 - **自動配信**　`ios/` を変更した PR が main に入るか、前回の送信から7日たつと、Mac の LaunchAgent が Release を archive して TestFlight に送る。処理は `ios/scripts/testflight-deliver.sh`、登録は `ios/scripts/install-testflight-agent.sh`。
 - **初回移行**　従来の開発ビルドを日常利用している場合、そのデータは Release 側の App Group にある。移行前に既存版を削除しない。署名と退避を確認してから Xcode で初回の内部配信を行う。
@@ -72,7 +72,7 @@ ios/MemeGTD/
    xcodebuild -scheme MemeGTD -configuration Debug -derivedDataPath "$PWD/build/Device" -destination 'generic/platform=iOS' -allowProvisioningUpdates MEMEGTD_TEST_SERVER_URL='https://test-mac.example.ts.net:3001' build
    ```
 
-   この製品は [実機へのインストール手順のステップ 3](../.claude/skills/ios-deploy/SKILL.md#実機) から使う。Xcode で直接実行する場合はプロジェクトの Build Settings → User-Defined → `MEMEGTD_TEST_SERVER_URL` の Debug に同じ URL を指定する。ポートは 3001、認証情報・パス・クエリ・フラグメントは含めない。個人のホスト名をコミットしない。
+   この製品は [実機へのインストール手順のステップ 3](../.claude/skills/ios-deploy/SKILL.md#実機) から使う。Xcode で直接実行する場合はプロジェクトの Build Settings → User-Defined → `MEMEGTD_TEST_SERVER_URL` の Debug に同じ URL を指定する。ポートは問わない。認証情報・パス・クエリ・フラグメントは含めない。普段使いのサーバーを指定すると、Server への切替で端末内のデータがそこへ送られ、以後の編集も反映される。個人のホスト名をコミットしない。
 4. Settings で Server に切り替える場合は、送信前に Server URL がテスト用の接続先と一致することを確認する。タイムラインでメモを開き、コメント追加と `label:book` の検索を試せる。Safari から共有する場合は Mëmo Dev を選ぶ。
 
 ## デザインシステム

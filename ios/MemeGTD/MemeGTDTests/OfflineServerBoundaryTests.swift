@@ -114,8 +114,8 @@ final class OfflineServerBoundaryTests: XCTestCase {
         let original = Settings.shared.effectiveApiUrl
         let active = client("a.test")
         let candidate = client("b.test")
-        let success = await candidate.testConnection()
-        XCTAssertTrue(success)
+        let result = await candidate.testConnection()
+        XCTAssertEqual(result, .connected)
         XCTAssertEqual(Settings.shared.effectiveApiUrl, original)
         let healthy = await active.probeServerReachability()
         XCTAssertTrue(healthy)

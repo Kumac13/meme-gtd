@@ -28,6 +28,10 @@ private final class DestinationFixtureProtocol: URLProtocol {
         case "/api/redirect-to-test": "https://b.test/api/articles"
         default: nil
         }
+        if url.host == "unreachable.test" {
+            client?.urlProtocol(self, didFailWithError: URLError(.timedOut))
+            return
+        }
         if let redirectTarget, let target = URL(string: redirectTarget) {
             let response = HTTPURLResponse(url: url, statusCode: 302, httpVersion: nil, headerFields: ["Location": redirectTarget])!
             client?.urlProtocol(self, wasRedirectedTo: URLRequest(url: target), redirectResponse: response)
@@ -47,7 +51,7 @@ private final class DestinationFixtureProtocol: URLProtocol {
 
 /// Debug = development app (Mëmo Dev) separated from the everyday Release app:
 /// its own bundle IDs and App Group, and requests limited to the test
-/// environment (test-env skill, port 3001).
+/// environment (test-env skill, port 3001) and the server named at build time.
 final class DevelopmentEnvironmentTests: XCTestCase {
     private let developmentGroup = "group.com.memegtd.app.dev"
 
@@ -214,9 +218,24 @@ final class DevelopmentEnvironmentTests: XCTestCase {
         }
     }
 
-    func testExplicitTestServerOutsideTheTestPortIsIgnored() {
-        for raw in ["https://mac.tailnet.ts.net", "http://127.0.0.1:3000", "https://mac.tailnet.ts.net:3001/api",
-                    "https://u@mac.tailnet.ts.net:3001", "https://mac.tailnet.ts.net:3001?x=1", "", "$(MEMEGTD_TEST_SERVER_URL)"] {
+    func testExplicitServerMayUseAnyPort() {
+        for (raw, shown) in [
+            ("https://mac.tailnet.ts.net", "https://mac.tailnet.ts.net"),
+            ("https://mac.tailnet.ts.net:443/", "https://mac.tailnet.ts.net"),
+            ("https://mac.tailnet.ts.net:8443", "https://mac.tailnet.ts.net:8443"),
+            ("http://mac.tailnet.ts.net", "http://mac.tailnet.ts.net"),
+        ] {
+            let policy = developmentPolicy(testServerURL: raw)
+            XCTAssertTrue(policy.isRestricted, raw)
+            XCTAssertEqual(policy.defaultApiUrl, shown, raw)
+            XCTAssertTrue(policy.allows(shown + "/api/articles"), raw)
+            XCTAssertTrue(policy.allows("http://localhost:3001"), raw)
+        }
+    }
+
+    func testExplicitServerThatIsNotAPlainOriginIsIgnored() {
+        for raw in ["ftp://mac.tailnet.ts.net", "https://mac.tailnet.ts.net/api", "https://mac.tailnet.ts.net:3001/api",
+                    "https://u@mac.tailnet.ts.net:3001","https://mac.tailnet.ts.net:3001?x=1", "", "$(MEMEGTD_TEST_SERVER_URL)"] {
             let policy = developmentPolicy(testServerURL: raw)
             XCTAssertEqual(policy, developmentPolicy(), raw)
             XCTAssertEqual(policy.defaultApiUrl, "http://localhost:3001", raw)
@@ -361,11 +380,95 @@ final class DevelopmentEnvironmentTests: XCTestCase {
         } catch {
             XCTFail("unexpected \(error)")
         }
-        let connected = await api.testConnection()
-        XCTAssertFalse(connected)
+        let connection = await api.testConnection()
+        XCTAssertEqual(connection, .refused)
         let healthy = await api.probeServerReachability()
         XCTAssertFalse(healthy)
         XCTAssertEqual(DestinationFixtureProtocol.snapshot(), [])
+    }
+
+    // MARK: - Connecting from Settings
+
+    private let deviceServer = "https://mac.tailnet.ts.net:3001"
+
+    /// The everyday server: port 3000 on the Mac, 443 over Tailscale.
+    private let everydayServers = [
+        "https://mac.tailnet.ts.net", "https://mac.tailnet.ts.net:443", "http://mac.tailnet.ts.net",
+        "https://mac.tailnet.ts.net:3000", "http://localhost:3000", "http://127.0.0.1:3000",
+    ]
+
+    private func scratchSettings(testServerURL: String?) throws -> Settings {
+        let suite = "DevelopmentEnvironmentTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        addTeardownBlock { UserDefaults().removePersistentDomain(forName: suite) }
+        return Settings(userDefaults: defaults, serverPolicy: developmentPolicy(testServerURL: testServerURL))
+    }
+
+    func testConnectionTestTellsARefusalFromANetworkFailure() async {
+        for url in everydayServers {
+            let result = await client(url, policy: developmentPolicy(testServerURL: deviceServer)).testConnection()
+            XCTAssertEqual(result, .refused, url)
+        }
+        XCTAssertEqual(DestinationFixtureProtocol.snapshot(), [], "a refused server receives nothing")
+
+        let unreachable = "https://unreachable.test:3001"
+        let failed = await client(unreachable, policy: developmentPolicy(testServerURL: unreachable)).testConnection()
+        XCTAssertEqual(failed, .failed)
+        XCTAssertEqual(DestinationFixtureProtocol.snapshot(), [unreachable + "/api/articles"])
+    }
+
+    func testRefusalNamesTheServerThisBuildConnectsTo() {
+        XCTAssertEqual(developmentPolicy(testServerURL: deviceServer).refusalMessage,
+                       "This development build only connects to https://mac.tailnet.ts.net:3001.")
+        XCTAssertEqual(developmentPolicy().refusalMessage,
+                       "This development build only connects to http://localhost:3001.")
+    }
+
+    func testSwitchingToTheNamedTestServerConnectsToIt() async throws {
+        let settings = try scratchSettings(testServerURL: deviceServer)
+        XCTAssertEqual(settings.appMode, .standalone)
+        XCTAssertTrue(settings.saveApiUrl(deviceServer))
+        XCTAssertEqual(settings.effectiveApiUrl, deviceServer)
+
+        let result = await client(settings.effectiveApiUrl, policy: settings.serverPolicy).testConnection()
+        XCTAssertEqual(result, .connected)
+        XCTAssertEqual(DestinationFixtureProtocol.snapshot(), [deviceServer + "/api/articles"])
+    }
+
+    func testServerNamedOn443IsAllowedStoredAndConnected() async throws {
+        let named = "https://mac.tailnet.ts.net"
+        let settings = try scratchSettings(testServerURL: named)
+        XCTAssertEqual(settings.effectiveApiUrl, named, "default before anything is entered")
+        XCTAssertTrue(settings.saveApiUrl(named))
+        XCTAssertEqual(settings.apiUrl, named)
+        XCTAssertEqual(settings.effectiveApiUrl, named)
+
+        let result = await client(settings.effectiveApiUrl, policy: settings.serverPolicy).testConnection()
+        XCTAssertEqual(result, .connected)
+        XCTAssertEqual(DestinationFixtureProtocol.snapshot(), [named + "/api/articles"])
+
+        // Naming one server does not open any other.
+        for other in ["http://mac.tailnet.ts.net", "https://mac.tailnet.ts.net:3000", "https://mac.tailnet.ts.net:3001",
+                      "https://other.tailnet.ts.net", "http://localhost:3000", "http://127.0.0.1:3000"] {
+            XCTAssertFalse(settings.saveApiUrl(other), other)
+            let refused = await client(other, policy: settings.serverPolicy).testConnection()
+            XCTAssertEqual(refused, .refused, other)
+        }
+        XCTAssertEqual(settings.apiUrl, named)
+        XCTAssertEqual(DestinationFixtureProtocol.snapshot(), [named + "/api/articles"])
+    }
+
+    /// Switch and Save used to store a refused URL and then go on with the
+    /// default test server instead of the one entered.
+    func testARefusedServerIsNeitherStoredNorReplacedByAnother() throws {
+        let settings = try scratchSettings(testServerURL: deviceServer)
+        for url in everydayServers {
+            XCTAssertFalse(settings.saveApiUrl(url), url)
+            XCTAssertNil(settings.apiUrl, url)
+        }
+        XCTAssertTrue(settings.saveApiUrl("http://localhost:3001"))
+        XCTAssertFalse(settings.saveApiUrl("https://mac.tailnet.ts.net"))
+        XCTAssertEqual(settings.apiUrl, "http://localhost:3001")
     }
 
     func testRedirectOutOfTheTestEnvironmentIsNotFollowed() async {
@@ -405,8 +508,8 @@ final class DevelopmentEnvironmentTests: XCTestCase {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [DestinationFixtureProtocol.self]
         let api = APIClient(baseUrl: "https://a.test", session: URLSession(configuration: configuration))
-        let connected = await api.testConnection()
-        XCTAssertFalse(connected)
+        let connection = await api.testConnection()
+        XCTAssertEqual(connection, .refused)
         XCTAssertEqual(DestinationFixtureProtocol.snapshot(), [])
     }
 

@@ -5,8 +5,8 @@ import Foundation
 /// read their own Info.plist, and the same build settings also fill both
 /// entitlements, so the App Group in code always matches the signed one.
 ///
-/// Debug = development app (Mëmo Dev, `group.com.memegtd.app.dev`, test
-/// servers only). Release = the everyday app, unchanged.
+/// Debug = development app (Mëmo Dev, `group.com.memegtd.app.dev`, restricted
+/// servers). Release = the everyday app, unchanged.
 nonisolated struct AppEnvironment {
     static let productionAppGroup = "group.com.memegtd.app"
 
@@ -66,10 +66,10 @@ nonisolated struct AppEnvironment {
 
 /// Which API servers a build may talk to.
 ///
-/// The development app must never reach the everyday server (port 3000 on the
-/// Mac, served over Tailscale on 443). It may only use the test environment
-/// (test-env skill: port 3001): loopback `:3001` on the Simulator, plus one
-/// test server named explicitly at build time for physical devices.
+/// By default the development app only uses the test environment (test-env
+/// skill: loopback `:3001`). A build may name one more server explicitly with
+/// `MEMEGTD_TEST_SERVER_URL`; it becomes the default. That can be the everyday
+/// server, in which case the app reads and writes everyday data.
 nonisolated struct ServerDestinationPolicy: Equatable {
     /// Port of the isolated test API server (`pnpm server:dev`).
     static let testServerPort = 3001
@@ -114,13 +114,15 @@ nonisolated struct ServerDestinationPolicy: Equatable {
         var defaultUrl = Self.localTestServer
         if let explicit = testServerURL.flatMap(Self.explicitTestServer) {
             origins.insert(explicit)
-            defaultUrl = explicit
+            // Shown in Settings: leave out the port the scheme implies.
+            let impliedPort = explicit.hasPrefix("https:") ? ":443" : ":80"
+            defaultUrl = explicit.hasSuffix(impliedPort) ? String(explicit.dropLast(impliedPort.count)) : explicit
         }
         self.init(allowedOrigins: origins, defaultApiUrl: defaultUrl)
     }
 
-    /// The build-time test server must be a plain http(s) origin on the test
-    /// port; anything else is ignored rather than widening the allow list.
+    /// The build-time server must be a plain http(s) origin, on any port;
+    /// anything else is ignored rather than widening the allow list.
     private static func explicitTestServer(_ raw: String) -> String? {
         let trimmed = raw.trimmingCharacters(in: .whitespaces)
         guard !trimmed.isEmpty, !trimmed.hasPrefix("$("),
@@ -128,7 +130,6 @@ nonisolated struct ServerDestinationPolicy: Equatable {
               components.user == nil, components.password == nil,
               components.query == nil, components.fragment == nil,
               components.path.isEmpty || components.path == "/",
-              components.port == testServerPort,
               let origin = origin(of: components) else { return nil }
         return origin
     }
@@ -147,6 +148,11 @@ nonisolated struct ServerDestinationPolicy: Equatable {
     func allows(_ urlString: String) -> Bool {
         guard let url = URL(string: urlString) else { return !isRestricted }
         return allows(url)
+    }
+
+    /// Shown when the user enters a server this build may not connect to.
+    var refusalMessage: String {
+        "This development build only connects to \(defaultApiUrl)."
     }
 
     private static func origin(of components: URLComponents) -> String? {
