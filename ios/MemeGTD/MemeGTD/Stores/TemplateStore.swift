@@ -6,6 +6,7 @@ class TemplateStore: ObservableObject {
     @Published var templates: [Template] = []
     @Published var total: Int = 0
     @Published var needsReload: Bool = false
+    let loads = IssueListLoads()
 
     var hasMore: Bool { templates.count < total }
 

@@ -10873,6 +10873,35 @@ paths:
           name: order
           required: false
           description: Sort order by updated_at
+        - schema:
+            type: string
+          in: query
+          name: projectId
+          required: false
+          description: 'Filter by project ID(s). Supports comma-separated values for OR logic (e.g., 1,2,3). Use "none" to filter issues not assigned to any project. Can be combined: "none,1".'
+        - schema:
+            type: string
+            format: date
+          in: query
+          name: scheduledFrom
+          required: false
+          description: Only tasks whose scheduled date (or actual start date when unscheduled) is on or after this date (YYYY-MM-DD)
+        - schema:
+            type: string
+            format: date
+          in: query
+          name: scheduledTo
+          required: false
+          description: Only tasks whose scheduled date (or actual start date when unscheduled) is on or before this date (YYYY-MM-DD)
+        - schema:
+            type: string
+            enum:
+              - web
+              - manual
+          in: query
+          name: origin
+          required: false
+          description: "Only articles of this origin: saved from the web or created manually"
       responses:
         "200":
           description: Default Response

@@ -40,7 +40,10 @@ iOS の変更をユーザーが試す場合は ios-deploy の対象指定に従�
 - Detail 本文のタイトル: `IssueDetailTitle`（タイトル末尾の `#id` を所有する）
 - 一覧セル（title・検索highlight・snippet・metadata行の配置）: `IssueCellLayout`
 - Label / Project の複数選択modal: `MultiSelectPickerShell`
-- 一覧VMの追加読込・export feedback: `IssueListStateProviding` に準拠し `performLoadMore` / `performSearchExport` を使う
+- 一覧VMの読み込み・続きの読み込み・失敗・検索の抜粋: `IssueListStateProviding` に準拠し、条件（`query`）、取得（`fetchPage`）、store への反映だけを実装する。`loads` は Store が持つものを使い、画面の `.task` は `loadIfNeeded` を呼ぶ（画面を開き直すと ViewModel だけが作り直されるため）。条件を変えたら `reload` を呼ぶ（遅れて届いた古い結果は共通実装が捨てる）
+- 一覧VMの Label / Project / Bookmark の条件、選択肢の取得、コピー: `IssueListFiltering` に準拠する。条件は `sharedFilterItems` に一覧固有のものを足し、一覧と検索に同じものを渡す
+- 一覧の読み込みの失敗: `StandardIssueList` が表示する。これを使わない一覧は `IssueListLoadError` に `loadError` と `loadMoreError` を渡す
+- 一覧の絞り込みボタンと選択シート: `IssueListFilterPills.swift` の `Issue…FilterPill` を使う。文言は `IssueFilterText` が持つ。コピーの選択シートと完了の通知は `.issueListCopy`
 - 詳細VMのLabel/Project操作: `IssueMetadataManaging`、Issue Link/URL操作: `IssueRelationManaging` の default implementation を使う（`IssueMetadataService` / `IssueRelationService` の直接構築は `Protocols/IssueDetailManaging.swift` のみ）
 - `*ListViewModel.swift` / `*DetailViewModel.swift` / `*Cell.swift` の命名は走査型チェックの対象になる前提で付ける
 

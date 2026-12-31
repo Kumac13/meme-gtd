@@ -13,6 +13,8 @@ import {
   searchByKeyword,
   getIssueLabels,
   setBookmark,
+  createProject,
+  createProjectItem,
 } from 'meme-gtd-db';
 
 describe('Keyword Search', () => {
@@ -415,6 +417,118 @@ describe('GET /api/search/keyword', () => {
     assert.strictEqual(bodyBookmarked.results.length, 1);
     assert.strictEqual(bodyBookmarked.results[0].id, memo1.id);
     assert.strictEqual(bodyBookmarked.results[0].isBookmarked, true);
+  });
+});
+
+/**
+ * 一覧で使える絞り込みが、キーワード検索でも同じ Issue を返すこと。
+ * 検索語は全件に一致させ、条件だけの差を一覧の結果と突き合わせる。
+ */
+describe('GET /api/search/keyword shares the list filters', () => {
+  let app: FastifyInstance;
+  let cleanup: () => Promise<void>;
+  const names = new Map<number, string>();
+  let projectA: number;
+  let projectB: number;
+
+  before(async () => {
+    const server = await createTestServer();
+    app = server.app;
+    cleanup = server.cleanup;
+    await app.ready();
+
+    projectA = createProject(app.db, { name: 'A', viewMeta: { viewType: 'list' } }).id;
+    projectB = createProject(app.db, { name: 'B', viewMeta: { viewType: 'list' } }).id;
+    const add = (name: string, id: number, projectIds: number[] = []) => {
+      names.set(id, name);
+      for (const projectId of projectIds) createProjectItem(app.db, { projectId, issueId: id });
+    };
+
+    const task = (title: string, scheduledStart?: string) =>
+      createTask(app.db, { title: `shared ${title}`, bodyMd: '', status: 'open', scheduledStart }).id;
+    add('early', task('early', '2026-03-01T12:00:00'), [projectA]);
+    add('late', task('late', '2026-03-20T12:00:00'), [projectA, projectB]);
+    const started = task('started');
+    app.db.prepare("UPDATE issues SET actual_start = '2026-03-10T12:00:00' WHERE id = ?").run(started);
+    add('started', started);
+    // 予定があるときは実績の開始日を見ない。
+    const both = task('both', '2026-04-20T12:00:00');
+    app.db.prepare("UPDATE issues SET actual_start = '2026-03-10T12:00:00' WHERE id = ?").run(both);
+    add('both', both, [projectB]);
+    const undated = createTask(app.db, { title: 'undated', bodyMd: '', status: 'open' }).id;
+    addComment(app.db, undated, 'shared only in a comment');
+    add('undated', undated);
+
+    add('memo in A', createMemo(app.db, { bodyMd: 'shared memo in A' }).id, [projectA]);
+    add('memo alone', createMemo(app.db, { bodyMd: 'shared memo alone' }).id);
+    add('web', createArticle(app.db, { title: 'shared web', bodyMd: '', origin: 'web' }).id, [projectA]);
+    add('manual', createArticle(app.db, { title: 'shared manual', bodyMd: '', origin: 'manual' }).id);
+  });
+
+  after(async () => {
+    await cleanup();
+  });
+
+  const get = async (path: string, query: Record<string, string>) => {
+    const response = await app.inject(`${path}?${new URLSearchParams(query)}`);
+    assert.equal(response.statusCode, 200, response.body);
+    return response.json();
+  };
+  const sorted = (items: { id: number }[]) => items.map((item) => names.get(item.id)).sort();
+  const expectSame = async (type: string, filters: Record<string, string>, expected: string[]) => {
+    const search = await get('/api/search/keyword', { q: 'shared', types: type, ...filters });
+    const list = await get(`/api/${type}s`, filters);
+    const label = `${type} ${JSON.stringify(filters)}`;
+    assert.deepEqual(sorted(search.results), [...expected].sort(), `search: ${label}`);
+    assert.deepEqual(sorted(list.data), [...expected].sort(), `list: ${label}`);
+    assert.equal(search.total, expected.length, label);
+  };
+
+  it('filters by project, including issues without a project', async () => {
+    const [a, b] = [String(projectA), String(projectB)];
+    await expectSame('task', { projectId: a }, ['early', 'late']);
+    await expectSame('task', { projectId: `${a},${b}` }, ['early', 'late', 'both']);
+    await expectSame('task', { projectId: 'none' }, ['started', 'undated']);
+    await expectSame('task', { projectId: `none, ${b}` }, ['started', 'undated', 'late', 'both']);
+    await expectSame('memo', { projectId: a }, ['memo in A']);
+    await expectSame('memo', { projectId: 'none' }, ['memo alone']);
+    await expectSame('article', { projectId: a }, ['web']);
+    await expectSame('article', { projectId: 'none' }, ['manual']);
+  });
+
+  it('filters tasks by the scheduled date and falls back to the actual start', async () => {
+    await expectSame('task', { scheduledFrom: '2026-03-10' }, ['started', 'late', 'both']);
+    await expectSame('task', { scheduledTo: '2026-03-10' }, ['early', 'started']);
+    await expectSame('task', { scheduledFrom: '2026-03-05', scheduledTo: '2026-03-31' }, ['started', 'late']);
+  });
+
+  it('filters articles by origin', async () => {
+    await expectSame('article', { origin: 'web' }, ['web']);
+    await expectSame('article', { origin: 'manual' }, ['manual']);
+  });
+
+  it('combines every filter with AND before pagination', async () => {
+    const page = await get('/api/search/keyword', {
+      q: 'shared', types: 'task', status: 'open', projectId: `none,${projectA}`,
+      scheduledFrom: '2026-03-01', scheduledTo: '2026-03-31', limit: '1', offset: '1',
+    });
+    assert.equal(page.results.length, 1);
+    assert.equal(page.total, 3);
+  });
+
+  it('applies the filters to an exact ID match', async () => {
+    const early = [...names].find(([, name]) => name === 'early')![0];
+    const hit = await get('/api/search/keyword', { q: `#${early}`, projectId: String(projectA) });
+    assert.deepEqual(sorted(hit.results), ['early']);
+    const miss = await get('/api/search/keyword', { q: `#${early}`, projectId: String(projectB) });
+    assert.equal(miss.total, 0);
+  });
+
+  it('returns 400 for invalid filter values', async () => {
+    for (const query of ['projectId=abc', 'projectId=0', 'scheduledFrom=2026-3-1', 'scheduledTo=tomorrow', 'origin=print']) {
+      const response = await app.inject(`/api/search/keyword?q=shared&${query}`);
+      assert.equal(response.statusCode, 400, query);
+    }
   });
 });
 

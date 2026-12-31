@@ -169,6 +169,27 @@ curl "http://localhost:3001/api/memos?label=inbox,todo&bookmarked=true"
 curl "http://localhost:3001/api/memos?search=important&bookmarked=true"
 ```
 
+## キーワード検索のフィルタ
+
+`GET /api/search/keyword` は、一覧と同じ条件で検索結果を絞り込める。異なるパラメータは AND 条件になる。
+
+| パラメータ | 型 | 説明 | 例 |
+|-----------|------|-------------|---------|
+| `types` | string | 種類でフィルタ。カンマ区切りでOR条件 | `task`, `memo,article` |
+| `status` | string | Task のステータスでフィルタ | `next` |
+| `label` | string | ラベル名でフィルタ。カンマ区切りでOR条件 | `bug,enhancement` |
+| `bookmarked` | string | `true` でブックマーク済みだけを返す | `true` |
+| `projectId` | string | プロジェクトIDでフィルタ。カンマ区切りでOR条件。`none` で未所属を指定（`none,1` の併用可）。数字と `none` 以外は 400 | `1,2`, `none` |
+| `scheduledFrom` | string | 予定日がこの日付以降の Task（YYYY-MM-DD）。予定がなければ実績の開始日で判定する | `2025-11-01` |
+| `scheduledTo` | string | 予定日がこの日付以前の Task（YYYY-MM-DD）。予定がなければ実績の開始日で判定する | `2025-11-30` |
+| `origin` | string | Article の出所でフィルタ | `web`, `manual` |
+
+`scheduledFrom` / `scheduledTo` を指定すると日付のない Issue は、`origin` を指定すると Article 以外は一致しない。
+
+```bash
+curl "http://localhost:3001/api/search/keyword?q=OAuth&types=task&projectId=1&scheduledFrom=2025-11-01&scheduledTo=2025-11-30"
+```
+
 ## キーワード検索のページング
 
 `GET /api/search/keyword` の `limit` と `offset` は Issue 単位で適用する。`total` は全ページにわたる一致 Issue 数を返す。同じ Issue の本文や複数のコメントに一致しても、1 件と数える。

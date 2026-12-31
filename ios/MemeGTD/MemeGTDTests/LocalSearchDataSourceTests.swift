@@ -161,6 +161,52 @@ final class LocalSearchDataSourceTests: XCTestCase {
         XCTAssertEqual(response.results[0].labels, ["standup"])
     }
 
+    /// 一覧で選べる条件を、検索でも同じ意味で使う（サーバーの GET /api/search/keyword と同じ）。
+    func testProjectScheduleAndOriginFilters() async throws {
+        let planned = try await makeTask("plan planned")
+        let started = try await makeTask("plan started")
+        let undated = try await makeTask("plan undated")
+        let articles = LocalArticleDataSource(database: database)
+        let manual = try await articles.createArticle(CreateManualArticleRequest(title: "plan manual", bodyMd: "", labels: nil))
+        let web = try await articles.createArticle(CreateManualArticleRequest(title: "plan web", bodyMd: "", labels: nil))
+        try await database.dbWriter.write { db in
+            try db.execute(
+                sql: "UPDATE issues SET scheduled_start = '2026-07-10T12:00:00' WHERE rowid = ?", arguments: [-planned.id]
+            )
+            try db.execute(
+                sql: "UPDATE issues SET actual_start = '2026-08-10T12:00:00' WHERE rowid = ?", arguments: [-started.id]
+            )
+            try db.execute(sql: "UPDATE issues SET origin = 'web' WHERE rowid = ?", arguments: [-web.id])
+            try db.execute(
+                sql: "UPDATE issues SET server_id = 42, memberships_known = 1 WHERE rowid = ?", arguments: [-undated.id]
+            )
+            try db.execute(sql: "INSERT INTO project_items (project_id, issue_id) VALUES (5, 42)")
+        }
+
+        func ids(_ filters: [String: String]) async throws -> Set<Int> {
+            Set(try await keyword("plan", extra: filters.map { URLQueryItem(name: $0.key, value: $0.value) }).results.map(\.id))
+        }
+
+        let inProject = try await ids(["projectId": "5"])
+        XCTAssertEqual(inProject, [42])
+        let otherProject = try await ids(["projectId": "6"])
+        XCTAssertEqual(otherProject, [])
+        let unassigned = try await ids(["projectId": "none", "types": "task"])
+        XCTAssertEqual(unassigned, [planned.id, started.id])
+        let either = try await ids(["projectId": "none,5", "types": "task"])
+        XCTAssertEqual(either, [planned.id, started.id, 42])
+
+        let july = try await ids(["scheduledFrom": "2026-07-09", "scheduledTo": "2026-07-11"])
+        XCTAssertEqual(july, [planned.id])
+        let fromAugust = try await ids(["scheduledFrom": "2026-08-01"])
+        XCTAssertEqual(fromAugust, [started.id], "予定がなければ実績の開始日で判定する")
+
+        let manualOnly = try await ids(["origin": "manual"])
+        XCTAssertEqual(manualOnly, [manual.id], "Task は出所を持たないので一致しない")
+        let webOnly = try await ids(["origin": "web"])
+        XCTAssertEqual(webOnly, [web.id])
+    }
+
     // MARK: - Japanese (the reason for LIKE)
 
     func testJapaneseKeywordHitsIncludingMidString() async throws {

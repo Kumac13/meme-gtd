@@ -56,12 +56,44 @@ final class ComponentBoundaryTests: XCTestCase {
         }
     }
 
-    func testListViewModelsAdoptIssueListStateProviding() throws {
+    /// 読み込みの順番、失敗、検索の抜粋、選択肢、コピーは共通の default implementation が所有する。
+    func testListViewModelsDoNotReimplementSharedLoading() throws {
         let targets = try swiftFiles().filter { $0.path.hasSuffix("ListViewModel.swift") }
         XCTAssertGreaterThanOrEqual(targets.count, 4)
         for file in targets {
-            XCTAssertTrue(file.contents.contains("IssueListStateProviding"), "\(file.path) must adopt IssueListStateProviding")
-            XCTAssertTrue(file.contents.contains("performLoadMore"), "\(file.path) must load more via performLoadMore")
+            XCTAssertTrue(
+                file.contents.contains("IssueListFiltering {") || file.contents.contains("IssueListStateProviding {"),
+                "\(file.path) must adopt IssueListFiltering or IssueListStateProviding"
+            )
+            for pattern in [
+                "func reload(", "func load(", "func refresh(", "func loadMore(", "func search(", "func exportAndCopy(",
+                "isLoading = true", "isLoadingMore = true", "keywordSearch(", "listLabels(", "listProjects(",
+                "\"label\"", "\"projectId\"", "\"bookmarked\"", "UIPasteboard",
+            ] {
+                XCTAssertFalse(file.contents.contains(pattern), "\(file.path) must not own '\(pattern)' — use the shared protocols")
+            }
+        }
+    }
+
+    /// 失敗の表示、絞り込みボタンと選択シート、コピーは共通部品が所有する。
+    func testIssueListViewsUseSharedFiltersErrorsAndCopy() throws {
+        let targets = try swiftFiles().filter { $0.path.hasPrefix("Views/") && $0.path.hasSuffix("ListView.swift") }
+        XCTAssertGreaterThanOrEqual(targets.count, 4)
+        for file in targets {
+            XCTAssertTrue(file.contents.contains("IssueListFilterBar {"), "\(file.path) must use IssueListFilterBar")
+            XCTAssertTrue(
+                file.contents.contains("StandardIssueList(") || (
+                    file.contents.contains("IssueListLoadError(message: viewModel.loadError)")
+                        && file.contents.contains("IssueListLoadError(message: viewModel.loadMoreError)")
+                ),
+                "\(file.path) must show load failures"
+            )
+            for pattern in [
+                " FilterPill(", "LabelPickerModal(", "ProjectPickerModal(", "DateRangePickerModal(",
+                "SingleChoiceFilterSheet(", "CopyOptionsSheet(", "\"Copied!\"",
+            ] {
+                XCTAssertFalse(file.contents.contains(pattern), "\(file.path) must not own '\(pattern)' — use the shared list components")
+            }
         }
     }
 

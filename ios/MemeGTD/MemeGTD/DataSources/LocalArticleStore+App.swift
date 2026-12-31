@@ -59,8 +59,7 @@ nonisolated extension LocalArticleStore {
             arguments += query.labels
         }
         if let origin = query.origin {
-            conditions.append("COALESCE(i.origin, CASE WHEN json_extract(i.meta, '$.originalUrl') IS NULL THEN 'manual' ELSE 'web' END) = ?")
-            arguments.append(origin)
+            appendOriginFilter(origin, conditions: &conditions, arguments: &arguments)
         }
         let search = query.search.flatMap { $0.isEmpty ? nil : LocalIssueSearch(query: IssueSearchQuery($0)) }
         if let search {
@@ -94,6 +93,17 @@ nonisolated extension LocalArticleStore {
             limit: query.limit ?? total,
             offset: query.offset
         )
+    }
+
+    /// 出所で絞る。origin のない古い行は元 URL の有無で判定する。一覧とキーワード検索で共有する。
+    static func appendOriginFilter(
+        _ origin: String, conditions: inout [String], arguments: inout [DatabaseValueConvertible]
+    ) {
+        conditions.append("""
+            i.type = 'article' AND COALESCE(i.origin, \
+            CASE WHEN json_extract(i.meta, '$.originalUrl') IS NULL THEN 'manual' ELSE 'web' END) = ?
+            """)
+        arguments.append(origin)
     }
 
     // MARK: - Article rows

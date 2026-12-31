@@ -1,13 +1,12 @@
 import Combine
-import os
 import SwiftUI
 
-private let logger = Logger(subsystem: "name.kumac.MemeGTD", category: "MemoList")
-
 @MainActor
-class MemoListViewModel: ObservableObject, IssueListStateProviding {
+class MemoListViewModel: ObservableObject, @MainActor IssueListFiltering {
     @Published var isLoading: Bool = false
     @Published var isLoadingMore: Bool = false
+    @Published var loadError: String?
+    @Published var loadMoreError: String?
     @Published var error: String?
     @Published var newMemoBody: String = ""
     @Published var isCreating: Bool = false
@@ -48,18 +47,14 @@ class MemoListViewModel: ObservableObject, IssueListStateProviding {
     @Published private(set) var referenceRevision = 0
     private var loadedReferenceRevision: Int?
 
-    var store: MemoStore?
+    @Published var store: MemoStore? { didSet { if let store { loads = store.loads } } }
 
     /// Data source seam. Views overwrite this with the app-wide provider from
     /// the environment (same wiring point as `store`).
     var dataSources = DataSourceProvider()
 
-    private let pageSize = 20
-
-    /// Tracks the most recently spawned reload task so a new filter change can
-    /// cancel an in-flight `loadAllMemos`/`loadMemos` and prevent races where
-    /// the prior load appends stale pages to the store.
-    private var activeReloadTask: Task<Void, Never>?
+    private(set) var loads = IssueListLoads()
+    let exportType = "memos"
 
     /// Reload hook for Offline Sync: when a sync run changed data (push or
     /// pull), flag the store so MemoListView reloads through the usual
@@ -117,13 +112,6 @@ class MemoListViewModel: ObservableObject, IssueListStateProviding {
         }
     }
 
-    private static let dateFormatter: DateFormatter = {
-        let f = DateFormatter()
-        f.dateFormat = "yyyy-MM-dd"
-        f.locale = Locale(identifier: "en_US_POSIX")
-        return f
-    }()
-
     // MARK: - Query parsing (matches Web UI queryParser.ts)
 
     private struct ParsedQuery {
@@ -157,255 +145,69 @@ class MemoListViewModel: ObservableObject, IssueListStateProviding {
         IssueSearchQuery(parseSearchQuery(searchQuery).freeText).id
     }
 
-    /// Whether the current request should use a search API
-    var isSearching: Bool {
-        if searchQuery.isEmpty { return false }
-        let parsed = parseSearchQuery(searchQuery)
-        return !parsed.freeText.isEmpty
-    }
-
     /// Whether a schedule (created date range) filter is active. Search ignores
-    /// the date filter (see buildSearchQueryItems), so this is false while searching.
-    var isDateFiltered: Bool { (createdFrom != nil || createdTo != nil) && !isSearching }
+    /// the date filter (see `query`), so this is false while searching.
+    var isDateFiltered: Bool { query.loadsAll }
 
-    private func buildListQueryItems(offset: Int) -> [URLQueryItem] {
-        var queryItems: [URLQueryItem] = [
-            URLQueryItem(name: "limit", value: String(pageSize)),
-            URLQueryItem(name: "offset", value: String(offset)),
-        ]
-        queryItems.append(contentsOf: buildListFilters())
-        return queryItems
+    /// 検索欄の `label:` も Label の条件に足す。
+    var activeLabels: [String] {
+        labelFilters.sorted() + parseSearchQuery(searchQuery).labels
     }
 
-    private func buildListFilters() -> [URLQueryItem] {
-        var queryItems: [URLQueryItem] = []
-        // Schedule (date) filter active → request ascending so the oldest of
-        // the range arrives first. Aligns array order with display order so the
-        // ScrollView's natural top position shows the oldest, no scrolling.
-        if isDateFiltered {
-            queryItems.append(URLQueryItem(name: "order", value: "asc"))
-        }
-        if bookmarkFilter {
-            queryItems.append(URLQueryItem(name: "bookmarked", value: "true"))
-        }
+    // MARK: - Query
 
-        var allLabelFilters = Array(labelFilters)
-        if !searchQuery.isEmpty {
-            let parsed = parseSearchQuery(searchQuery)
-            allLabelFilters.append(contentsOf: parsed.labels)
-        }
+    var query: IssueListQuery {
+        let text = parseSearchQuery(searchQuery).freeText
+        // 検索中は日付で絞らない（意図した仕様）。ほかの条件は一覧と同じものを送る。
+        guard text.isEmpty else { return IssueListQuery(searchText: text, filters: sharedFilterItems) }
 
-        if !allLabelFilters.isEmpty {
-            queryItems.append(URLQueryItem(name: "label", value: allLabelFilters.joined(separator: ",")))
-        }
+        var filters = sharedFilterItems
         if let from = createdFrom {
-            queryItems.append(URLQueryItem(name: "createdFrom", value: Self.dateFormatter.string(from: from)))
+            filters.append(URLQueryItem(name: "createdFrom", value: DateFilterHelpers.queryValue(from)))
         }
         if let to = createdTo {
-            queryItems.append(URLQueryItem(name: "createdTo", value: Self.dateFormatter.string(from: to)))
+            filters.append(URLQueryItem(name: "createdTo", value: DateFilterHelpers.queryValue(to)))
         }
-
-        if !projectFilters.isEmpty || includeNoProject {
-            var parts: [String] = []
-            if includeNoProject { parts.append("none") }
-            parts.append(contentsOf: projectFilters.map(String.init))
-            queryItems.append(URLQueryItem(name: "projectId", value: parts.joined(separator: ",")))
-        }
-
-        return queryItems
-    }
-
-    private func buildSearchQueryItems(offset: Int) -> [URLQueryItem] {
-        let parsed = parseSearchQuery(searchQuery)
-        var items: [URLQueryItem] = [
-            URLQueryItem(name: "q", value: parsed.freeText),
-            URLQueryItem(name: "types", value: "memo"),
-            URLQueryItem(name: "limit", value: String(pageSize)),
-            URLQueryItem(name: "offset", value: String(offset)),
-        ]
-
-        if bookmarkFilter {
-            items.append(URLQueryItem(name: "bookmarked", value: "true"))
-        }
-
-        var allLabelFilters = Array(labelFilters)
-        allLabelFilters.append(contentsOf: parsed.labels)
-        if !allLabelFilters.isEmpty {
-            items.append(URLQueryItem(name: "label", value: allLabelFilters.joined(separator: ",")))
-        }
-
-        return items
+        guard createdFrom != nil || createdTo != nil else { return IssueListQuery(filters: filters) }
+        // Schedule の表示は古い順に全件を並べるので、昇順で全件を取得する。
+        filters.append(URLQueryItem(name: "order", value: "asc"))
+        return IssueListQuery(filters: filters, loadsAll: true)
     }
 
     // MARK: - Load
 
-    // MARK: - Keyword search helpers
+    var items: [Memo] { store?.memos ?? [] }
+    var hasMore: Bool { store?.hasMore ?? false }
 
-    private func fetchKeywordSearch(offset: Int) async throws -> MemoListResponse {
-        let response: KeywordSearchResponse = try await dataSources.search.keywordSearch(
-            queryItems: buildSearchQueryItems(offset: offset)
-        )
-        var infos: [Int: String] = [:]
-        for item in response.results {
-            if let snippet = item.matchSnippet(searchQuery: searchQuery, isBodyVisible: true) {
-                infos[item.id] = snippet
-            }
+    func fetchPage(_ query: IssueListQuery, offset: Int) async throws -> IssueListPage<Memo> {
+        if query.searchText != nil {
+            return try await searchPage(query, type: "memo", offset: offset, isBodyVisible: true) { $0.toMemo() }
         }
-        searchMatchInfos = infos
-        let memos = response.results.map { $0.toMemo() }
-        return MemoListResponse(data: memos, total: response.total, limit: response.limit, offset: response.offset)
+        if query.loadsAll {
+            let memos = try await dataSources.memos.listAllMemos(filters: query.filters)
+            return IssueListPage(items: memos, total: memos.count)
+        }
+        let response = try await dataSources.memos.listMemos(queryItems: query.listItems(offset: offset))
+        return IssueListPage(items: response.data, total: response.total)
     }
 
-    // MARK: - Load
-
-    func loadMemos() async {
-        logger.info("loadMemos called")
-        isLoading = true
-        defer { isLoading = false }
-        error = nil
-
-        do {
-            let response: MemoListResponse
-            if isSearching {
-                response = try await fetchKeywordSearch(offset: 0)
-            } else {
-                searchMatchInfos = [:]
-                response = try await dataSources.memos.listMemos(
-                    queryItems: buildListQueryItems(offset: 0)
-                )
-            }
-            applyMemos(response)
-            logger.info("loadMemos done: count=\(response.data.count), total=\(response.total)")
-        } catch is CancellationError {
-            logger.info("loadMemos cancelled")
-        } catch {
-            if Task.isCancelled {
-                logger.info("loadMemos cancelled (URLError)")
-                return
-            }
-            self.error = error.localizedDescription
-            logger.error("loadMemos error: \(error.localizedDescription)")
-        }
-    }
-
-    /// Schedule の表示に必要な全件を取得し、古いメモから表示する。
-    /// 全件を反映できたら true。
-    @discardableResult
-    func loadAllMemos() async -> Bool {
-        guard let store else { return false }
-        logger.info("loadAllMemos called")
-        isLoading = true
-        defer { isLoading = false }
-        error = nil
-
-        do {
-            searchMatchInfos = [:]
-
-            // フィルター変更前の一覧を隠し、全件を一度に反映する。
-            store.setItems([], total: 0)
-
-            let memos = try await dataSources.memos.listAllMemos(filters: buildListFilters())
-            try Task.checkCancellation()
-            store.setItems(memos, total: memos.count)
-            referenceRevision += 1
-
-            logger.info("loadAllMemos done: count=\(memos.count)")
-            return true
-        } catch is CancellationError {
-            logger.info("loadAllMemos cancelled")
-            return false
-        } catch {
-            if Task.isCancelled {
-                logger.info("loadAllMemos cancelled (URLError)")
-                return false
-            }
-            self.error = error.localizedDescription
-            logger.error("loadAllMemos error: \(error.localizedDescription)")
-            return false
-        }
-    }
-
-    /// Reloads the list, loading the full filtered range when a schedule/date
-    /// filter is active and a single newest page otherwise.
-    func reloadMemos() async {
-        if isDateFiltered {
-            await loadAllMemos()
-        } else {
-            await loadMemos()
-        }
-    }
-
-    /// Fire-and-forget reload that cancels any in-flight reload first. Use this
-    /// from synchronous mutators (filter toggles, view onChange handlers) so
-    /// rapid filter changes don't interleave their loads.
-    func reload() {
-        activeReloadTask?.cancel()
-        activeReloadTask = Task { @MainActor [weak self] in
-            await self?.reloadMemos()
-        }
-    }
-
-    // MARK: - Fetch without UI update (for pull-to-refresh)
-
-    func fetchMemos() async -> MemoListResponse? {
-        do {
-            if isSearching {
-                return try await fetchKeywordSearch(offset: 0)
-            }
-            return try await dataSources.memos.listMemos(
-                queryItems: buildListQueryItems(offset: 0)
-            )
-        } catch {
-            self.error = error.localizedDescription
-            return nil
-        }
-    }
-
-    func fetchOlderMemos() async -> MemoListResponse? {
-        guard let store, store.hasMore, !isLoadingMore else { return nil }
-        do {
-            if isSearching {
-                return try await fetchKeywordSearch(offset: store.memos.count)
-            }
-            return try await dataSources.memos.listMemos(
-                queryItems: buildListQueryItems(offset: store.memos.count)
-            )
-        } catch is CancellationError {
-            return nil
-        } catch {
-            self.error = error.localizedDescription
-            return nil
-        }
-    }
-
-    func applyMemos(_ response: MemoListResponse) {
-        store?.setItems(response.data, total: response.total)
+    func setItems(_ items: [Memo], total: Int) {
+        store?.setItems(items, total: total)
         referenceRevision += 1
     }
 
-    func applyOlderMemos(_ response: MemoListResponse) {
-        store?.appendItems(response.data, total: response.total)
+    func appendItems(_ items: [Memo], total: Int) {
+        store?.appendItems(items, total: total)
     }
 
-    func loadOlderMemos() async {
-        guard let store else { return }
-        logger.info("loadOlderMemos: hasMore=\(store.hasMore), isLoadingMore=\(self.isLoadingMore), count=\(store.memos.count), total=\(store.total)")
-        guard store.hasMore else {
-            logger.info("loadOlderMemos skipped")
-            return
-        }
-        await performLoadMore {
-            let response: MemoListResponse
-            if isSearching {
-                response = try await fetchKeywordSearch(offset: store.memos.count)
-            } else {
-                response = try await dataSources.memos.listMemos(
-                    queryItems: buildListQueryItems(offset: store.memos.count)
-                )
-            }
-            store.appendItems(response.data, total: response.total)
-            logger.info("loadOlderMemos done: count=\(store.memos.count), total=\(store.total)")
-        }
+    /// 引っ張って更新。古いメモが残っていれば続きを足し、なければ読み直す。
+    func refreshTimeline() async -> Bool {
+        guard hasMore else { return await refresh() }
+        let generation = loads.generation
+        let succeeded = await loadMore()
+        // 同期が一覧を読み直して続きを捨てたら、読み直した一覧の続きを足す。
+        guard succeeded, generation != loads.generation, hasMore else { return succeeded }
+        return await loadMore()
     }
 
     @discardableResult
@@ -440,37 +242,7 @@ class MemoListViewModel: ObservableObject, IssueListStateProviding {
         }
     }
 
-    // MARK: - Load labels for filter picker
-
-    func loadLabels() async {
-        do {
-            allLabels = try await dataSources.labels.listLabels()
-        } catch {
-            logger.error("loadLabels error: \(error.localizedDescription)")
-        }
-    }
-
-    // MARK: - Load projects for filter picker
-
-    func loadProjects() async {
-        do {
-            allProjects = try await dataSources.projects.listProjects()
-        } catch {
-            logger.error("loadProjects error: \(error.localizedDescription)")
-        }
-    }
-
     // MARK: - Filter actions
-
-    func toggleBookmarkFilter() {
-        bookmarkFilter.toggle()
-        reload()
-    }
-
-    func setLabelFilters(_ labels: Set<String>) {
-        labelFilters = labels
-        reload()
-    }
 
     func setDateFilter(from: Date?, to: Date?) {
         guard from != createdFrom || to != createdTo else { return }
@@ -479,59 +251,12 @@ class MemoListViewModel: ObservableObject, IssueListStateProviding {
         reload()
     }
 
-    func clearDateFilter() {
-        createdFrom = nil
-        createdTo = nil
-        reload()
-    }
+    // MARK: - Copy
 
-    func setProjectFilters(_ projectIds: Set<Int>, includeNone: Bool) {
-        projectFilters = projectIds
-        includeNoProject = includeNone
-        reload()
-    }
-
-    func search() {
-        reload()
-    }
-
-    // MARK: - Copy / export search results
-
-    /// Calls `POST /api/search/export` with the currently loaded item IDs and
-    /// filter snapshot, then writes the server's JSON response to the
-    /// pasteboard. This also records a `search.exported` entry in the
-    /// backend's activity_log so the search itself is persisted as data.
-    func exportAndCopy(includeComments: Bool) async {
-        guard let store, !store.memos.isEmpty else { return }
-        let parsed = parseSearchQuery(searchQuery)
-        var allLabelFilters = Array(labelFilters)
-        allLabelFilters.append(contentsOf: parsed.labels)
-
-        let filters = SearchExportFilters(
-            query: parsed.freeText.isEmpty ? nil : parsed.freeText,
-            labels: allLabelFilters.isEmpty ? nil : allLabelFilters,
-            dateFrom: createdFrom.map { Self.dateFormatter.string(from: $0) },
-            dateTo: createdTo.map { Self.dateFormatter.string(from: $0) },
-            bookmarked: bookmarkFilter ? true : nil,
-            projectIds: projectFilters.isEmpty ? nil : Array(projectFilters),
-            includeNoProject: includeNoProject ? true : nil,
-            status: nil
-        )
-
-        let matchedComments: [String: String]? = searchMatchInfos.isEmpty
-            ? nil
-            : Dictionary(
-                uniqueKeysWithValues: searchMatchInfos.map { (String($0.key), $0.value) }
-            )
-
-        let request = SearchExportRequest(
-            type: "memos",
-            filters: filters,
-            itemIds: store.memos.map { $0.id },
-            matchedComments: matchedComments,
-            includeComments: includeComments
-        )
-
-        await performSearchExport(request)
+    var exportFilters: SearchExportFilters {
+        var filters = sharedExportFilters
+        filters.dateFrom = createdFrom.map(DateFilterHelpers.queryValue)
+        filters.dateTo = createdTo.map(DateFilterHelpers.queryValue)
+        return filters
     }
 }

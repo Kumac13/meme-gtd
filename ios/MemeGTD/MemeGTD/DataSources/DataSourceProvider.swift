@@ -63,6 +63,9 @@ final class DataSourceProvider: ObservableObject {
         memos: MemoDataSource? = nil,
         tasks: TaskDataSource? = nil,
         articles: ArticleDataSource? = nil,
+        search: SearchDataSource? = nil,
+        projects: ProjectDataSource? = nil,
+        labels: LabelDataSource? = nil,
         issueRelations: IssueRelationsDataSource? = nil,
         templates: TemplateDataSource? = nil
     ) {
@@ -78,6 +81,9 @@ final class DataSourceProvider: ObservableObject {
         if let memos { self.memos = memos }
         if let tasks { self.tasks = tasks }
         if let articles { self.articles = articles }
+        if let search { self.search = search }
+        if let projects { self.projects = projects }
+        if let labels { self.labels = labels }
         if let issueRelations { self.issueRelations = issueRelations }
         if let templates { self.templates = templates }
     }

@@ -13,14 +13,6 @@ struct MemoListView: View {
     @EnvironmentObject var dataSources: DataSourceProvider
     @StateObject private var viewModel = MemoListViewModel()
     @State private var isSearching: Bool = false
-    @State private var showLabelPicker: Bool = false
-    @State private var selectedLabelNames: Set<String> = []
-    @State private var showProjectPicker: Bool = false
-    @State private var selectedProjectIds: Set<Int> = []
-    @State private var selectedNoProject: Bool = false
-    @State private var showDateRangePicker: Bool = false
-    @State private var dateFrom: Date?
-    @State private var dateTo: Date?
     @StateObject private var imageAttachment = ImageAttachmentCoordinator()
     @State private var showCopyDialog: Bool = false
     @State private var conflictToastMessage: String?
@@ -32,16 +24,6 @@ struct MemoListView: View {
 
     private var composerBottomSpacing: CGFloat {
         8 + (inputActive ? 0 : IssueListSwitcher.height)
-    }
-
-    private var hasActiveFilters: Bool {
-        !viewModel.searchQuery.isEmpty ||
-        !viewModel.labelFilters.isEmpty ||
-        !viewModel.projectFilters.isEmpty ||
-        viewModel.includeNoProject ||
-        viewModel.bookmarkFilter ||
-        viewModel.createdFrom != nil ||
-        viewModel.createdTo != nil
     }
 
     private var exactMemoMatch: Memo? {
@@ -77,6 +59,8 @@ struct MemoListView: View {
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 12)
                     }
+
+                    IssueListLoadError(message: viewModel.loadMoreError)
 
                     let memos = displayedMemos
                     ForEach(memos.enumerated(), id: \.element.id) { index, memo in
@@ -122,6 +106,8 @@ struct MemoListView: View {
                         .id(memo.id)
                     }
 
+                    IssueListLoadError(message: viewModel.loadError)
+
                     Color.clear.frame(height: 1)
                         .id("bottom")
                 }
@@ -143,24 +129,7 @@ struct MemoListView: View {
             // unfiltered feed). Without this, the prior mode's pixel offset
             // bleeds into the new mode and lands the user mid-list.
             .id(viewModel.isDateFiltered ? "filtered" : "feed")
-            .issueListRefreshable(scheduler: dataSources.syncScheduler) {
-                if viewModel.isDateFiltered {
-                    return await viewModel.loadAllMemos()
-                }
-
-                let hasMore = memoStore.hasMore
-                let response = hasMore
-                    ? await viewModel.fetchOlderMemos()
-                    : await viewModel.fetchMemos()
-
-                guard let response else { return false }
-                if hasMore {
-                    viewModel.applyOlderMemos(response)
-                } else {
-                    viewModel.applyMemos(response)
-                }
-                return true
-            }
+            .issueListRefreshable(scheduler: dataSources.syncScheduler, action: viewModel.refreshTimeline)
             .task {
                 viewModel.store = memoStore
                 viewModel.dataSources = dataSources
@@ -174,19 +143,16 @@ struct MemoListView: View {
                 // true のまま残ると以後の同期でも再読込されなくなる。ここで受け取る。
                 let hadPendingReload = memoStore.needsReload
                 memoStore.needsReload = false
-                if memoStore.memos.isEmpty {
-                    await viewModel.loadMemos()
+                if await viewModel.loadIfNeeded() {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
                         withAnimation {
                             proxy.scrollTo("bottom", anchor: .bottom)
                         }
                     }
                 } else if hadPendingReload {
-                    await viewModel.reloadMemos()
+                    await viewModel.load()
                 }
-                async let labels: Void = viewModel.loadLabels()
-                async let projects: Void = viewModel.loadProjects()
-                _ = await (labels, projects)
+                await viewModel.loadFilterOptions()
             }
             .overlay(alignment: .bottom) {
                 FloatingComposer(
@@ -222,39 +188,14 @@ struct MemoListView: View {
         .safeAreaInset(edge: .top) {
             VStack(spacing: 4) {
                 IssueListFilterBar {
-                    FilterPill(
-                        label: labelFilterDisplayLabel,
-                        isActive: !viewModel.labelFilters.isEmpty
-                    ) {
-                        selectedLabelNames = viewModel.labelFilters
-                        showLabelPicker = true
-                    }
-
-                    FilterPill(
-                        label: projectFilterDisplayLabel,
-                        isActive: !viewModel.projectFilters.isEmpty || viewModel.includeNoProject
-                    ) {
-                        selectedProjectIds = viewModel.projectFilters
-                        selectedNoProject = viewModel.includeNoProject
-                        showProjectPicker = true
-                    }
-
-                    FilterPill(
-                        label: scheduleFilterDisplayLabel,
-                        isActive: viewModel.createdFrom != nil || viewModel.createdTo != nil
-                    ) {
-                        dateFrom = viewModel.createdFrom
-                        dateTo = viewModel.createdTo
-                        showDateRangePicker = true
-                    }
-
-                    FilterPill(
-                        label: viewModel.bookmarkFilter ? "Bookmarked" : "Bookmark",
-                        isActive: viewModel.bookmarkFilter,
-                        activeColor: .accent
-                    ) {
-                        viewModel.toggleBookmarkFilter()
-                    }
+                    IssueLabelFilterPill(viewModel: viewModel, countFor: \.memoCount)
+                    IssueProjectFilterPill(viewModel: viewModel)
+                    IssueDateFilterPill(
+                        from: viewModel.createdFrom,
+                        to: viewModel.createdTo,
+                        onChange: viewModel.setDateFilter
+                    )
+                    IssueBookmarkFilterPill(viewModel: viewModel)
                 }
             }
         }
@@ -272,37 +213,11 @@ struct MemoListView: View {
                 searchPlaceholder: "Search memos...",
                 onSearch: { viewModel.search() },
                 searchBarAction: {
-                    IssueListExportButton(
-                        isVisible: !memoStore.memos.isEmpty && hasActiveFilters,
-                        isExporting: viewModel.isExporting,
-                        action: {
-                            showCopyDialog = true
-                        }
-                    )
+                    IssueListExportButton(viewModel: viewModel) { showCopyDialog = true }
                 }
             )
         }
-        .sheet(isPresented: $showCopyDialog) {
-            CopyOptionsSheet(
-                isPresented: $showCopyDialog,
-                isExporting: viewModel.isExporting,
-                onCopyResults: {
-                    showCopyDialog = false
-                    Task { await viewModel.exportAndCopy(includeComments: false) }
-                },
-                onCopyWithComments: {
-                    showCopyDialog = false
-                    Task { await viewModel.exportAndCopy(includeComments: true) }
-                }
-            )
-            .presentationDetents([.height(220)])
-        }
-        .overlay(alignment: .top) {
-            if viewModel.showCopiedFeedback {
-                FeedbackToast(message: "Copied!")
-            }
-        }
-        .animation(.easeInOut(duration: 0.2), value: viewModel.showCopiedFeedback)
+        .issueListCopy(isPresented: $showCopyDialog, viewModel: viewModel)
         .overlay(alignment: .top) {
             if let conflictToastMessage {
                 FeedbackToast(message: conflictToastMessage)
@@ -337,43 +252,6 @@ struct MemoListView: View {
             }
         }
         .issueListSearchLifecycle(isSearching: isSearching)
-        .sheet(isPresented: $showLabelPicker, onDismiss: {
-            viewModel.setLabelFilters(selectedLabelNames)
-        }) {
-            LabelPickerModal(
-                allLabels: viewModel.allLabels,
-                selectedNames: $selectedLabelNames,
-                onDismiss: { showLabelPicker = false },
-                showClear: true,
-                countFor: { $0.memoCount },
-                onLabelCreated: { newLabel in
-                    viewModel.allLabels.append(newLabel)
-                    selectedLabelNames.insert(newLabel.name)
-                }
-            )
-            .presentationDetents([.medium, .large])
-        }
-        .sheet(isPresented: $showProjectPicker, onDismiss: {
-            viewModel.setProjectFilters(selectedProjectIds, includeNone: selectedNoProject)
-        }) {
-            ProjectPickerModal(
-                allProjects: viewModel.allProjects,
-                selectedIds: $selectedProjectIds,
-                onDismiss: { showProjectPicker = false },
-                showClear: true,
-                includeNoProject: $selectedNoProject
-            )
-            .presentationDetents([.medium, .large])
-        }
-        .sheet(isPresented: $showDateRangePicker, onDismiss: {
-            viewModel.setDateFilter(from: dateFrom, to: dateTo)
-        }) {
-            DateRangePickerModal(
-                dateFrom: $dateFrom,
-                dateTo: $dateTo,
-                onDismiss: { showDateRangePicker = false }
-            )
-        }
         .imageAttachmentPresentation(coordinator: imageAttachment, text: $viewModel.newMemoBody)
         .overlay {
             LoadingOverlay(
@@ -382,25 +260,4 @@ struct MemoListView: View {
             )
         }
     }
-
-    // MARK: - Filter Display Labels
-
-    private var labelFilterDisplayLabel: String {
-        let count = viewModel.labelFilters.count
-        if count == 0 { return "Label" }
-        if count == 1 { return viewModel.labelFilters.first! }
-        return "\(count) Labels"
-    }
-
-    private var projectFilterDisplayLabel: String {
-        let count = viewModel.projectFilters.count + (viewModel.includeNoProject ? 1 : 0)
-        if count == 0 { return "Project" }
-        return "\(count) Projects"
-    }
-
-    private var scheduleFilterDisplayLabel: String {
-        DateFilterHelpers.displayLabel(from: viewModel.createdFrom, to: viewModel.createdTo)
-    }
-
-
 }
