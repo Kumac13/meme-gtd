@@ -3,7 +3,9 @@ import SwiftUI
 
 /// Template detail exposes only the metadata and copy capabilities it supports.
 @MainActor
-class TemplateDetailViewModel: ObservableObject, IssueMetadataManaging, IssueCopyProvider {
+class TemplateDetailViewModel: ObservableObject, IssueMetadataManaging, IssueEditing, IssueCopyProvider {
+    @Published var editingMode: IssueEditingMode = .none
+
     let templateId: Int
     var metadataIssueId: Int { templateId }
 
@@ -38,14 +40,9 @@ class TemplateDetailViewModel: ObservableObject, IssueMetadataManaging, IssueCop
 
     func metadataDidChange() async { templateStore?.needsReload = true }
 
-    func copyAllContents() {
-        guard let template else { return }
-        var text = "# \(template.title ?? "Template #\(template.id)")\n\n"
-        if !template.bodyMd.isEmpty {
-            text += template.bodyMd
-        }
-        UIPasteboard.general.string = text
-        HapticManager.notification(.success)
+    var copyAllContentsText: String? {
+        guard let template else { return nil }
+        return "# \(template.title ?? "Template #\(template.id)")\n\n" + template.bodyMd
     }
 
     // MARK: - Load
@@ -80,10 +77,17 @@ class TemplateDetailViewModel: ObservableObject, IssueMetadataManaging, IssueCop
 
     // MARK: - Update / Delete
 
-    func updateTemplate(title: String? = nil, bodyMd: String? = nil, templateTarget: String? = nil) async {
-        isSubmittingReply = true
-        defer { isSubmittingReply = false }
-        do {
+    func saveEdit(_ mode: IssueEditingMode, text: String) async -> Bool {
+        switch mode {
+        case .title: await updateTemplate(title: text)
+        case .body: await updateTemplate(bodyMd: text)
+        case .none, .comment: false
+        }
+    }
+
+    @discardableResult
+    func updateTemplate(title: String? = nil, bodyMd: String? = nil, templateTarget: String? = nil) async -> Bool {
+        await performSubmission {
             var request = UpdateTemplateRequest()
             request.title = title
             request.bodyMd = bodyMd
@@ -92,8 +96,6 @@ class TemplateDetailViewModel: ObservableObject, IssueMetadataManaging, IssueCop
             template = updated
             templateStore?.updateItem(updated)
             templateStore?.needsReload = true
-        } catch {
-            self.error = error.localizedDescription
         }
     }
 

@@ -63,6 +63,31 @@ extension IssueMetadataManaging {
 }
 
 @MainActor
+protocol IssueBookmarkManaging: IssueBookmarkProvider {
+    var isBookmarking: Bool { get set }
+    var error: String? { get set }
+    /// 本体を読み込めているか。読み込む前の操作は何もしない。
+    var isIssueLoaded: Bool { get }
+    /// 保存し、画面と一覧の store へ反映する。
+    func saveBookmark(_ isBookmarked: Bool) async throws
+}
+
+extension IssueBookmarkManaging {
+    func toggleBookmark() async {
+        guard isIssueLoaded else { return }
+        isBookmarking = true
+        defer { isBookmarking = false }
+        do {
+            try await saveBookmark(!isBookmarked)
+            HapticManager.impact(.light)
+        } catch {
+            self.error = error.localizedDescription
+            HapticManager.notification(.error)
+        }
+    }
+}
+
+@MainActor
 protocol IssueRelationManaging: IssueLinkProvider {
     var relationIssueId: Int { get }
     var dataSources: DataSourceProvider { get }

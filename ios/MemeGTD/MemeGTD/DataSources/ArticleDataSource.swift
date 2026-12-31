@@ -18,15 +18,21 @@ protocol ArticleDataSource: CommentHistoryPreparing {
     func deleteArticle(id: Int) async throws
 }
 
+/// Standalone の記事は保存・閲覧・削除だけに対応する。`LocalArticleDataSource` が
+/// 実装しない操作はここに落ちるので、接続ではなくモードが理由だと伝える。
 extension ArticleDataSource {
-    func createArticle(_ request: CreateManualArticleRequest) async throws -> Article { throw OfflineReadOnlyError() }
-    func updateArticle(id: Int, _ request: UpdateArticleRequest) async throws -> Article { throw OfflineReadOnlyError() }
-    func bookmarkArticle(id: Int) async throws -> Article { throw OfflineReadOnlyError() }
-    func unbookmarkArticle(id: Int) async throws -> Article { throw OfflineReadOnlyError() }
-    func listComments(articleId: Int) async throws -> [Comment] { throw OfflineReadOnlyError() }
-    func createComment(articleId: Int, _ request: CreateCommentRequest) async throws -> Comment { throw OfflineReadOnlyError() }
-    func updateComment(articleId: Int, commentId: Int, _ request: UpdateCommentRequest) async throws -> Comment { throw OfflineReadOnlyError() }
-    func deleteComment(articleId: Int, commentId: Int) async throws { throw OfflineReadOnlyError() }
+    private var unsupported: Error {
+        StandaloneUnavailableError("This action is not available for articles in Standalone mode.")
+    }
+
+    func createArticle(_ request: CreateManualArticleRequest) async throws -> Article { throw unsupported }
+    func updateArticle(id: Int, _ request: UpdateArticleRequest) async throws -> Article { throw unsupported }
+    func bookmarkArticle(id: Int) async throws -> Article { throw unsupported }
+    func unbookmarkArticle(id: Int) async throws -> Article { throw unsupported }
+    func listComments(articleId: Int) async throws -> [Comment] { throw unsupported }
+    func createComment(articleId: Int, _ request: CreateCommentRequest) async throws -> Comment { throw unsupported }
+    func updateComment(articleId: Int, commentId: Int, _ request: UpdateCommentRequest) async throws -> Comment { throw unsupported }
+    func deleteComment(articleId: Int, commentId: Int) async throws { throw unsupported }
 }
 
 /// Server-backed implementation: a thin wrapper around `APIClient`.

@@ -2,15 +2,8 @@ import Combine
 import SwiftUI
 
 @MainActor
-class ArticleDetailViewModel: ObservableObject, IssueMetadataManaging, IssueRelationManaging, IssueBookmarkProvider, IssueCopyProvider, IssueJSONCopyProvider {
-    enum EditingMode: Equatable {
-        case none
-        case title
-        case body
-        case comment(Int)
-    }
-
-    @Published var editingMode: EditingMode = .none
+class ArticleDetailViewModel: ObservableObject, IssueMetadataManaging, IssueCommentManaging, IssueBookmarkManaging, IssueCopyProvider, IssueJSONCopyProvider {
+    @Published var editingMode: IssueEditingMode = .none
 
     @Published var article: Article?
     @Published var isLoading: Bool = false
@@ -19,10 +12,6 @@ class ArticleDetailViewModel: ObservableObject, IssueMetadataManaging, IssueRela
     @Published var activityLogs: [ActivityLogEntry] = []
     @Published var comments: [Comment] = []
     let replyDraft = IssueReplyDraft()
-    var replyBody: String {
-        get { replyDraft.text }
-        set { replyDraft.text = newValue }
-    }
     @Published var isSubmittingReply: Bool = false
 
     // Activity event types to display in timeline
@@ -53,6 +42,7 @@ class ArticleDetailViewModel: ObservableObject, IssueMetadataManaging, IssueRela
     // Shared detail capabilities
     var issueTypeLabel: String { "article" }
     var isBookmarked: Bool { article?.isBookmarked ?? false }
+    var isIssueLoaded: Bool { article != nil }
     var issueLabels: [String] { article?.labels ?? [] }
 
     private let routeId: Int
@@ -108,7 +98,7 @@ class ArticleDetailViewModel: ObservableObject, IssueMetadataManaging, IssueRela
 
     func applyArticle(_ article: Article, comments: [Comment], activities: [ActivityLogEntry]) {
         self.article = article
-        if dataSources.syncScheduler == nil { self.comments = comments }
+        applyCommentHistory(comments)
         self.activityLogs = activities
     }
 
@@ -124,49 +114,41 @@ class ArticleDetailViewModel: ObservableObject, IssueMetadataManaging, IssueRela
 
     func relationDidChange() async { await loadActivityLog() }
 
-    // MARK: - Bookmark
+    // MARK: - Shared detail hooks
 
-    func toggleBookmark() async {
-        guard let current = article else { return }
-        isBookmarking = true
-        defer { isBookmarking = false }
-        do {
-            let updated = current.isBookmarked
-                ? try await dataSources.articles.unbookmarkArticle(id: articleId)
-                : try await dataSources.articles.bookmarkArticle(id: articleId)
-            article = updated
-            articleStore?.needsReload = true
-            HapticManager.impact(.light)
-        } catch {
-            self.error = error.localizedDescription
-            HapticManager.notification(.error)
+    func saveBookmark(_ isBookmarked: Bool) async throws {
+        article = isBookmarked
+            ? try await dataSources.articles.bookmarkArticle(id: articleId)
+            : try await dataSources.articles.unbookmarkArticle(id: articleId)
+        articleStore?.needsReload = true
+    }
+
+    var commentClient: IssueCommentClient {
+        let source = dataSources.articles
+        let id = articleId
+        return IssueCommentClient(
+            prepareHistory: { try await source.prepareCommentHistory(issueId: id) },
+            list: { try await source.listComments(articleId: id) },
+            create: { try await source.createComment(articleId: id, $0) },
+            update: { try await source.updateComment(articleId: id, commentId: $0, $1) },
+            delete: { try await source.deleteComment(articleId: id, commentId: $0) }
+        )
+    }
+
+    func saveEdit(_ mode: IssueEditingMode, text: String) async -> Bool {
+        switch mode {
+        case .title: await updateArticle(title: text)
+        case .body: await updateArticle(bodyMd: text)
+        case .comment(let id): await updateComment(id, bodyMd: text)
+        case .none: false
         }
     }
 
     // MARK: - Article and comments
 
-    func submitEdit() async {
-        let draft = replyBody
-        let mode = editingMode
-        let saved: Bool
-        switch mode {
-        case .title: saved = await updateArticle(title: draft)
-        case .body: saved = await updateArticle(bodyMd: draft)
-        case .comment(let id): saved = await updateComment(id, bodyMd: draft)
-        case .none: return
-        }
-        if saved, editingMode == mode, replyBody == draft {
-            replyBody = ""
-            editingMode = .none
-        }
-    }
-
     @discardableResult
     func updateArticle(title: String? = nil, bodyMd: String? = nil) async -> Bool {
-        guard !isSubmittingReply else { return false }
-        isSubmittingReply = true
-        defer { isSubmittingReply = false }
-        do {
+        await performSubmission {
             let updated = try await dataSources.articles.updateArticle(
                 id: articleId,
                 UpdateArticleRequest(title: title, bodyMd: bodyMd)
@@ -174,82 +156,14 @@ class ArticleDetailViewModel: ObservableObject, IssueMetadataManaging, IssueRela
             article = updated
             articleStore?.needsReload = true
             if bodyMd != nil { Task { await loadIssueLinks() } }
-            HapticManager.notification(.success)
-            return true
-        } catch {
-            self.error = error.localizedDescription
-            HapticManager.notification(.error)
-            return false
         }
-    }
-
-    private func fetchCommentHistory() async throws -> [Comment] {
-        if dataSources.syncScheduler != nil {
-            try await dataSources.articles.prepareCommentHistory(issueId: articleId)
-            return []
-        }
-        return try await dataSources.articles.listComments(articleId: articleId)
     }
 
     private func loadComments() async {
         do {
-            let history = try await fetchCommentHistory()
-            if dataSources.syncScheduler == nil { comments = history }
+            applyCommentHistory(try await fetchCommentHistory())
         } catch {
             // Non-critical in offline read-only mode.
-        }
-    }
-
-    func addComment() async -> Bool {
-        let body = replyBody.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !isSubmittingReply, !body.isEmpty else { return false }
-        isSubmittingReply = true
-        defer { isSubmittingReply = false }
-        do {
-            let comment = try await dataSources.articles.createComment(
-                articleId: articleId,
-                CreateCommentRequest(bodyMd: body)
-            )
-            if dataSources.syncScheduler == nil { comments.append(comment) }
-            replyBody = ""
-            Task { await loadIssueLinks() }
-            HapticManager.notification(.success)
-            return true
-        } catch {
-            self.error = error.localizedDescription
-            HapticManager.notification(.error)
-            return false
-        }
-    }
-
-    @discardableResult
-    func updateComment(_ commentId: Int, bodyMd: String) async -> Bool {
-        guard !isSubmittingReply else { return false }
-        isSubmittingReply = true
-        defer { isSubmittingReply = false }
-        do {
-            let updated = try await dataSources.articles.updateComment(
-                articleId: articleId,
-                commentId: commentId,
-                UpdateCommentRequest(bodyMd: bodyMd)
-            )
-            if let index = comments.firstIndex(where: { $0.id == commentId }), comments[index] != updated {
-                comments[index] = updated
-            }
-            Task { await loadIssueLinks() }
-            return true
-        } catch {
-            self.error = error.localizedDescription
-            return false
-        }
-    }
-
-    func deleteComment(_ commentId: Int) async {
-        do {
-            try await dataSources.articles.deleteComment(articleId: articleId, commentId: commentId)
-            comments.removeAll { $0.id == commentId }
-        } catch {
-            self.error = error.localizedDescription
         }
     }
 
@@ -300,23 +214,8 @@ class ArticleDetailViewModel: ObservableObject, IssueMetadataManaging, IssueRela
         return sections.joined(separator: "\n\n")
     }
 
-    func copyAllContents() {
-        guard let text = copyAllContentsText else { return }
-        UIPasteboard.general.string = text
-        HapticManager.notification(.success)
-    }
-
     var copyAllContentsJSONText: String? {
         guard let article else { return nil }
         return IssueCopyJSONEncoder.string(item: article, comments: comments)
-    }
-
-    func copyAllContentsWithJSON() {
-        guard let text = copyAllContentsJSONText else {
-            HapticManager.notification(.error)
-            return
-        }
-        UIPasteboard.general.string = text
-        HapticManager.notification(.success)
     }
 }

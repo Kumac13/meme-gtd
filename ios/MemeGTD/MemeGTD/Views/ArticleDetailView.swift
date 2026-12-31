@@ -15,9 +15,10 @@ struct ArticleDetailView: View {
     @StateObject private var viewModel: ArticleDetailViewModel
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
-    @State private var showDeleteConfirm: Bool = false
-    @StateObject private var linkedIssueNavigation = DeferredSheetActionCoordinator<IssueLink>()
-    @State private var showCopiedFeedback: Bool = false
+    @State private var confirmation: ConfirmationRequest?
+    /// 情報シート。確認と移動は、閉じ切ってから行う。
+    @StateObject private var infoSheet = DeferredSheetActionCoordinator<() -> Void>()
+    @State private var toastMessage: String?
     @State private var imageAttachment = ImageAttachmentCoordinator()
     @ObservedObject private var connectivity = ConnectivityMonitor.shared
 
@@ -37,11 +38,8 @@ struct ArticleDetailView: View {
         self._viewModel = StateObject(wrappedValue: ArticleDetailViewModel(articleId: articleId))
     }
 
-    private var isEditingOnlineOnly: Bool {
-        switch viewModel.editingMode {
-        case .none, .comment: false
-        default: isOfflineReadOnly
-        }
+    private var unavailableActions: Set<IssueDetailAction> {
+        .unavailableForArticle(isReadOnly: isOfflineReadOnly, appMode: Settings.shared.appMode)
     }
 
     var body: some View {
@@ -131,10 +129,9 @@ struct ArticleDetailView: View {
                             pending: delivery.parentPending,
                             emptyText: "No content available.",
                             copyText: article.bodyMd,
-                            mutationsDisabled: isOfflineReadOnly,
+                            mutationsDisabled: unavailableActions.contains(.editBody),
                             onEdit: article.origin == .manual ? {
-                                viewModel.replyBody = article.bodyMd
-                                viewModel.editingMode = .body
+                                viewModel.beginEditing(.body, text: article.bodyMd)
                             } : nil,
                             onIssueTap: { id, type in
                                 onNavigateToLinkedIssue?(id, type, "", nil)
@@ -143,18 +140,15 @@ struct ArticleDetailView: View {
                         )
 
                         // === Timeline: Comments + activities interleaved ===
-                        if !delivery.historyAvailable {
-                            Text("Earlier replies have not been downloaded.")
-                                .font(.footnote).foregroundStyle(.secondary)
-                        }
+                        IssueHistoryNotice(delivery: delivery)
                         IssueTimeline(
                             entries: viewModel.timelineEntries,
                             issueId: viewModel.articleId,
                             pendingComments: delivery.pendingComments,
-                            deletionDisabled: isOfflineReadOnly,
+                            mutationsDisabled: unavailableActions.contains(.editComment),
+                            deletionDisabled: unavailableActions.contains(.deleteComment),
                             onEditComment: { comment in
-                                viewModel.replyBody = comment.bodyMd
-                                viewModel.editingMode = .comment(comment.id)
+                                viewModel.beginEditing(.comment(comment.id), text: comment.bodyMd)
                             },
                             onDeleteComment: { comment in
                                 Task { await viewModel.deleteComment(comment.id) }
@@ -181,56 +175,18 @@ struct ArticleDetailView: View {
             .background(Color.menuBackground)
             .scrollDismissesKeyboard(.immediately)
             .scrollEdgeEffectStyle(.soft, for: .vertical)
-            .refreshable {
-                await withCheckedContinuation { continuation in
-                    Task { @MainActor in
-                        HapticManager.impact(.medium)
-
-                        let start = Date()
-                        let sync = await dataSources.syncScheduler?.refresh()
-                        let result = await viewModel.fetchArticle()
-
-                        let elapsed = Date().timeIntervalSince(start)
-                        let remaining = 0.75 - elapsed
-                        if remaining > 0 {
-                            try? await Task.sleep(nanoseconds: UInt64(remaining * 1_000_000_000))
-                        }
-
-                        if let (article, comments, activities) = result {
-                            viewModel.applyArticle(article, comments: comments, activities: activities)
-                        }
-                        HapticManager.notification(result == nil || sync?.errors.isEmpty == false ? .error : .success)
-                        continuation.resume()
-                    }
-                }
-            }
+            .issueRefreshable(
+                scheduler: dataSources.syncScheduler,
+                fetch: viewModel.fetchArticle,
+                apply: { article, comments, activities in viewModel.applyArticle(article, comments: comments, activities: activities) }
+            )
             .safeAreaBar(edge: .bottom) {
                 IssueDetailComposer(
-                    draft: viewModel.replyDraft,
+                    viewModel: viewModel,
                     imageAttachment: imageAttachment,
-                    placeholder: viewModel.editingMode == .none ? "Add a comment..." : "Edit...",
-                    disabled: viewModel.article == nil || isEditingOnlineOnly,
-                    submitting: viewModel.isSubmittingReply,
-                    notice: viewModel.editingMode == .none ? nil : "Editing",
-                    onDismissNotice: {
-                        viewModel.editingMode = .none
-                        viewModel.replyBody = ""
-                    },
-                    onExpand: {
-                        scrollActions.composerDidExpand()
-                    },
-                    onSubmit: {
-                        switch viewModel.editingMode {
-                        case .title, .body, .comment:
-                            Task { await viewModel.submitEdit() }
-                        case .none:
-                            Task {
-                                if await viewModel.addComment() {
-                                    scrollActions.submissionDidComplete()
-                                }
-                            }
-                        }
-                    }
+                    disabled: viewModel.article == nil || unavailableActions.contains(viewModel.editingMode.action),
+                    onExpand: { scrollActions.composerDidExpand() },
+                    onCommentPosted: { scrollActions.submissionDidComplete() }
                 )
                 .padding(.horizontal, 16)
                 .padding(.bottom, 10)
@@ -240,54 +196,35 @@ struct ArticleDetailView: View {
             title: toolbarTitle,
             showsPending: delivery.hasPending,
             onMenuTap: onMenuTap,
-            onInfoTap: { linkedIssueNavigation.present() }
+            onInfoTap: { infoSheet.present() }
         )
-        .alert("Could not complete the action", isPresented: Binding(
-            get: { viewModel.error != nil },
-            set: { if !$0 { viewModel.error = nil } }
-        )) { Button("OK") { viewModel.error = nil } } message: { Text(viewModel.error ?? "") }
+        .issueDetailErrorAlert($viewModel.error)
         .commentCreationSheet(draft: $commentCreationDraft) {
             Task { await viewModel.loadArticle() }
         }
         .sheet(
-            isPresented: $linkedIssueNavigation.isPresented,
-            onDismiss: {
-                linkedIssueNavigation.performPending { link in
-                    let target = link.targetIssue
-                    let commentId = link.originIssueId == target.id ? link.originCommentId : nil
-                    onNavigateToLinkedIssue?(target.id, target.type, target.title, commentId)
-                }
-            }
+            isPresented: $infoSheet.isPresented,
+            onDismiss: { infoSheet.performPending { $0() } }
         ) {
             IssueInfoSheet(
                 viewModel: viewModel,
-                showCopiedFeedback: $showCopiedFeedback,
                 bookmarkProvider: viewModel,
                 linkProvider: viewModel,
                 copyProvider: viewModel,
                 jsonCopyProvider: viewModel,
-                isReadOnly: isOfflineReadOnly,
+                disabledActions: unavailableActions,
+                onCopied: { toastMessage = "Copied!" },
                 onEditTitle: editTitleAction,
-                onDelete: { showDeleteConfirm = true },
-                onNavigateToIssue: { target in
-                    linkedIssueNavigation.requestAfterDismiss(target)
+                onDelete: { infoSheet.requestAfterDismiss { confirmation = deleteConfirmation } },
+                onNavigateToIssue: { link in
+                    infoSheet.requestAfterDismiss { link.open(with: onNavigateToLinkedIssue) }
                 },
                 labelCountKeyPath: \.articleCount
             )
             .presentationDetents([.fraction(0.7), .large])
         }
-        .alert("Delete Article", isPresented: $showDeleteConfirm) {
-            Button("Cancel", role: .cancel) {}
-            Button("Delete", role: .destructive) {
-                Task {
-                    if await viewModel.deleteArticle() {
-                        dismiss()
-                    }
-                }
-            }
-        } message: {
-            Text("Are you sure you want to delete this article? This action cannot be undone.")
-        }
+        .confirmationModal($confirmation)
+        .feedbackToast($toastMessage)
         .overlay {
             LoadingOverlay(
                 isPresented: viewModel.isLoading && viewModel.article == nil,
@@ -316,6 +253,21 @@ struct ArticleDetailView: View {
         }
     }
 
+    private var deleteConfirmation: ConfirmationRequest {
+        ConfirmationRequest(
+            title: "Delete Article",
+            message: "Are you sure you want to delete this article? This action cannot be undone.",
+            confirmLabel: "Delete",
+            role: .destructive
+        ) {
+            Task {
+                if await viewModel.deleteArticle() {
+                    dismiss()
+                }
+            }
+        }
+    }
+
     // MARK: - Toolbar title
 
     private var toolbarTitle: String {
@@ -328,8 +280,7 @@ struct ArticleDetailView: View {
         guard viewModel.article?.origin == .manual else { return nil }
         return {
             guard let article = viewModel.article else { return }
-            viewModel.replyBody = article.title
-            viewModel.editingMode = .title
+            viewModel.beginEditing(.title, text: article.title)
         }
     }
 

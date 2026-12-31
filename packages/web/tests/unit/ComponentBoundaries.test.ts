@@ -160,18 +160,39 @@ describe('shared component boundaries (web)', () => {
 });
 
 describe('shared component boundaries (iOS)', () => {
-  it('keeps task conversion confirmation on the common modal', () => {
-    const task = source(iosApp, 'Views/TaskDetailView.swift');
-    expect(task).toContain('.confirmationModal($conversionConfirmation)');
-    expect(task).toContain('ConfirmationRequest(');
-  });
-
   // CI（web-ci.yml）で唯一自動実行される iOS 境界チェック。
   // Xcode 側の同等チェックは MemeGTDTests/ComponentBoundaryTests.swift。
   const swiftFiles = listFiles(iosApp, ['.swift']);
 
   it('scans a sane number of Swift files', () => {
     expect(swiftFiles.length).toBeGreaterThan(50);
+  });
+
+  it('keeps every confirmation on the common modal', () => {
+    // 実行前の確認は必ず Cancel を持つ。独自の .alert や .confirmationDialog で確認を書かせない。
+    for (const pattern of ['Button("Cancel", role: .cancel)', '.confirmationDialog(']) {
+      expectOwnedBy(iosApp, swiftFiles, pattern, ['Views/Components/Foundation/ConfirmationModal.swift']);
+    }
+    const confirming = swiftFiles.filter((file) =>
+      (file.startsWith('Views/') && file.endsWith('DetailView.swift')) || file === 'Views/SettingsView.swift');
+    expect(confirming.length).toBeGreaterThanOrEqual(5);
+    for (const file of confirming) {
+      expect(source(iosApp, file), `${file} must use .confirmationModal`).toContain('.confirmationModal(');
+      expect(source(iosApp, file), `${file} must use ConfirmationRequest`).toContain('ConfirmationRequest(');
+    }
+  });
+
+  it('keeps pull-to-refresh on the shared modifiers', () => {
+    expectOwnedBy(iosApp, swiftFiles, '.refreshable {', ['Views/Components/Issue/IssueRefreshable.swift']);
+  });
+
+  it('shows copy completion on the detail view, not in the closing info sheet', () => {
+    expect(source(iosApp, 'Views/Components/IssueInfoSheet.swift')).not.toContain('Copied!');
+    const details = swiftFiles.filter((file) => file.startsWith('Views/') && file.endsWith('DetailView.swift'));
+    expect(details.length).toBeGreaterThanOrEqual(4);
+    for (const file of details) {
+      expect(source(iosApp, file), `${file} must use .feedbackToast`).toContain('.feedbackToast(');
+    }
   });
 
   it('keeps every list ViewModel on IssueListStateProviding (including future ones)', () => {
@@ -189,6 +210,49 @@ describe('shared component boundaries (iOS)', () => {
     expect(detailViewModels.length).toBeGreaterThanOrEqual(4);
     for (const file of detailViewModels) {
       expect(source(iosApp, file), `${file} must adopt IssueMetadataManaging`).toContain('IssueMetadataManaging');
+    }
+  });
+
+  it('keeps detail ViewModels off their own editing, comment, bookmark and copy code', () => {
+    // 編集・コメント・Bookmark・コピーは Protocols/ の default implementation が所有する。
+    const detailViewModels = swiftFiles.filter((file) => file.endsWith('DetailViewModel.swift'));
+    expect(detailViewModels.length).toBeGreaterThanOrEqual(4);
+    for (const file of detailViewModels) {
+      const contents = source(iosApp, file);
+      expect(contents, `${file} must adopt IssueEditing or IssueCommentManaging`)
+        .toMatch(/IssueEditing,|IssueCommentManaging/);
+      for (const pattern of [
+        'func submitEdit(', 'func addComment(', 'func updateComment(', 'func deleteComment(',
+        'func fetchCommentHistory(', 'func toggleBookmark(', 'func copyAllContents', 'UIPasteboard',
+        'isSubmittingReply = true', 'enum EditingMode',
+      ]) {
+        expect(contents, `${file} must not own '${pattern}' — use the shared protocols`).not.toContain(pattern);
+      }
+    }
+  });
+
+  it('keeps editing state, errors, notices and link navigation out of detail views', () => {
+    const details = swiftFiles.filter((file) => file.startsWith('Views/') && file.endsWith('DetailView.swift'));
+    expect(details.length).toBeGreaterThanOrEqual(4);
+    for (const file of details) {
+      const contents = source(iosApp, file);
+      expect(contents, `${file} must use .issueDetailErrorAlert`).toContain('.issueDetailErrorAlert(');
+      for (const pattern of [
+        '.alert(', 'enum EditingMode', '@State private var editing', '"Editing ', '"Edit title',
+        'Earlier replies have not', 'originCommentId',
+      ]) {
+        expect(contents, `${file} must not own '${pattern}'`).not.toContain(pattern);
+      }
+    }
+  });
+
+  it('keeps info sheet rows on the shared rows', () => {
+    const sheet = source(iosApp, 'Views/Components/IssueInfoSheet.swift');
+    for (const pattern of ['IssueInfoRow(', 'IssueInfoIconLabel(', 'IssueInfoEditLabel(']) {
+      expect(sheet).toContain(pattern);
+    }
+    for (const pattern of ['.padding(.vertical, 14)', 'Divider().padding(', 'Text("Edit")', 'Text("None")']) {
+      expect(sheet, `IssueInfoSheet must not own '${pattern}' — use IssueInfoRows.swift`).not.toContain(pattern);
     }
   });
 

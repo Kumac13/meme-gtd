@@ -47,9 +47,9 @@ struct ArticleListView: View {
         }
         .contentMargins(.bottom, IssueListSwitcher.height, for: .scrollContent)
         .issueListRefreshable(scheduler: dataSources.syncScheduler) {
-            if let response = await viewModel.fetchArticles() {
-                viewModel.applyArticles(response)
-            }
+            guard let response = await viewModel.fetchArticles() else { return false }
+            viewModel.applyArticles(response)
+            return true
         }
         .safeAreaInset(edge: .top) {
             VStack(spacing: 0) {

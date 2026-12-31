@@ -75,6 +75,11 @@ struct IssueLink: Identifiable, Codable {
 
     var displayLabel: String { typeFromCurrentIssue?.displayLabel ?? "Source of" }
     var iconName: String { typeFromCurrentIssue?.iconName ?? "arrow.turn.down.right" }
+
+    /// リンク先を開く。リンクの元になったコメントがリンク先にあれば、その位置まで開く。
+    func open(with navigate: ((Int, String, String, Int?) -> Void)?) {
+        navigate?(targetIssue.id, targetIssue.type, targetIssue.title, originIssueId == targetIssue.id ? originCommentId : nil)
+    }
 }
 
 nonisolated struct IssueReferenceTitles: Hashable {

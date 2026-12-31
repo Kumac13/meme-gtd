@@ -289,8 +289,10 @@ class MemoListViewModel: ObservableObject, IssueListStateProviding {
     }
 
     /// Schedule の表示に必要な全件を取得し、古いメモから表示する。
-    func loadAllMemos() async {
-        guard let store else { return }
+    /// 全件を反映できたら true。
+    @discardableResult
+    func loadAllMemos() async -> Bool {
+        guard let store else { return false }
         logger.info("loadAllMemos called")
         isLoading = true
         defer { isLoading = false }
@@ -308,15 +310,18 @@ class MemoListViewModel: ObservableObject, IssueListStateProviding {
             referenceRevision += 1
 
             logger.info("loadAllMemos done: count=\(memos.count)")
+            return true
         } catch is CancellationError {
             logger.info("loadAllMemos cancelled")
+            return false
         } catch {
             if Task.isCancelled {
                 logger.info("loadAllMemos cancelled (URLError)")
-                return
+                return false
             }
             self.error = error.localizedDescription
             logger.error("loadAllMemos error: \(error.localizedDescription)")
+            return false
         }
     }
 

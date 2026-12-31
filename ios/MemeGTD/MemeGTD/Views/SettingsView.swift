@@ -14,7 +14,7 @@ struct SettingsView: View {
     // Standalone -> Server is one-way (confirm before applying); Server ->
     // Standalone is not supported (blocked dialog in every build; DEBUG adds
     // a dev-only escape button for verification).
-    @State private var showServerSwitchConfirm: Bool = false
+    @State private var serverSwitchConfirmation: ConfirmationRequest?
     @State private var confirmedServerSwitch: Bool = false
     @State private var showStandaloneSwitchBlocked: Bool = false
     @State private var devStandaloneSwitchConfirmed: Bool = false
@@ -79,7 +79,13 @@ struct SettingsView: View {
                         if oldValue == .standalone && newValue == .server && !confirmedServerSwitch {
                             isRevertingModeChange = true
                             appMode = .standalone
-                            showServerSwitchConfirm = true
+                            serverSwitchConfirmation = ConfirmationRequest(
+                                title: "Switch to Server?",
+                                message: "All data on this device will be uploaded to the server, then the app will switch to Server mode. This cannot be undone. If the upload fails, nothing changes and you can try again.",
+                                confirmLabel: "Switch",
+                                role: .destructive,
+                                onConfirm: { startMigrationFlow() }
+                            )
                             return
                         }
                         confirmedServerSwitch = false
@@ -100,14 +106,7 @@ struct SettingsView: View {
                         dataSources.storageSettingDidChange()
                         HapticManager.impact(.light)
                     }
-                    .alert("Switch to Server?", isPresented: $showServerSwitchConfirm) {
-                        Button("Cancel", role: .cancel) {}
-                        Button("Switch", role: .destructive) {
-                            startMigrationFlow()
-                        }
-                    } message: {
-                        Text("All data on this device will be uploaded to the server, then the app will switch to Server mode. This cannot be undone. If the upload fails, nothing changes and you can try again.")
-                    }
+                    .confirmationModal($serverSwitchConfirmation)
                     .alert("Cannot Switch to Standalone", isPresented: $showStandaloneSwitchBlocked) {
                         Button("OK", role: .cancel) {}
                         #if DEBUG

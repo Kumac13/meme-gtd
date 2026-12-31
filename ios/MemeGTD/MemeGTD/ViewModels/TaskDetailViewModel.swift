@@ -2,16 +2,13 @@ import Combine
 import SwiftUI
 
 @MainActor
-class TaskDetailViewModel: ObservableObject, IssueMetadataManaging, IssueRelationManaging, IssueBookmarkProvider, IssueCopyProvider, IssueJSONCopyProvider {
+class TaskDetailViewModel: ObservableObject, IssueMetadataManaging, IssueCommentManaging, IssueBookmarkManaging, IssueCopyProvider, IssueJSONCopyProvider {
     @Published var task: TaskItem?
     @Published var comments: [Comment] = []
     @Published var isLoading: Bool = false
     @Published var error: String?
+    @Published var editingMode: IssueEditingMode = .none
     let replyDraft = IssueReplyDraft()
-    var replyBody: String {
-        get { replyDraft.text }
-        set { replyDraft.text = newValue }
-    }
     @Published var isSubmittingReply: Bool = false
     @Published var isBookmarking: Bool = false
     @Published var activityLogs: [ActivityLogEntry] = []
@@ -46,6 +43,7 @@ class TaskDetailViewModel: ObservableObject, IssueMetadataManaging, IssueRelatio
     // Shared detail capabilities
     var issueTypeLabel: String { "task" }
     var isBookmarked: Bool { task?.isBookmarked ?? false }
+    var isIssueLoaded: Bool { task != nil }
     var issueLabels: [String] { task?.labels ?? [] }
 
     let taskId: Int
@@ -69,8 +67,7 @@ class TaskDetailViewModel: ObservableObject, IssueMetadataManaging, IssueRelatio
 
         do {
             task = try await dataSources.tasks.getTask(id: taskId)
-            let commentList = try await fetchCommentHistory()
-            if dataSources.syncScheduler == nil { comments = commentList }
+            applyCommentHistory(try await fetchCommentHistory())
         } catch {
             self.error = error.localizedDescription
         }
@@ -100,7 +97,7 @@ class TaskDetailViewModel: ObservableObject, IssueMetadataManaging, IssueRelatio
 
     func applyTask(_ task: TaskItem, comments: [Comment], activities: [ActivityLogEntry]) {
         self.task = task
-        if dataSources.syncScheduler == nil { self.comments = comments }
+        applyCommentHistory(comments)
         self.activityLogs = activities
     }
 
@@ -116,36 +113,43 @@ class TaskDetailViewModel: ObservableObject, IssueMetadataManaging, IssueRelatio
 
     func relationDidChange() async { await loadActivityLog() }
 
-    // MARK: - Bookmark
+    // MARK: - Shared detail hooks
 
-    func toggleBookmark() async {
-        guard let currentTask = task else { return }
-        isBookmarking = true
+    func saveBookmark(_ isBookmarked: Bool) async throws {
+        let updated: TaskItem = isBookmarked
+            ? try await dataSources.tasks.bookmarkTask(id: taskId)
+            : try await dataSources.tasks.unbookmarkTask(id: taskId)
+        task = updated
+        taskStore?.updateItem(updated)
+        taskStore?.needsReload = true
+    }
 
-        do {
-            let updated: TaskItem = currentTask.isBookmarked
-                ? try await dataSources.tasks.unbookmarkTask(id: taskId)
-                : try await dataSources.tasks.bookmarkTask(id: taskId)
-            task = updated
-            taskStore?.updateItem(updated)
-            taskStore?.needsReload = true
-            HapticManager.impact(.light)
-        } catch {
-            self.error = error.localizedDescription
-            HapticManager.notification(.error)
+    var commentClient: IssueCommentClient {
+        let source = dataSources.tasks
+        let id = taskId
+        return IssueCommentClient(
+            prepareHistory: { try await source.prepareCommentHistory(issueId: id) },
+            list: { try await source.listComments(taskId: id) },
+            create: { try await source.createComment(taskId: id, $0) },
+            update: { try await source.updateComment(taskId: id, commentId: $0, $1) },
+            delete: { try await source.deleteComment(taskId: id, commentId: $0) }
+        )
+    }
+
+    func saveEdit(_ mode: IssueEditingMode, text: String) async -> Bool {
+        switch mode {
+        case .title: await updateTask(title: text)
+        case .body: await updateTask(bodyMd: text)
+        case .comment(let id): await updateComment(id, bodyMd: text)
+        case .none: false
         }
-
-        isBookmarking = false
     }
 
     // MARK: - Update Task
 
     @discardableResult
     func updateTask(title: String? = nil, bodyMd: String? = nil, status: String? = nil) async -> Bool {
-        guard !isSubmittingReply else { return false }
-        isSubmittingReply = true
-        defer { isSubmittingReply = false }
-        do {
+        await performSubmission {
             let request = UpdateTaskRequest(title: title, bodyMd: bodyMd, status: status)
             let updated: TaskItem = try await dataSources.tasks.updateTask(
                 id: taskId,
@@ -166,70 +170,6 @@ class TaskDetailViewModel: ObservableObject, IssueMetadataManaging, IssueRelatio
             if bodyMd != nil {
                 await loadIssueLinks()
             }
-            HapticManager.notification(.success)
-            return true
-        } catch {
-            self.error = error.localizedDescription
-            HapticManager.notification(.error)
-            return false
-        }
-    }
-
-    private func fetchCommentHistory() async throws -> [Comment] {
-        if dataSources.syncScheduler != nil {
-            try await dataSources.tasks.prepareCommentHistory(issueId: taskId)
-            return []
-        }
-        return try await dataSources.tasks.listComments(taskId: taskId)
-    }
-
-    // MARK: - Comments
-
-    func addComment() async -> Bool {
-        let body = replyBody.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !isSubmittingReply, !body.isEmpty else { return false }
-
-        isSubmittingReply = true
-        defer { isSubmittingReply = false }
-
-        do {
-            let request = CreateCommentRequest(bodyMd: body)
-            let comment: Comment = try await dataSources.tasks.createComment(
-                taskId: taskId,
-                request
-            )
-            if dataSources.syncScheduler == nil { comments.append(comment) }
-            replyBody = ""
-            HapticManager.notification(.success)
-            Task { await loadIssueLinks() }
-            return true
-        } catch {
-            self.error = error.localizedDescription
-            HapticManager.notification(.error)
-            return false
-        }
-    }
-
-    @discardableResult
-    func updateComment(_ commentId: Int, bodyMd: String) async -> Bool {
-        guard !isSubmittingReply else { return false }
-        isSubmittingReply = true
-        defer { isSubmittingReply = false }
-        do {
-            let request = UpdateCommentRequest(bodyMd: bodyMd)
-            let updated: Comment = try await dataSources.tasks.updateComment(
-                taskId: taskId,
-                commentId: commentId,
-                request
-            )
-            if let index = comments.firstIndex(where: { $0.id == commentId }), comments[index] != updated {
-                comments[index] = updated
-            }
-            Task { await loadIssueLinks() }
-            return true
-        } catch {
-            self.error = error.localizedDescription
-            return false
         }
     }
 
@@ -274,12 +214,7 @@ class TaskDetailViewModel: ObservableObject, IssueMetadataManaging, IssueRelatio
         comments[index] = original.withBody(next)
 
         do {
-            let request = UpdateCommentRequest(bodyMd: next)
-            let updated: Comment = try await dataSources.tasks.updateComment(
-                taskId: taskId,
-                commentId: commentId,
-                request
-            )
+            let updated = try await commentClient.update(commentId, UpdateCommentRequest(bodyMd: next))
             if let idx = comments.firstIndex(where: { $0.id == commentId }) {
                 comments[idx] = updated
             }
@@ -287,18 +222,6 @@ class TaskDetailViewModel: ObservableObject, IssueMetadataManaging, IssueRelatio
             comments[index] = original
             self.error = error.localizedDescription
             HapticManager.notification(.error)
-        }
-    }
-
-    func deleteComment(_ commentId: Int) async {
-        do {
-            try await dataSources.tasks.deleteComment(
-                taskId: taskId,
-                commentId: commentId
-            )
-            comments.removeAll { $0.id == commentId }
-        } catch {
-            self.error = error.localizedDescription
         }
     }
 
@@ -357,36 +280,13 @@ class TaskDetailViewModel: ObservableObject, IssueMetadataManaging, IssueRelatio
 
     // MARK: - Copy All Contents
 
-    func copyAllContents() {
-        guard let task = task else { return }
-
-        var text = "# \(task.title)\n\n"
-        if !task.bodyMd.isEmpty {
-            text += task.bodyMd
-        }
-
-        if !comments.isEmpty {
-            text += "\n\n## Comments\n"
-            for comment in comments {
-                text += "\n---\n\n\(comment.bodyMd)"
-            }
-        }
-
-        UIPasteboard.general.string = text
-        HapticManager.notification(.success)
+    var copyAllContentsText: String? {
+        guard let task else { return nil }
+        return "# \(task.title)\n\n" + task.bodyMd + commentsCopySection
     }
 
     var copyAllContentsJSONText: String? {
         guard let task else { return nil }
         return IssueCopyJSONEncoder.string(item: task, comments: comments)
-    }
-
-    func copyAllContentsWithJSON() {
-        guard let text = copyAllContentsJSONText else {
-            HapticManager.notification(.error)
-            return
-        }
-        UIPasteboard.general.string = text
-        HapticManager.notification(.success)
     }
 }
