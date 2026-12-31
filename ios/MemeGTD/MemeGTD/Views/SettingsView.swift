@@ -5,7 +5,7 @@ struct SettingsView: View {
 
     @EnvironmentObject var dataSources: DataSourceProvider
 
-    @State private var apiUrl: String = Settings.shared.apiUrl ?? Settings.shared.serverPolicy.defaultApiUrl
+    @State private var apiUrl: String = Settings.shared.effectiveApiUrl
     @State private var isSaved: Bool = false
     @State private var isTestingConnection: Bool = false
     @State private var connectionStatus: ConnectionStatus = .unknown
@@ -31,6 +31,16 @@ struct SettingsView: View {
         case unknown
         case success
         case failure
+        /// Not allowed by this build's server policy; nothing was sent.
+        case refused
+
+        init(_ result: ConnectionTestResult) {
+            switch result {
+            case .connected: self = .success
+            case .failed: self = .failure
+            case .refused: self = .refused
+            }
+        }
     }
 
     enum MigrationState {
@@ -146,13 +156,7 @@ struct SettingsView: View {
                         }
 
                         if connectionStatus != .unknown {
-                            HStack(spacing: 6) {
-                                Image(systemName: connectionStatus == .success ? "checkmark.circle.fill" : "xmark.circle.fill")
-                                    .font(.system(size: 13))
-                                Text(connectionStatus == .success ? "Connected" : "Connection failed")
-                                    .font(.system(size: 13))
-                            }
-                            .foregroundColor(connectionStatus == .success ? .accent : .red)
+                            connectionStatusRow
                         }
 
                         if migrationState == .running || isPreparingMigration {
@@ -230,13 +234,7 @@ struct SettingsView: View {
 
                         // Connection status
                         if connectionStatus != .unknown {
-                            HStack(spacing: 6) {
-                                Image(systemName: connectionStatus == .success ? "checkmark.circle.fill" : "xmark.circle.fill")
-                                    .font(.system(size: 13))
-                                Text(connectionStatus == .success ? "Connected" : "Connection failed")
-                                    .font(.system(size: 13))
-                            }
-                            .foregroundColor(connectionStatus == .success ? .accent : .red)
+                            connectionStatusRow
                         }
 
                         // Buttons
@@ -320,9 +318,31 @@ struct SettingsView: View {
         .navigationBarTitleDisplayMode(.inline)
     }
 
+    private var connectionStatusRow: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Image(systemName: connectionStatus == .success ? "checkmark.circle.fill" : "xmark.circle.fill")
+                .font(.system(size: 13))
+            Text(connectionStatusText)
+                .font(.system(size: 13))
+        }
+        .foregroundColor(connectionStatus == .success ? .accent : .red)
+    }
+
+    private var connectionStatusText: String {
+        switch connectionStatus {
+        case .success: "Connected"
+        case .refused: Settings.shared.serverPolicy.refusalMessage
+        case .failure, .unknown: "Connection failed"
+        }
+    }
+
     private func saveSettings() {
         if Settings.shared.effectiveApiUrl != apiUrl {
-            Settings.shared.apiUrl = apiUrl
+            guard Settings.shared.saveApiUrl(apiUrl) else {
+                connectionStatus = .refused
+                HapticManager.notification(.error)
+                return
+            }
             ConnectivityMonitor.shared.checkEndpoint()
             NotificationCenter.default.post(name: .serverEndpointChanged, object: nil)
         }
@@ -343,11 +363,11 @@ struct SettingsView: View {
         let client = APIClient(baseUrl: apiUrl)
 
         Task {
-            let success = await client.testConnection()
+            let result = await client.testConnection()
             await MainActor.run {
-                connectionStatus = success ? .success : .failure
+                connectionStatus = ConnectionStatus(result)
                 isTestingConnection = false
-                HapticManager.notification(success ? .success : .error)
+                HapticManager.notification(result == .connected ? .success : .error)
             }
         }
     }
@@ -373,16 +393,20 @@ struct SettingsView: View {
     /// succeeds (runMigration); any failure leaves Standalone untouched.
     private func startMigrationFlow() {
         migrationError = nil
+        guard Settings.shared.saveApiUrl(apiUrl) else {
+            connectionStatus = .refused
+            HapticManager.notification(.error)
+            return
+        }
         connectionStatus = .unknown
         isPreparingMigration = true
-        Settings.shared.apiUrl = apiUrl
 
         Task {
-            let success = await APIClient.shared.testConnection()
+            let result = await APIClient.shared.testConnection()
             await MainActor.run {
                 isPreparingMigration = false
-                connectionStatus = success ? .success : .failure
-                if success {
+                connectionStatus = ConnectionStatus(result)
+                if result == .connected {
                     runMigration()
                 } else {
                     HapticManager.notification(.error)

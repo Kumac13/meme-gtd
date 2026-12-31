@@ -9,7 +9,7 @@ enum APIError: Error, LocalizedError {
     case networkError(Error)
     case serverError(Int, String?)
     case decodingError(Error)
-    /// The development build refused a server outside its test environment.
+    /// The development build refused a server its policy does not allow.
     /// Carries no URL: paths and queries may hold personal data.
     case destinationNotAllowed
 
@@ -26,7 +26,7 @@ enum APIError: Error, LocalizedError {
         case .decodingError(let error):
             return "Failed to parse response: \(error.localizedDescription)"
         case .destinationNotAllowed:
-            return "This development build only connects to test servers."
+            return "This development build is not allowed to connect to this server."
         }
     }
 }
@@ -45,6 +45,15 @@ extension Notification.Name {
 
     /// Posted when an API request fails at the transport level without an HTTP response.
     nonisolated static let apiServerUnreachable = Notification.Name("APIClientServerUnreachable")
+}
+
+/// Outcome of a manual connection test. A refused destination never left the
+/// device, so it must not look like a network failure.
+nonisolated enum ConnectionTestResult: Equatable {
+    case connected
+    /// This build's server policy does not allow the URL; nothing was sent.
+    case refused
+    case failed
 }
 
 class APIClient {
@@ -67,12 +76,12 @@ class APIClient {
     }
 
     /// Every request goes through here: a restricted (development) build
-    /// refuses a destination outside its test environment before anything is
-    /// sent, and refuses redirects that leave it. Release passes no delegate,
+    /// refuses a destination its policy does not allow before anything is
+    /// sent, and refuses redirects to one. Release passes no delegate,
     /// so its transport is unchanged.
     private func send(_ request: URLRequest) async throws -> (Data, URLResponse) {
         guard let url = request.url, serverPolicy.allows(url) else {
-            logger.error("Blocked a request outside the test environment")
+            logger.error("Blocked a request to a server this build does not allow")
             throw APIError.destinationNotAllowed
         }
         return try await session.data(for: request, delegate: redirectGuard)
@@ -365,9 +374,9 @@ class APIClient {
         return try await post(path: "/api/articles", body: request)
     }
 
-    func testConnection() async -> Bool {
+    func testConnection() async -> ConnectionTestResult {
         guard let url = URL(string: "\(baseUrl)/api/articles") else {
-            return false
+            return .failed
         }
         var request = humanRequest(url: url)
         request.httpMethod = "GET"
@@ -375,11 +384,13 @@ class APIClient {
         do {
             let (_, response) = try await send(request)
             if let httpResponse = response as? HTTPURLResponse {
-                return httpResponse.statusCode == 200
+                return httpResponse.statusCode == 200 ? .connected : .failed
             }
-            return false
+            return .failed
+        } catch APIError.destinationNotAllowed {
+            return .refused
         } catch {
-            return false
+            return .failed
         }
     }
 }

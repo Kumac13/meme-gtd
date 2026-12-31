@@ -78,7 +78,7 @@ iOS の変更をユーザーが試す場合は ios-deploy の対象指定に従�
 ## 環境メモ
 
 - デプロイメントターゲット iOS 26.2 / Swift 5 言語モード
-- Bundle ID と App Group は構成ごとに [README](README.md#開発版と日常版) を参照。本体・共有拡張で同一構成の設定とDBを共有する。Debug の通信は test-env スキルのテスト環境に限定する。
+- Bundle ID と App Group は構成ごとに [README](README.md#開発版と日常版) を参照。本体・共有拡張で同一構成の設定とDBを共有する。Debug の接続先は既定で `localhost:3001` だけ。ビルド時に `MEMEGTD_TEST_SERVER_URL` で明示した接続先も使える。
 - カラーは `Shared/Colors.swift` の定義を使用、UI文言は英語（Webと統一）
 - ShareExtension のメモリ上限 120MB。実機での API 接続は Tailscale VPN が前提
 - Simulator の DB 確認: `xcrun simctl get_app_container "iPhone 17" name.kumac.MemeGTD.dev groups` でコンテナパスを取得し `sqlite3 <path>/Library/Application\ Support/MemeGTD/local.sqlite ".tables"`

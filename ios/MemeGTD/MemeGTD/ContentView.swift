@@ -152,9 +152,9 @@ struct ContentView: View {
         Settings.shared.apiUrl = apiUrl
 
         Task {
-            let success = await APIClient.shared.testConnection()
+            let result = await APIClient.shared.testConnection()
             await MainActor.run {
-                connectionStatus = success ? .success : .failure
+                connectionStatus = result == .connected ? .success : .failure
                 isTestingConnection = false
             }
         }

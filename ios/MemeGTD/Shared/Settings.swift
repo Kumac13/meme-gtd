@@ -19,7 +19,8 @@ class Settings {
     // (per build configuration: Debug = development app, Release = everyday app).
     private let appGroupIdentifier: String
 
-    /// Servers this build may talk to (Debug: test environment only).
+    /// Servers this build may talk to (Debug: test environment and the
+    /// server named at build time).
     let serverPolicy: ServerDestinationPolicy
 
     private var userDefaults: UserDefaults? {
@@ -52,6 +53,15 @@ class Settings {
         set {
             userDefaults?.set(newValue, forKey: apiUrlKey)
         }
+    }
+
+    /// Stores a server URL the user entered. Returns false, leaving the stored
+    /// URL alone, when this build may not connect to it: `effectiveApiUrl`
+    /// would otherwise silently use another server than the one entered.
+    func saveApiUrl(_ url: String) -> Bool {
+        guard serverPolicy.allows(url) else { return false }
+        apiUrl = url
+        return true
     }
 
     /// Storage Mode (offline support plan Phase 8). First-read resolution
@@ -96,8 +106,8 @@ class Settings {
     static let defaultApiUrl = "http://localhost:3001"
 
     // Get API URL with fallback to default. A development build ignores a
-    // stored or launch-argument URL outside its test environment, so every
-    // caller (requests, attachments, per-server DB) stays on a test server.
+    // stored or launch-argument URL its policy does not allow, so every caller
+    // (requests, attachments, per-server DB) stays on an allowed server.
     var effectiveApiUrl: String {
         guard serverPolicy.isRestricted else { return apiUrl ?? Settings.defaultApiUrl }
         if let apiUrl, serverPolicy.allows(apiUrl) { return apiUrl }
