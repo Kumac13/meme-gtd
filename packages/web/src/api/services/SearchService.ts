@@ -17,6 +17,10 @@ export class SearchService {
      * @param label Filter by label names (comma-separated, OR logic)
      * @param bookmarked Filter by bookmarked status (set to "true" to show only bookmarked)
      * @param order Sort order by updated_at
+     * @param projectId Filter by project ID(s). Supports comma-separated values for OR logic (e.g., 1,2,3). Use "none" to filter issues not assigned to any project. Can be combined: "none,1".
+     * @param scheduledFrom Only tasks whose scheduled date (or actual start date when unscheduled) is on or after this date (YYYY-MM-DD)
+     * @param scheduledTo Only tasks whose scheduled date (or actual start date when unscheduled) is on or before this date (YYYY-MM-DD)
+     * @param origin Only articles of this origin: saved from the web or created manually
      * @returns any Default Response
      * @throws ApiError
      */
@@ -29,6 +33,10 @@ export class SearchService {
         label?: string,
         bookmarked?: string,
         order: 'asc' | 'desc' = 'desc',
+        projectId?: string,
+        scheduledFrom?: string,
+        scheduledTo?: string,
+        origin?: 'web' | 'manual',
     ): CancelablePromise<{
         /**
          * Search results grouped by issue
@@ -117,6 +125,10 @@ export class SearchService {
                 'label': label,
                 'bookmarked': bookmarked,
                 'order': order,
+                'projectId': projectId,
+                'scheduledFrom': scheduledFrom,
+                'scheduledTo': scheduledTo,
+                'origin': origin,
             },
             errors: {
                 400: `Default Response`,

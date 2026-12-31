@@ -8,6 +8,7 @@ import {
 import type Database from 'better-sqlite3';
 import { searchByKeyword, searchKeywordPage } from 'meme-gtd-db';
 import type { TaskStatus } from 'meme-gtd-shared';
+import { ValidationError } from '../errors/index.js';
 import type {
   KeywordSearchQuery,
   SearchExportRequest,
@@ -109,16 +110,28 @@ export async function keywordSearchHandler(
   request: FastifyRequest<{ Querystring: KeywordSearchQuery }>,
   reply: FastifyReply
 ) {
-  const { q, limit, offset, types, status, label, bookmarked, order } = request.query;
+  const {
+    q, limit, offset, types, status, label, bookmarked, order, projectId, scheduledFrom, scheduledTo, origin,
+  } = request.query;
   const db = request.server.db;
 
   const typeFilter = types ? types.split(',').map((t) => t.trim()).filter(Boolean) : undefined;
   const labelFilter = label ? label.split(',').map((l) => l.trim()).filter(Boolean) : undefined;
+  const projects = projectId ? projectId.split(',').map((p) => p.trim()).filter(Boolean) : [];
+  const projectIds = projects.filter((p) => p !== 'none').map(Number);
+  if (projectIds.some((id) => !Number.isInteger(id) || id <= 0)) {
+    throw new ValidationError('projectId must be a comma-separated list of positive integers or "none"');
+  }
   const page = searchKeywordPage(db, q, {
     types: typeFilter,
     status,
     labels: labelFilter,
     bookmarked: bookmarked === 'true' ? true : undefined,
+    projectIds,
+    includeNoProject: projects.includes('none'),
+    scheduledFrom,
+    scheduledTo,
+    origin,
     order,
     limit,
     offset,

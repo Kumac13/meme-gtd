@@ -1,4 +1,4 @@
-import { parseIssueIdQuery } from 'meme-gtd-shared';
+import { parseIssueIdQuery, type ArticleOrigin } from 'meme-gtd-shared';
 import type Database from 'better-sqlite3';
 import { listComments } from './memoRepository.js';
 
@@ -27,6 +27,16 @@ export interface KeywordSearchOptions {
   status?: string;
   labels?: string[];
   bookmarked?: boolean;
+  /** いずれかの Project に属する Issue に絞る（OR）。 */
+  projectIds?: number[];
+  /** true のとき、どの Project にも属さない Issue も対象にする（projectIds とは OR）。 */
+  includeNoProject?: boolean;
+  /** 予定日（なければ実績の開始日）がこの日以降の Task に絞る（YYYY-MM-DD）。 */
+  scheduledFrom?: string;
+  /** 予定日（なければ実績の開始日）がこの日以前の Task に絞る（YYYY-MM-DD）。 */
+  scheduledTo?: string;
+  /** Article の出所で絞る。 */
+  origin?: ArticleOrigin;
   order?: 'asc' | 'desc';
   limit?: number;
   offset?: number;
@@ -88,8 +98,31 @@ export const searchKeywordPage = (
 
   const bookmarkedFilter = options.bookmarked ? 'AND i.is_bookmarked = 1' : '';
 
-  const extraFilters = `${typesFilter} ${statusFilter} ${labelFilter} ${bookmarkedFilter}`;
-  const extraParams = [...typesParams, ...statusParams, ...labelParams];
+  // 以下は一覧（taskRepository / articleRepository）の同名の条件と同じ意味にする。
+  const projectParams = options.projectIds ?? [];
+  const projectConditions: string[] = [];
+  if (projectParams.length > 0) {
+    projectConditions.push(`i.id IN (SELECT issue_id FROM project_items WHERE project_id IN (${projectParams.map(() => '?').join(', ')}))`);
+  }
+  if (options.includeNoProject) {
+    projectConditions.push('i.id NOT IN (SELECT issue_id FROM project_items)');
+  }
+  const projectFilter = projectConditions.length > 0 ? `AND (${projectConditions.join(' OR ')})` : '';
+
+  const scheduledDate = "DATE(COALESCE(i.scheduled_start, i.actual_start), 'localtime')";
+  const scheduledFilter = [
+    options.scheduledFrom ? `AND ${scheduledDate} >= ?` : '',
+    options.scheduledTo ? `AND ${scheduledDate} <= ?` : '',
+  ].join(' ');
+  const scheduledParams = [options.scheduledFrom, options.scheduledTo].filter((date): date is string => !!date);
+
+  const originFilter = options.origin ? 'AND i.origin = ?' : '';
+  const originParams = options.origin ? [options.origin] : [];
+
+  const extraFilters = `${typesFilter} ${statusFilter} ${labelFilter} ${bookmarkedFilter} ${projectFilter} ${scheduledFilter} ${originFilter}`;
+  const extraParams = [
+    ...typesParams, ...statusParams, ...labelParams, ...projectParams, ...scheduledParams, ...originParams,
+  ];
 
   const issueMatches = `
     SELECT i.id, i.type, i.title, i.body_md, i.status,

@@ -12,6 +12,11 @@ export const KeywordSearchQuerySchema = z.object({
   label: z.string().optional().describe('Filter by label names (comma-separated, OR logic)'),
   bookmarked: z.string().optional().describe('Filter by bookmarked status (set to "true" to show only bookmarked)'),
   order: z.enum(['asc', 'desc']).default('desc').describe('Sort order by updated_at'),
+  // 生成される Web クライアントは位置引数なので、新しい条件は末尾に足す。
+  projectId: z.string().optional().describe('Filter by project ID(s). Supports comma-separated values for OR logic (e.g., 1,2,3). Use "none" to filter issues not assigned to any project. Can be combined: "none,1".'),
+  scheduledFrom: z.string().date().optional().describe('Only tasks whose scheduled date (or actual start date when unscheduled) is on or after this date (YYYY-MM-DD)'),
+  scheduledTo: z.string().date().optional().describe('Only tasks whose scheduled date (or actual start date when unscheduled) is on or before this date (YYYY-MM-DD)'),
+  origin: z.enum(['web', 'manual']).optional().describe('Only articles of this origin: saved from the web or created manually'),
 });
 
 export type KeywordSearchQuery = z.infer<typeof KeywordSearchQuerySchema>;

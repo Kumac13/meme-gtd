@@ -433,5 +433,19 @@ describe('meme-gtd MCP server', () => {
       const memosOnly = await env.ok('keyword_search', { q: 'gardening', types: ['memo'] });
       assert.deepEqual(memosOnly.results.map((result: { id: number }) => result.id), [memo.id]);
     });
+
+    it('narrows a keyword search by project, schedule and article origin', async () => {
+      const { task: inside } = await env.ok('create_task', { title: 'narrowing inside', scheduledStart: '2026-03-10T12:00:00' });
+      await env.ok('add_project_item', { projectId: project.id, issueId: inside.id });
+      const { task: outside } = await env.ok('create_task', { title: 'narrowing outside', scheduledStart: '2026-05-10T12:00:00' });
+      const search = async (filters: Record<string, unknown>) =>
+        (await env.ok('keyword_search', { q: 'narrowing', ...filters })).results.map((result: { id: number }) => result.id);
+
+      assert.deepEqual(await search({ projectIds: [project.id] }), [inside.id]);
+      assert.deepEqual(await search({ noProject: true }), [outside.id]);
+      assert.deepEqual(await search({ scheduledTo: '2026-03-31' }), [inside.id]);
+      assert.deepEqual(await search({ scheduledFrom: '2026-04-01' }), [outside.id]);
+      assert.deepEqual(await search({ origin: 'web' }), []);
+    });
   });
 });

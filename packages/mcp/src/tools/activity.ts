@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import { defineTool, csv, type ToolContext } from '../toolkit.js';
-import { ActivityLogEntry, CompletedTaskEntry, KeywordSearchResult, EVENT_TYPES, id, dateOnly, labelsFilter, pageOutput } from '../schemas.js';
+import { defineTool, csv, projectFilter, type ToolContext } from '../toolkit.js';
+import { ActivityLogEntry, CompletedTaskEntry, KeywordSearchResult, EVENT_TYPES, id, dateOnly, labelsFilter, projectIdsFilter, noProjectFilter, pageOutput } from '../schemas.js';
 
 const entriesOutput = { entries: z.array(ActivityLogEntry) };
 const limit = () => z.number().int().min(1).max(200).default(50).describe('Maximum number of entries to return (default 50, max 200).');
@@ -84,6 +84,11 @@ export function registerActivityTools(context: ToolContext): void {
       status: z.string().min(1).optional().describe('Only issues in this task status (e.g. "next", "done").'),
       labels: labelsFilter,
       bookmarked: z.literal(true).optional().describe('Set true to return only bookmarked issues.'),
+      projectIds: projectIdsFilter,
+      noProject: noProjectFilter,
+      scheduledFrom: dateOnly().optional().describe('Only tasks scheduled on or after this date (YYYY-MM-DD). Uses the actual start date for unscheduled tasks.'),
+      scheduledTo: dateOnly().optional().describe('Only tasks scheduled on or before this date (YYYY-MM-DD). Uses the actual start date for unscheduled tasks.'),
+      origin: z.enum(['web', 'manual']).optional().describe('Only articles of this origin. "web": saved from a web page. "manual": written by hand.'),
       order: z.enum(['asc', 'desc']).optional().describe('Sort by last update. Default "desc".'),
       limit: z.number().int().min(1).max(100).default(20).describe('Maximum number of results (default 20, max 100).'),
       offset: z.number().int().min(0).default(0).describe('Number of results to skip.'),
@@ -95,6 +100,10 @@ export function registerActivityTools(context: ToolContext): void {
       status: args.status,
       label: csv(args.labels),
       bookmarked: args.bookmarked,
+      projectId: projectFilter(args.projectIds, args.noProject),
+      scheduledFrom: args.scheduledFrom,
+      scheduledTo: args.scheduledTo,
+      origin: args.origin,
       order: args.order,
       limit: args.limit,
       offset: args.offset,
