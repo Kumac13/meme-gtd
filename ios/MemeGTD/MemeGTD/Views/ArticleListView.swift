@@ -12,30 +12,15 @@ struct ArticleListView: View {
     @EnvironmentObject var dataSources: DataSourceProvider
     @StateObject private var viewModel = ArticleListViewModel()
     @State private var showCopyDialog: Bool = false
-    @State private var showOriginPicker = false
-    @State private var showLabelPicker = false
-    @State private var selectedLabels: Set<String> = []
-    @State private var showProjectPicker = false
-    @State private var selectedProjects: Set<Int> = []
-    @State private var selectedNoProject = false
-
-    private var hasActiveFilters: Bool {
-        !viewModel.searchQuery.isEmpty || viewModel.originFilter != "all" ||
-        !viewModel.labelFilters.isEmpty || !viewModel.projectFilters.isEmpty ||
-        viewModel.includeNoProject || viewModel.bookmarkFilter
-    }
 
     var body: some View {
         StandardIssueList(
+            viewModel: viewModel,
             items: articleStore.articles,
-            hasMore: articleStore.hasMore,
             onSelect: { article in
                 navigationPath.append(
                     ArticleRoute(articleId: article.id, initialTitle: article.title)
                 )
-            },
-            onLoadMore: {
-                await viewModel.loadOlderArticles()
             }
         ) { article in
             ArticleCell(
@@ -46,46 +31,22 @@ struct ArticleListView: View {
             )
         }
         .contentMargins(.bottom, IssueListSwitcher.height, for: .scrollContent)
-        .issueListRefreshable(scheduler: dataSources.syncScheduler) {
-            guard let response = await viewModel.fetchArticles() else { return false }
-            viewModel.applyArticles(response)
-            return true
-        }
+        .issueListRefreshable(scheduler: dataSources.syncScheduler, action: viewModel.refresh)
         .safeAreaInset(edge: .top) {
             VStack(spacing: 0) {
                 IssueListFilterBar {
-                    FilterPill(
-                        label: viewModel.originFilter == "all" ? "Origin" : viewModel.originFilter.capitalized,
-                        isActive: viewModel.originFilter != "all"
-                    ) {
-                        showOriginPicker = true
-                    }
-
-                    FilterPill(
-                        label: viewModel.labelFilters.isEmpty ? "Labels" : "\(viewModel.labelFilters.count) Labels",
-                        isActive: !viewModel.labelFilters.isEmpty
-                    ) {
-                        selectedLabels = viewModel.labelFilters
-                        showLabelPicker = true
-                    }
-
-                    FilterPill(
-                        label: viewModel.projectFilters.isEmpty && !viewModel.includeNoProject ? "Projects" : "Projects ✓",
-                        isActive: !viewModel.projectFilters.isEmpty || viewModel.includeNoProject
-                    ) {
-                        selectedProjects = viewModel.projectFilters
-                        selectedNoProject = viewModel.includeNoProject
-                        showProjectPicker = true
-                    }
-
-                    FilterPill(
-                        label: viewModel.bookmarkFilter ? "Bookmarked" : "Bookmark",
-                        isActive: viewModel.bookmarkFilter,
-                        activeColor: .accent
-                    ) {
-                        viewModel.bookmarkFilter.toggle()
-                        viewModel.applyFilters()
-                    }
+                    IssueChoiceFilterPill(
+                        title: "Origin",
+                        options: ["all", "web", "manual"],
+                        selected: viewModel.originFilter,
+                        pillLabel: viewModel.originFilter == "all" ? "Origin" : nil,
+                        isActive: viewModel.originFilter != "all",
+                        label: { $0.capitalized },
+                        onSelect: viewModel.setOriginFilter
+                    )
+                    IssueLabelFilterPill(viewModel: viewModel, countFor: \.articleCount)
+                    IssueProjectFilterPill(viewModel: viewModel)
+                    IssueBookmarkFilterPill(viewModel: viewModel)
                 }
             }
         }
@@ -100,31 +61,11 @@ struct ArticleListView: View {
                 searchPlaceholder: "Search articles...",
                 onSearch: { viewModel.search() },
                 searchBarAction: {
-                    IssueListExportButton(
-                        isVisible: !articleStore.articles.isEmpty && hasActiveFilters,
-                        isExporting: viewModel.isExporting,
-                        action: {
-                            showCopyDialog = true
-                        }
-                    )
+                    IssueListExportButton(viewModel: viewModel) { showCopyDialog = true }
                 }
             )
         }
-        .sheet(isPresented: $showCopyDialog) {
-            CopyOptionsSheet(
-                isPresented: $showCopyDialog,
-                isExporting: viewModel.isExporting,
-                onCopyResults: {
-                    showCopyDialog = false
-                    Task { await viewModel.exportAndCopy(includeComments: false) }
-                },
-                onCopyWithComments: {
-                    showCopyDialog = false
-                    Task { await viewModel.exportAndCopy(includeComments: true) }
-                }
-            )
-            .presentationDetents([.height(220)])
-        }
+        .issueListCopy(isPresented: $showCopyDialog, viewModel: viewModel)
         .sheet(isPresented: $creation.isChooserPresented, onDismiss: creation.chooserDidDismiss) {
             TemplateChooserSheet(
                 target: .article,
@@ -148,42 +89,11 @@ struct ArticleListView: View {
                 onDismiss: creation.dismissForm
             )
         }
-        .sheet(isPresented: $showOriginPicker) {
-            originPickerSheet
-                .presentationDetents([.medium])
-        }
-        .sheet(isPresented: $showLabelPicker, onDismiss: { viewModel.labelFilters = selectedLabels; viewModel.applyFilters() }) {
-            LabelPickerModal(
-                allLabels: viewModel.allLabels,
-                selectedNames: $selectedLabels,
-                onDismiss: { showLabelPicker = false },
-                showClear: true,
-                countFor: { $0.articleCount },
-                onLabelCreated: { label in viewModel.allLabels.append(label); selectedLabels.insert(label.name) }
-            )
-            .presentationDetents([.medium, .large])
-        }
-        .sheet(isPresented: $showProjectPicker, onDismiss: { viewModel.projectFilters = selectedProjects; viewModel.includeNoProject = selectedNoProject; viewModel.applyFilters() }) {
-            ProjectPickerModal(
-                allProjects: viewModel.allProjects,
-                selectedIds: $selectedProjects,
-                onDismiss: { showProjectPicker = false },
-                showClear: true,
-                includeNoProject: $selectedNoProject
-            )
-            .presentationDetents([.medium, .large])
-        }
-        .overlay(alignment: .top) {
-            if viewModel.showCopiedFeedback {
-                FeedbackToast(message: "Copied!")
-            }
-        }
-        .animation(.easeInOut(duration: 0.2), value: viewModel.showCopiedFeedback)
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: articleStore.needsReload) { _, needsReload in
             if needsReload {
                 articleStore.needsReload = false
-                Task { await viewModel.loadArticles() }
+                viewModel.reload()
             }
         }
         .issueListSearchLifecycle(isSearching: isSearching)
@@ -194,30 +104,13 @@ struct ArticleListView: View {
             )
         }
         .onReceive(NotificationCenter.default.publisher(for: .syncEngineDidChangeData).receive(on: DispatchQueue.main)) { _ in
-            Task { await viewModel.loadArticles() }
+            viewModel.reload()
         }
         .task {
             viewModel.store = articleStore
             viewModel.dataSources = dataSources
-            if articleStore.articles.isEmpty {
-                await viewModel.loadArticles()
-            }
-            await viewModel.loadFilterData()
+            await viewModel.loadIfNeeded()
+            await viewModel.loadFilterOptions()
         }
-    }
-
-    private var originPickerSheet: some View {
-        SingleChoiceFilterSheet(
-            title: "Origin",
-            options: ["all", "web", "manual"],
-            selected: viewModel.originFilter,
-            label: { $0 == "all" ? "All" : $0.capitalized },
-            onSelect: { origin in
-                viewModel.originFilter = origin
-                viewModel.applyFilters()
-                showOriginPicker = false
-            },
-            onDismiss: { showOriginPicker = false }
-        )
     }
 }

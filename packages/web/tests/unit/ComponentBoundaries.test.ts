@@ -195,13 +195,42 @@ describe('shared component boundaries (iOS)', () => {
     }
   });
 
-  it('keeps every list ViewModel on IssueListStateProviding (including future ones)', () => {
+  it('keeps list ViewModels off their own loading, filter and copy code (including future ones)', () => {
+    // 読み込みの順番、失敗、検索の抜粋、選択肢、コピーは共通の default implementation が所有する。
     const listViewModels = swiftFiles.filter((file) => file.endsWith('ListViewModel.swift'));
     expect(listViewModels.length).toBeGreaterThanOrEqual(4);
     for (const file of listViewModels) {
       const contents = source(iosApp, file);
-      expect(contents, `${file} must adopt IssueListStateProviding`).toContain('IssueListStateProviding');
-      expect(contents, `${file} must load more via performLoadMore`).toContain('performLoadMore');
+      expect(contents, `${file} must adopt IssueListFiltering or IssueListStateProviding`)
+        .toMatch(/IssueList(Filtering|StateProviding) \{/);
+      for (const pattern of [
+        'func reload(', 'func load(', 'func refresh(', 'func loadMore(', 'func search(', 'func exportAndCopy(',
+        'isLoading = true', 'isLoadingMore = true', 'keywordSearch(', 'listLabels(', 'listProjects(',
+        '"label"', '"projectId"', '"bookmarked"', 'UIPasteboard',
+      ]) {
+        expect(contents, `${file} must not own '${pattern}' — use the shared protocols`).not.toContain(pattern);
+      }
+    }
+  });
+
+  it('keeps list views on the shared filters, load errors and copy flow (including future ones)', () => {
+    // 失敗の表示、絞り込みボタンと選択シート、コピーは共通部品が所有する。
+    const listViews = swiftFiles.filter((file) => file.startsWith('Views/') && file.endsWith('ListView.swift'));
+    expect(listViews.length).toBeGreaterThanOrEqual(4);
+    for (const file of listViews) {
+      const contents = source(iosApp, file);
+      expect(contents, `${file} must use IssueListFilterBar`).toContain('IssueListFilterBar {');
+      if (!contents.includes('StandardIssueList(')) {
+        for (const error of ['loadError', 'loadMoreError']) {
+          expect(contents, `${file} must show ${error}`).toContain(`IssueListLoadError(message: viewModel.${error})`);
+        }
+      }
+      for (const pattern of [
+        ' FilterPill(', 'LabelPickerModal(', 'ProjectPickerModal(', 'DateRangePickerModal(',
+        'SingleChoiceFilterSheet(', 'CopyOptionsSheet(', '"Copied!"',
+      ]) {
+        expect(contents, `${file} must not own '${pattern}' — use the shared list components`).not.toContain(pattern);
+      }
     }
   });
 

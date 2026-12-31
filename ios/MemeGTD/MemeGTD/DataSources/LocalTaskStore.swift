@@ -30,7 +30,7 @@ nonisolated enum LocalTaskStore {
     // MARK: - List query
 
     /// Query items understood by GET /api/tasks, as built by
-    /// TaskListViewModel.buildListQueryItems (plus the bare `search` the
+    /// TaskListViewModel.query (plus the bare `search` the
     /// link-picker uses).
     struct ListQuery {
         var limit: Int?
@@ -110,31 +110,9 @@ nonisolated enum LocalTaskStore {
             conditions.append(search.predicate(matching: "i.title LIKE ?"))
             arguments.append(contentsOf: [search.pattern])
         }
-        if let from = query.scheduledFrom, let to = query.scheduledTo {
-            conditions.append("""
-                ((i.scheduled_start IS NOT NULL \
-                AND DATE(i.scheduled_start, 'localtime') >= ? \
-                AND DATE(i.scheduled_start, 'localtime') <= ?) \
-                OR (i.scheduled_start IS NULL AND i.actual_start IS NOT NULL \
-                AND DATE(i.actual_start, 'localtime') >= ? \
-                AND DATE(i.actual_start, 'localtime') <= ?))
-                """)
-            arguments.append(contentsOf: [from, to, from, to])
-        } else if let from = query.scheduledFrom {
-            conditions.append("""
-                ((i.scheduled_start IS NOT NULL AND DATE(i.scheduled_start, 'localtime') >= ?) \
-                OR (i.scheduled_start IS NULL AND i.actual_start IS NOT NULL \
-                AND DATE(i.actual_start, 'localtime') >= ?))
-                """)
-            arguments.append(contentsOf: [from, from])
-        } else if let to = query.scheduledTo {
-            conditions.append("""
-                ((i.scheduled_start IS NOT NULL AND DATE(i.scheduled_start, 'localtime') <= ?) \
-                OR (i.scheduled_start IS NULL AND i.actual_start IS NOT NULL \
-                AND DATE(i.actual_start, 'localtime') <= ?))
-                """)
-            arguments.append(contentsOf: [to, to])
-        }
+        appendScheduleFilter(
+            from: query.scheduledFrom, to: query.scheduledTo, conditions: &conditions, arguments: &arguments
+        )
 
         let whereClause = conditions.joined(separator: " AND ")
 
@@ -162,6 +140,22 @@ nonisolated enum LocalTaskStore {
             limit: query.limit ?? total,
             offset: query.offset
         )
+    }
+
+    /// 予定日で絞る。予定のない Task は実績の開始日で判定する。一覧とキーワード検索で共有する。
+    static func appendScheduleFilter(
+        from: String?, to: String?,
+        conditions: inout [String], arguments: inout [DatabaseValueConvertible]
+    ) {
+        let date = "DATE(COALESCE(i.scheduled_start, i.actual_start), 'localtime')"
+        if let from {
+            conditions.append("\(date) >= ?")
+            arguments.append(from)
+        }
+        if let to {
+            conditions.append("\(date) <= ?")
+            arguments.append(to)
+        }
     }
 
     // MARK: - Task rows

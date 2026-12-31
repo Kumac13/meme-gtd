@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.82.0 - 2026-12-31
+
+### New Features
+
+- `GET /api/search/keyword` に、一覧と同じ条件の `projectId`、`scheduledFrom`、`scheduledTo`、`origin` を追加した。MCP の `keyword_search` でも、Project、予定日、Article の出所で絞り込める。
+
+### Bug Fixes
+
+- iOS の Memo / Task / Article / Template の一覧で、読み込みに失敗したことを表示するようにした。0件の一覧と区別できる。続きの読み込みに失敗したときも、末尾の読み込み表示を残さない。
+- iOS の一覧で、検索中も絞り込みが効くようにした。Article の Label・Project・Bookmark・Origin、Task の Project と日付、Memo の Project が対象。Memo の日付は、これまでどおり検索中は使わない。
+  - 接続先のサーバーが古いと、検索中の Project・日付・Origin は無視される。先にサーバーを更新する。
+- iOS の検索で続きを読み込んでも、先に表示した行の抜粋が消えないようにした。
+- iOS の一覧で条件を続けて変えたとき、遅れて届いた前の条件の結果や失敗が、新しい一覧に出ないようにした。
+- iOS の一覧で絞り込んだまま Templates や Settings を開いて戻ったとき、絞り込みが外れた一覧に、前に絞り込んだ行が残らないようにした。
+- iOS の一覧の絞り込みボタンの文言を、「2 Labels」「1 Project」の形に統一した。
+
+### Tests
+
+- 4つの一覧に同じ内容で当てる、失敗の表示、条件の引き渡し、古い結果の破棄、抜粋の維持のテストと、共通部品を使わない実装を検出する構造チェックを iOS と Web に追加した。
+- 検索 API と一覧 API が同じ条件で同じ結果を返すことのテストを追加した。
+- シミュレーターで失敗、0件、絞り込みボタンの表示を画像で確認した。
+
 ## 0.81.2 - 2026-12-30
 
 ### Bug Fixes

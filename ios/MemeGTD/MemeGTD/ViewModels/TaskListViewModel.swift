@@ -5,9 +5,11 @@ import SwiftUI
 private let logger = Logger(subsystem: "name.kumac.MemeGTD", category: "TaskList")
 
 @MainActor
-class TaskListViewModel: ObservableObject, IssueListStateProviding {
+class TaskListViewModel: ObservableObject, @MainActor IssueListFiltering {
     @Published var isLoading: Bool = false
     @Published var isLoadingMore: Bool = false
+    @Published var loadError: String?
+    @Published var loadMoreError: String?
     @Published var error: String?
 
     // Filters
@@ -115,274 +117,71 @@ class TaskListViewModel: ObservableObject, IssueListStateProviding {
         }
     }
 
-    var store: TaskStore?
+    @Published var store: TaskStore? { didSet { if let store { loads = store.loads } } }
 
     /// Data source seam. Views overwrite this with the app-wide provider from
     /// the environment (same wiring point as `store`).
     var dataSources = DataSourceProvider()
 
-    private let pageSize = 20
+    private(set) var loads = IssueListLoads()
+    let exportType = "tasks"
 
-    private static let dateFormatter: DateFormatter = {
-        let f = DateFormatter()
-        f.dateFormat = "yyyy-MM-dd"
-        f.locale = Locale(identifier: "en_US_POSIX")
-        return f
-    }()
+    // MARK: - Query
 
-    // MARK: - Query building
-
-    /// Whether the current request should use a search API
-    var isSearching: Bool { !searchQuery.isEmpty }
-
-    private func buildListQueryItems(offset: Int) -> [URLQueryItem] {
-        var items: [URLQueryItem] = [
-            URLQueryItem(name: "limit", value: String(pageSize)),
-            URLQueryItem(name: "offset", value: String(offset)),
-        ]
-        if let apiValue = statusFilter.apiValue {
-            items.append(URLQueryItem(name: "status", value: apiValue))
-        }
-        if !labelFilters.isEmpty {
-            items.append(URLQueryItem(name: "label", value: labelFilters.joined(separator: ",")))
-        }
-        if !projectFilters.isEmpty || includeNoProject {
-            var parts: [String] = []
-            if includeNoProject { parts.append("none") }
-            parts.append(contentsOf: projectFilters.map(String.init))
-            items.append(URLQueryItem(name: "projectId", value: parts.joined(separator: ",")))
-        }
-        if bookmarkFilter {
-            items.append(URLQueryItem(name: "bookmarked", value: "true"))
+    var query: IssueListQuery {
+        var filters = sharedFilterItems
+        if let status = statusFilter.apiValue {
+            filters.append(URLQueryItem(name: "status", value: status))
         }
         if let from = scheduledFrom {
-            items.append(URLQueryItem(name: "scheduledFrom", value: Self.dateFormatter.string(from: from)))
+            filters.append(URLQueryItem(name: "scheduledFrom", value: DateFilterHelpers.queryValue(from)))
         }
         if let to = scheduledTo {
-            items.append(URLQueryItem(name: "scheduledTo", value: Self.dateFormatter.string(from: to)))
+            filters.append(URLQueryItem(name: "scheduledTo", value: DateFilterHelpers.queryValue(to)))
         }
-        return items
+        return IssueListQuery(searchText: searchQuery.isEmpty ? nil : searchQuery, filters: filters)
     }
-
-    private func buildSearchQueryItems(offset: Int) -> [URLQueryItem] {
-        var items: [URLQueryItem] = [
-            URLQueryItem(name: "q", value: searchQuery),
-            URLQueryItem(name: "types", value: "task"),
-            URLQueryItem(name: "limit", value: String(pageSize)),
-            URLQueryItem(name: "offset", value: String(offset)),
-        ]
-        if let apiValue = statusFilter.apiValue {
-            items.append(URLQueryItem(name: "status", value: apiValue))
-        }
-        if !labelFilters.isEmpty {
-            items.append(URLQueryItem(name: "label", value: labelFilters.joined(separator: ",")))
-        }
-        if bookmarkFilter {
-            items.append(URLQueryItem(name: "bookmarked", value: "true"))
-        }
-        return items
-    }
-
-    // MARK: - Load
-
-    // MARK: - Keyword search helpers
-
-    private func fetchKeywordSearch(offset: Int) async throws -> TaskListResponse {
-        let response: KeywordSearchResponse = try await dataSources.search.keywordSearch(
-            queryItems: buildSearchQueryItems(offset: offset)
-        )
-        var infos: [Int: String] = [:]
-        for item in response.results {
-            if let snippet = item.matchSnippet(searchQuery: searchQuery) {
-                infos[item.id] = snippet
-            }
-        }
-        searchMatchInfos = infos
-        let tasks = response.results.map { $0.toTaskItem() }
-        return TaskListResponse(data: tasks, total: response.total, limit: response.limit, offset: response.offset)
-    }
-
-    // MARK: - Load
-
-    func loadTasks() async {
-        logger.info("loadTasks called")
-        isLoading = true
-        error = nil
-
-        do {
-            let response: TaskListResponse
-            if isSearching {
-                response = try await fetchKeywordSearch(offset: 0)
-            } else {
-                searchMatchInfos = [:]
-                response = try await dataSources.tasks.listTasks(
-                    queryItems: buildListQueryItems(offset: 0)
-                )
-            }
-            applyTasks(response)
-            logger.info("loadTasks done: count=\(response.data.count), total=\(response.total)")
-        } catch {
-            self.error = error.localizedDescription
-            logger.error("loadTasks error: \(error.localizedDescription)")
-        }
-
-        isLoading = false
-    }
-
-    // MARK: - Fetch without UI update (for pull-to-refresh)
-
-    func fetchTasks() async -> TaskListResponse? {
-        do {
-            if isSearching {
-                return try await fetchKeywordSearch(offset: 0)
-            }
-            return try await dataSources.tasks.listTasks(
-                queryItems: buildListQueryItems(offset: 0)
-            )
-        } catch {
-            self.error = error.localizedDescription
-            return nil
-        }
-    }
-
-    func fetchOlderTasks() async -> TaskListResponse? {
-        guard let store, store.hasMore, !isLoadingMore else { return nil }
-        do {
-            if isSearching {
-                return try await fetchKeywordSearch(offset: store.tasks.count)
-            }
-            return try await dataSources.tasks.listTasks(
-                queryItems: buildListQueryItems(offset: store.tasks.count)
-            )
-        } catch is CancellationError {
-            return nil
-        } catch {
-            self.error = error.localizedDescription
-            return nil
-        }
-    }
-
-    func applyTasks(_ response: TaskListResponse) {
-        refreshTaskHierarchy()
-        store?.setItems(response.data, total: response.total)
-    }
-
-    func applyOlderTasks(_ response: TaskListResponse) {
-        store?.appendItems(response.data, total: response.total)
-    }
-
-    func loadOlderTasks() async {
-        guard let store else { return }
-        logger.info("loadOlderTasks: hasMore=\(store.hasMore), isLoadingMore=\(self.isLoadingMore), count=\(store.tasks.count), total=\(store.total)")
-        guard store.hasMore else {
-            logger.info("loadOlderTasks skipped")
-            return
-        }
-        await performLoadMore {
-            let response: TaskListResponse
-            if isSearching {
-                response = try await fetchKeywordSearch(offset: store.tasks.count)
-            } else {
-                response = try await dataSources.tasks.listTasks(
-                    queryItems: buildListQueryItems(offset: store.tasks.count)
-                )
-            }
-            store.appendItems(response.data, total: response.total)
-            logger.info("loadOlderTasks done: count=\(store.tasks.count), total=\(store.total)")
-        }
-    }
-
-    // MARK: - Load labels for filter picker
-
-    func loadLabels() async {
-        do {
-            allLabels = try await dataSources.labels.listLabels()
-        } catch {
-            logger.error("loadLabels error: \(error.localizedDescription)")
-        }
-    }
-
-    // MARK: - Load projects for filter picker
-
-    func loadProjects() async {
-        do {
-            allProjects = try await dataSources.projects.listProjects()
-        } catch {
-            logger.error("loadProjects error: \(error.localizedDescription)")
-        }
-    }
-
-    // MARK: - Filter actions
 
     func setStatusFilter(_ status: TaskStatusFilter) {
         statusFilter = status
-        Task { await loadTasks() }
-    }
-
-    func setLabelFilters(_ labels: Set<String>) {
-        labelFilters = labels
-        Task { await loadTasks() }
-    }
-
-    func setProjectFilters(_ projectIds: Set<Int>, includeNone: Bool) {
-        projectFilters = projectIds
-        includeNoProject = includeNone
-        Task { await loadTasks() }
-    }
-
-    func toggleBookmarkFilter() {
-        bookmarkFilter.toggle()
-        Task { await loadTasks() }
+        reload()
     }
 
     func setDateFilter(from: Date?, to: Date?) {
         scheduledFrom = from
         scheduledTo = to
-        Task { await loadTasks() }
+        reload()
     }
 
-    func clearDateFilter() {
-        scheduledFrom = nil
-        scheduledTo = nil
-        Task { await loadTasks() }
+    // MARK: - Load
+
+    var items: [TaskItem] { store?.tasks ?? [] }
+    var hasMore: Bool { store?.hasMore ?? false }
+
+    func fetchPage(_ query: IssueListQuery, offset: Int) async throws -> IssueListPage<TaskItem> {
+        if query.searchText != nil {
+            return try await searchPage(query, type: "task", offset: offset) { $0.toTaskItem() }
+        }
+        let response = try await dataSources.tasks.listTasks(queryItems: query.listItems(offset: offset))
+        return IssueListPage(items: response.data, total: response.total)
     }
 
-    func search() {
-        Task { await loadTasks() }
+    func setItems(_ items: [TaskItem], total: Int) {
+        refreshTaskHierarchy()
+        store?.setItems(items, total: total)
     }
 
-    // MARK: - Copy / export search results
+    func appendItems(_ items: [TaskItem], total: Int) {
+        store?.appendItems(items, total: total)
+    }
 
-    /// Calls `POST /api/search/export` with the currently loaded task IDs and
-    /// filter snapshot, then writes the server's JSON response to the
-    /// pasteboard. Also records a `search.exported` entry in activity_log.
-    func exportAndCopy(includeComments: Bool) async {
-        guard let store, !store.tasks.isEmpty else { return }
-        let filters = SearchExportFilters(
-            query: searchQuery.isEmpty ? nil : searchQuery,
-            labels: labelFilters.isEmpty ? nil : Array(labelFilters),
-            dateFrom: scheduledFrom.map { Self.dateFormatter.string(from: $0) },
-            dateTo: scheduledTo.map { Self.dateFormatter.string(from: $0) },
-            bookmarked: bookmarkFilter ? true : nil,
-            projectIds: projectFilters.isEmpty ? nil : Array(projectFilters),
-            includeNoProject: includeNoProject ? true : nil,
-            status: statusFilter.apiValue
-        )
+    // MARK: - Copy
 
-        let matchedComments: [String: String]? = searchMatchInfos.isEmpty
-            ? nil
-            : Dictionary(
-                uniqueKeysWithValues: searchMatchInfos.map { (String($0.key), $0.value) }
-            )
-
-        let request = SearchExportRequest(
-            type: "tasks",
-            filters: filters,
-            itemIds: store.tasks.map { $0.id },
-            matchedComments: matchedComments,
-            includeComments: includeComments
-        )
-
-        await performSearchExport(request)
+    var exportFilters: SearchExportFilters {
+        var filters = sharedExportFilters
+        filters.dateFrom = scheduledFrom.map(DateFilterHelpers.queryValue)
+        filters.dateTo = scheduledTo.map(DateFilterHelpers.queryValue)
+        filters.status = statusFilter.apiValue
+        return filters
     }
 }

@@ -33,6 +33,10 @@ nonisolated final class LocalSearchDataSource: SearchDataSource {
         var status: String?
         var labels: [String] = []
         var bookmarked = false
+        var projects = ProjectFilter(nil)
+        var scheduledFrom: String?
+        var scheduledTo: String?
+        var origin: String?
         var ascending = false
 
         init(queryItems: [URLQueryItem]) {
@@ -52,6 +56,14 @@ nonisolated final class LocalSearchDataSource: SearchDataSource {
                     labels = Self.splitList(item.value)
                 case "bookmarked":
                     bookmarked = item.value == "true"
+                case "projectId":
+                    projects = ProjectFilter(item.value)
+                case "scheduledFrom":
+                    scheduledFrom = item.value
+                case "scheduledTo":
+                    scheduledTo = item.value
+                case "origin":
+                    origin = item.value
                 case "order":
                     ascending = item.value == "asc"
                 default:
@@ -79,8 +91,9 @@ nonisolated final class LocalSearchDataSource: SearchDataSource {
 
         return try await database.dbWriter.read { db in
             // Extra filters mirror searchByKeyword: types / status / labels
-            // (OR over names) / bookmarked. The label join is adapted to the
-            // local schema (issue_labels keyed by uuid + label name).
+            // (OR over names) / bookmarked / projects / schedule / origin.
+            // The label join is adapted to the local schema (issue_labels
+            // keyed by uuid + label name).
             var extraConditions: [String] = []
             var extraArguments: [DatabaseValueConvertible] = []
 
@@ -103,6 +116,16 @@ nonisolated final class LocalSearchDataSource: SearchDataSource {
             }
             if query.bookmarked {
                 extraConditions.append("i.is_bookmarked = 1")
+            }
+            query.projects.append(to: &extraConditions, arguments: &extraArguments)
+            LocalTaskStore.appendScheduleFilter(
+                from: query.scheduledFrom, to: query.scheduledTo,
+                conditions: &extraConditions, arguments: &extraArguments
+            )
+            if let origin = query.origin {
+                LocalArticleStore.appendOriginFilter(
+                    origin, conditions: &extraConditions, arguments: &extraArguments
+                )
             }
             let extraSql = extraConditions.isEmpty
                 ? ""

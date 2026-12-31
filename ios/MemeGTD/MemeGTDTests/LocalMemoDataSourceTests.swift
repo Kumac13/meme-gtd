@@ -181,14 +181,14 @@ final class LocalMemoDataSourceTests: XCTestCase {
             model.store = store
             model.dataSources = DataSourceProvider(memos: source)
 
-            await model.loadMemos()
+            await model.load()
             XCTAssertEqual(store.memos.count, 20)
             XCTAssertEqual(store.memos.first?.bodyMd, "Outside range")
             XCTAssertTrue(store.hasMore)
 
             model.createdFrom = base.addingTimeInterval(-86_400)
             model.createdTo = base.addingTimeInterval(86_400)
-            await model.reloadMemos()
+            await model.load()
 
             XCTAssertEqual(store.memos.map(\.bodyMd), (0...last).map { "Memo \($0)" })
             XCTAssertEqual(store.memos.first?.labels, ["first", "second"])

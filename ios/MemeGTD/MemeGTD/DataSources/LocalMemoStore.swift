@@ -35,7 +35,7 @@ nonisolated enum LocalMemoStore {
     // MARK: - List query
 
     /// Query items understood by GET /api/memos, as built by
-    /// MemoListViewModel.buildListQueryItems and MemoDetailViewModel.searchIssues.
+    /// MemoListViewModel.query and MemoDetailViewModel.searchIssues.
     struct ListQuery {
         var limit: Int?
         var offset = 0

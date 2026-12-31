@@ -1,8 +1,5 @@
 import Combine
-import os
 import SwiftUI
-
-private let logger = Logger(subsystem: "name.kumac.MemeGTD", category: "TemplateList")
 
 /// Target filter for the templates list (issues.template_target).
 enum TemplateTargetFilter: String, CaseIterable {
@@ -23,96 +20,56 @@ enum TemplateTargetFilter: String, CaseIterable {
 class TemplateListViewModel: ObservableObject, IssueListStateProviding {
     @Published var isLoading: Bool = false
     @Published var isLoadingMore: Bool = false
+    @Published var loadError: String?
+    @Published var loadMoreError: String?
     @Published var error: String?
 
     // Search (server-side ?search= on /api/templates)
     @Published var searchQuery: String = ""
+    @Published var searchMatchInfos: [Int: String] = [:]
     @Published var isExporting: Bool = false
     @Published var showCopiedFeedback: Bool = false
     // Target filter (?target=)
     @Published var targetFilter: TemplateTargetFilter = .all
 
-    var store: TemplateStore?
+    @Published var store: TemplateStore? { didSet { if let store { loads = store.loads } } }
 
     /// Data source seam. Views overwrite this with the app-wide provider from
     /// the environment (same wiring point as `store`).
     var dataSources = DataSourceProvider()
 
-    private let pageSize = 20
+    private(set) var loads = IssueListLoads()
 
-    // MARK: - Query building
+    // MARK: - Query
 
-    private func buildListQueryItems(offset: Int) -> [URLQueryItem] {
-        var items = [
-            URLQueryItem(name: "limit", value: String(pageSize)),
-            URLQueryItem(name: "offset", value: String(offset)),
-        ]
-        if !searchQuery.isEmpty {
-            items.append(URLQueryItem(name: "search", value: searchQuery))
-        }
-        if targetFilter != .all {
-            items.append(URLQueryItem(name: "target", value: targetFilter.rawValue))
-        }
-        return items
-    }
-
-    // MARK: - Load
-
-    func loadTemplates() async {
-        logger.info("loadTemplates called")
-        isLoading = true
-        error = nil
-
-        do {
-            let response = try await dataSources.templates.listTemplates(
-                queryItems: buildListQueryItems(offset: 0)
-            )
-            store?.setItems(response.data, total: response.total)
-            logger.info("loadTemplates done: count=\(response.data.count), total=\(response.total)")
-        } catch {
-            self.error = error.localizedDescription
-            logger.error("loadTemplates error: \(error.localizedDescription)")
-        }
-
-        isLoading = false
-    }
-
-    // MARK: - Fetch without UI update (for pull-to-refresh)
-
-    func fetchTemplates() async -> TemplateListResponse? {
-        do {
-            return try await dataSources.templates.listTemplates(
-                queryItems: buildListQueryItems(offset: 0)
-            )
-        } catch {
-            self.error = error.localizedDescription
-            return nil
-        }
-    }
-
-    func applyTemplates(_ response: TemplateListResponse) {
-        store?.setItems(response.data, total: response.total)
-    }
-
-    func loadOlderTemplates() async {
-        guard let store else { return }
-        guard store.hasMore else { return }
-        await performLoadMore {
-            let response = try await dataSources.templates.listTemplates(
-                queryItems: buildListQueryItems(offset: store.templates.count)
-            )
-            store.appendItems(response.data, total: response.total)
-        }
-    }
-
-    // MARK: - Search / filter
-
-    func search() {
-        Task { await loadTemplates() }
+    /// Template はキーワード検索の対象外なので、検索語も一覧 API の条件として送る。
+    var query: IssueListQuery {
+        var filters: [URLQueryItem] = []
+        if !searchQuery.isEmpty { filters.append(URLQueryItem(name: "search", value: searchQuery)) }
+        if targetFilter != .all { filters.append(URLQueryItem(name: "target", value: targetFilter.rawValue)) }
+        return IssueListQuery(filters: filters)
     }
 
     func setTargetFilter(_ filter: TemplateTargetFilter) {
         targetFilter = filter
-        Task { await loadTemplates() }
+        reload()
+    }
+
+    // MARK: - Load
+
+    var items: [Template] { store?.templates ?? [] }
+    var hasMore: Bool { store?.hasMore ?? false }
+
+    func fetchPage(_ query: IssueListQuery, offset: Int) async throws -> IssueListPage<Template> {
+        let response = try await dataSources.templates.listTemplates(queryItems: query.listItems(offset: offset))
+        return IssueListPage(items: response.data, total: response.total)
+    }
+
+    func setItems(_ items: [Template], total: Int) {
+        store?.setItems(items, total: total)
+    }
+
+    func appendItems(_ items: [Template], total: Int) {
+        store?.appendItems(items, total: total)
     }
 }

@@ -6,6 +6,7 @@ class ArticleStore: ObservableObject {
     @Published var articles: [Article] = []
     @Published var total: Int = 0
     @Published var needsReload: Bool = false
+    let loads = IssueListLoads()
 
     var hasMore: Bool { articles.count < total }
 

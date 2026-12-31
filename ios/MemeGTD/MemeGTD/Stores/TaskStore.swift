@@ -6,6 +6,7 @@ class TaskStore: ObservableObject {
     @Published var tasks: [TaskItem] = []
     @Published var total: Int = 0
     @Published var needsReload: Bool = false
+    let loads = IssueListLoads()
 
     var hasMore: Bool { tasks.count < total }
 

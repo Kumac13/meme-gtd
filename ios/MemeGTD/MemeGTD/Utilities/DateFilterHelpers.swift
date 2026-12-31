@@ -19,6 +19,18 @@ struct DateFilterHelpers {
         return fmt
     }()
 
+    private static let queryFormatter: DateFormatter = {
+        let fmt = DateFormatter()
+        fmt.dateFormat = "yyyy-MM-dd"
+        fmt.locale = Locale(identifier: "en_US_POSIX")
+        return fmt
+    }()
+
+    /// API の日付条件に渡す文字列（yyyy-MM-dd）。
+    static func queryValue(_ date: Date) -> String {
+        queryFormatter.string(from: date)
+    }
+
     /// Returns a short formatted date string (e.g. "Apr 2, 2026").
     static func shortDate(_ date: Date) -> String {
         shortDateFormatter.string(from: date)
