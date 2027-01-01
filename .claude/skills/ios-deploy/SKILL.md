@@ -153,63 +153,56 @@ done
 
 ## TestFlight への自動配信
 
-Mac の LaunchAgent（`name.kumac.memegtd.testflight`）が5分ごとに main を取得し、`ios/scripts/testflight-deliver.sh` で archive と送信を行う。`ios/` に変更があるか、前回の送信から7日たつと送る。ビルド番号は UTC の「年月日.その日の経過分」。iOS のテストは実行しないため、push 前のローカルのテストで検査する。
+GitHub の `main` が更新されると、Xcode Cloud が日常版 Mëmo を archive し、既存の TestFlight 内部グループへ配信する。配信ワークフローの設定は App Store Connect に保存する。
 
-Mac の画面がロックされている間は `xcodebuild` を始めず、5分ごとに確かめて、解除後に送る。手動でも、ロック中に `-allowProvisioningUpdates` や `-exportArchive` を付けた `xcodebuild` を実行しない。Xcode 27.0 がサインイン済みのアカウントを設定から消すとみられ、以後の配信がすべて失敗するため。
+### ワークフロー設定
 
-以下の `~/Library/Application Support/meme-gtd-testflight/` を「作業フォルダ」と呼ぶ。専用 clone の `repo/`、送信の設定 `ExportOptions.plist`、`archives/`、`logs/`、`state/` が入る。ログには Team ID などが含まれるため、共有や commit をしない。
+Xcode で `ios/MemeGTD/MemeGTD.xcodeproj` を開き、Report navigator の Cloud を選ぶ。
 
-### 登録と解除
+- **初回接続**　Get Started → Select Product で既存の Mëmo（`name.kumac.MemeGTD`）とその Team を選ぶ。Connect Source Code Repository で GitHub の `Kumac13/meme-gtd` へのアクセスを許可する。Setup Complete の Workflow 行にある Details を開き、Actions を Build のみにする。Archive と TestFlight の Post-Actions が無いことを確認してから Start First Build を押す。Xcode がプロジェクト内に `xcshareddata/xcodecloud/manifest.json` を作成したら、移行 PR に含める。
+- **接続済み**　Cloud に表示された Mëmo またはワークフローを Control キーを押しながらクリックし、Manage Workflows を選ぶ。既存のワークフローはダブルクリックで編集し、新規作成は `+` を使う。配信用の設定は下表を使い、有効化は切り替え手順4で行う。
 
-1. 初回の内部配信を終え、内部グループの自動配信がオンで、Xcode の Accounts にサインイン済みであることを確かめる。自動配信がオフだと、送信に成功しても端末に届かない。Xcode Cloud の配信ワークフローは、二重に配信されるため作らない。
-2. スクリプトが main に入った後に、リポジトリルートで登録する。専用 clone と設定が無ければ作り、既にある送信記録と設定は残す。`testflight-deliver.sh` の修正を含む最初の送信は古いスクリプトで動き、その次の起動から新しいスクリプトになる（専用 clone の作業ファイルは送信時の checkout で変わるため）。最初の送信から新しいスクリプトで動かすには、merge の前に手順4で登録を外し、merge の後に引数なしで登録し直す。外している間は自動配信が止まり、登録し直すと専用 clone が最新の main になって、直後に1回起動する。LaunchAgent の設定（plist）を変えたときは、もう一度登録する。
+App Store Connect 最上段の「Xcode Cloud」は全体画面の入口。Mëmo のビルドと内部グループを確認するには、App Store Connect で Mëmo の詳細画面を開き、アプリ名と同じ段の「アナリティクス」の右にある「TestFlight」を選ぶ。
 
-   ```bash
-   ios/scripts/install-testflight-agent.sh
-   ```
+[Apple の初回接続手順](https://developer.apple.com/documentation/xcode/getting-started-with-xcode-cloud) ・ [Xcode でのワークフロー管理](https://developer.apple.com/documentation/xcode/configuring-your-first-xcode-cloud-workflow)
 
-   送信記録が無い場合は、その時点の main を送信済みとみなす。最後に送ったコミットが分かっていれば、`<commit>` をその SHA に置き換えて代わりに次を実行する。そのコミットより後に `ios/` の変更があれば、登録の直後に送信が始まる。
+| 項目 | 設定 |
+|---|---|
+| Workflow | `TestFlight main`（既存の配信用ワークフローがあれば同じ用途に更新） |
+| Environment | iOS 26.2 以上の SDK を含む Xcode と、それに対応する macOS |
+| Start Conditions | Branch Changes の対象を `main` のみにする。ファイル・フォルダ条件を指定せず、Auto-cancel Builds をオフにする |
+| Actions | Archive → iOS → 共有スキーム `MemeGTD` → Deployment Preparation → TestFlight (Internal Testing Only) |
+| Post-Actions | TestFlight Internal Testing → 日常版を配っている既存の内部グループ |
 
-   ```bash
-   ios/scripts/install-testflight-agent.sh --sent <commit>
-   ```
+共有スキームの Archive は Release で、本体と Safari 共有拡張は同じ Team の自動署名と `group.com.memegtd.app` を使う。両方の App ID にこの App Group が割り当てられていることを Apple Developer の Identifiers で確認する。SwiftPM の `Package.resolved` と共有拡張の `extractor.bundle.js` は Git に含まれるため、Cloud は標準の依存物解決と Archive を使う。GitHub Actions の Web CI は `ios/` の変更も検査する。iOS アプリのテストは従来どおり push 前に行う。
 
-3. 登録を確かめる。`last exit code = 0` なら正常に動いている。
+[Apple の開始条件](https://developer.apple.com/documentation/xcode/configuring-start-conditions) ・ [Archive の設定](https://developer.apple.com/documentation/xcode/configuring-your-xcode-cloud-workflow-s-actions#Add-an-archive-action) ・ [内部グループへの配信](https://developer.apple.com/documentation/xcode/distributing-your-xcode-cloud-builds-through-testflight)
 
-   ```bash
-   launchctl print "gui/$(id -u)/name.kumac.memegtd.testflight" | grep -E 'state =|last exit code'
-   ```
+### 旧 Mac 配信から切り替える
 
-4. 自動配信を止めるときは登録を外す。記録と archive は残る。
+1. 既存内部グループにインストール可能なビルドがある状態で、上のワークフローの準備を済ませる。旧 LaunchAgent の稼働中に初回接続する場合は Build のみで確認し、配信用 Archive の開始条件と手動実行は手順4まで待つ。移行 PR のマージと前後して別の変更が `main` に入らないよう、切り替えの時刻を調整する。
+2. 旧 LaunchAgent を登録した Mac の同じログインユーザで、**移行 PR をマージする前に**リポジトリルートから以下を実行する。旧スクリプトは専用 clone で更新前に実行されるため、マージ後の解除では移行コミットを送信することがある。`A delivery is running` と出たら現在の送信が終わってから同じコマンドをやり直す。`Unregistered` と、`launchctl print` のサービス未登録、plist が無いことを確認する。作業フォルダ内の履歴と archive は残る。
 
    ```bash
    ios/scripts/install-testflight-agent.sh --uninstall
+   launchctl print "gui/$(id -u)/name.kumac.memegtd.testflight"
+   test ! -e "$HOME/Library/LaunchAgents/name.kumac.memegtd.testflight.plist"
    ```
 
-### 送信結果の確認
+3. 旧 Mac の `~/Library/Application Support/meme-gtd-testflight/state/` にある `sent` と、あれば `pending` の先頭2項目（SHA とビルド番号）を、App Store Connect の Mëmo の詳細画面でアプリ名と同じ段の「アナリティクス」の右にある「TestFlight」のビルドとアップロード履歴に照合する。`pending` でも Apple が受け取っている場合がある。`sent` の番号欄にある `-` は、旧 agent を登録した時点で実際の送信が無かったことを表す。ログには Team ID などが含まれるため、共有や commit をしない。
 
-```bash
-cd "$HOME/Library/Application Support/meme-gtd-testflight"
-cat state/sent
-tail -n 20 logs/agent.log
-```
+   旧番号は UTC の `YYYYMMDD.経過分`。Cloud の番号は、TestFlight と旧 Mac の記録にあるビルド番号のうち、最大の先頭成分に 1 を足した整数以上にする。たとえば最大が `20261231.975` なら `20261232` 以上とし、既に表示されている番号の方が大きければそのまま使う。Apple の手順では、Admin または App Manager が App Store Connect のアプリ別 Xcode Cloud 設定で Settings → Build Number → Next Build Number を編集する。Mëmo 用の設定を開いて番号を確認できてから手順4に進む。旧経路で未送信の変更は、移行 PR のマージ後の `main` からまとめて配信する。
+4. 旧 agent の解除と採番を確認してから、配信用ワークフローと `main` の Branch Changes を有効にする。同じ `main` を内部配信する別のワークフローが無効で、配信用 Archive が待機中・実行中に無いことを確かめてから、移行 PR をマージする。最初の配信用 Archive はこのマージで起動し、マージ後の GitHub `main` の SHA を控える。
 
-`state/sent` は最後に送った「コミット ビルド番号 送信時刻」。確かめたい merge の後に `ios/` の変更が無ければ、コミットは merge コミットと一致する。分かるのは Apple への送信までなので、端末への到達は TestFlight のビルド番号で確かめる。
+[Xcode Cloud の次のビルド番号を設定する](https://developer.apple.com/documentation/xcode/setting-the-next-build-number-for-xcode-cloud-builds)
 
-### 失敗したとき
+### 配信結果の確認と復旧
 
-失敗すると Mac に通知が出て、10分後から間隔を倍に延ばし、最大6時間おきに、新しい番号と最新の main で archive からやり直す。Apple が受け取った番号は再利用できず、受け取ったかを手元で確かめられない場合があるため。まれに同じコミットのビルドが2つ届く。途中で `ios/` に新しい変更が入ると、新しい方をすぐに送る。main か画面ロックを確認できない状態が約15分続いたときも通知する。
+1. Xcode の Report navigator → Cloud で、マージ後の SHA に対応する Branch Changes の実行を開き、Archive と TestFlight Internal Testing の成功、Cloud のビルド番号を確認する。自動実行が作られなかった場合は開始条件を直し、同じ SHA の実行が待機中・実行中に無いことを確認する。配信用ワークフローを Control キーを押しながらクリックし、Start Build で `main` を選ぶ。手動実行はその時点のブランチ先端を使うため、実行の SHA が一致することを確かめる。
+2. App Store Connect で Mëmo の詳細画面を開き、アプリ名と同じ段の「アナリティクス」の右にある「TestFlight」を選ぶ。その番号の処理と既存グループへの割り当てを確かめる。輸出コンプライアンスの質問が出たら実装に沿って回答する。内部テスターの TestFlight に同じ番号が表示され、既存版から更新できることを確かめる。更新後は保存データと Safari 共有拡張を確認する。
+3. 失敗時は Archive と Post-Action のどちらで止まったかを見て、同じ番号が TestFlight で処理中か、すでに処理済みかを確認する。ビルドが処理済みで割り当てだけ失敗した場合は、TestFlight からそのビルドを既存グループに追加する。Archive からやり直す必要がある場合は、原因を直し、Xcode の Report navigator で元の実行を Control キーを押しながらクリックし、Rebuild で同じ SHA のビルドを作る。ソースの修正が必要なら、修正を `main` に入れたときの新しい実行を確認する。復旧中は最後に動作したビルドを失効させず、配信はこの Cloud ワークフローで再開する。
 
-1. `state/pending` の「コミット ビルド番号 失敗回数 次に試す時刻」と、`logs/` にあるそのビルド番号の `-archive.log` か `-upload.log` で、止まった工程を確かめる。最後に動作したビルドは失効させない。
-2. 通知に `Xcode is signed out` とある場合は、Xcode → Settings → Accounts でサインインし直す。
-3. 原因を直した後、次の再試行を待たずに送るには、次に試す時刻を 0 にする。5分以内に再開する。
-
-   ```bash
-   cd "$HOME/Library/Application Support/meme-gtd-testflight"
-   sed -i '' 's/ [0-9]*$/ 0/' state/pending
-   ```
-
-Mac の停止中とログイン前は動かず、ログインすると再開する。データ移行後の旧版への巻き戻しは DB の互換性確認後に行う。
+[Apple のビルド再実行手順](https://developer.apple.com/documentation/xcode/resolving-common-configuration-and-build-issues) ・ [TestFlight の内部グループ](https://developer.apple.com/help/app-store-connect/test-a-beta-version/add-internal-testers)
 
 ## 結果の報告
 
