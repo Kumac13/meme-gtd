@@ -266,6 +266,17 @@ const buildTaskConditions = (filters: ListTaskFilters): { conditions: string[]; 
   if (filters.search) {
     conditions.push(issueSearchCondition(filters.search, 'i.title LIKE @search', params));
     params.search = `%${filters.search}%`;
+  } else if (filters.searchTitle || filters.searchBody) {
+    const fields = [];
+    if (filters.searchTitle) {
+      fields.push('i.id IN (SELECT issue_id FROM issues_fts WHERE title MATCH @searchTitle)');
+      params.searchTitle = filters.searchTitle;
+    }
+    if (filters.searchBody) {
+      fields.push('i.id IN (SELECT issue_id FROM issues_fts WHERE body_md MATCH @searchBody)');
+      params.searchBody = filters.searchBody;
+    }
+    conditions.push(`(${fields.join(' OR ')})`);
   }
 
   return { conditions, params };
@@ -446,6 +457,19 @@ export const listTasks = (db: Database.Database, filters: ListTaskFilters = {}):
     }
     if (filters.isBookmarked !== undefined) {
       searchConditions.push('i.is_bookmarked = @isBookmarked');
+    }
+    const searchProjectConditions: string[] = [];
+    if (hasProjectIdsInList) {
+      const projectPlaceholders = filters.projectIds!.map((_, i) => `@projectId${i}`).join(', ');
+      searchProjectConditions.push(
+        `i.id IN(SELECT issue_id FROM project_items WHERE project_id IN(${projectPlaceholders}))`
+      );
+    }
+    if (hasNoProjectInList) {
+      searchProjectConditions.push('i.id NOT IN(SELECT issue_id FROM project_items)');
+    }
+    if (searchProjectConditions.length > 0) {
+      searchConditions.push(`(${searchProjectConditions.join(' OR ')})`);
     }
     // Date range filters for calendar view (also apply to search)
     // Priority: scheduled_start, fallback to actual_start for tasks without schedule
@@ -721,6 +745,21 @@ export const addComment = (
 
 export { updateComment, deleteComment } from './memoRepository.js';
 export { listComments };
+
+/** Task に付いた Comment を1件返す。Memo や Article の Comment は見つからない扱いにする。 */
+export const getTaskComment = (db: Database.Database, commentId: number): Comment => {
+  const row = db
+    .prepare(
+      `SELECT c.issue_id FROM comments c JOIN issues i ON i.id = c.issue_id
+       WHERE c.id = @commentId AND c.is_deleted = 0 AND i.type = 'task' AND i.is_deleted = 0`
+    )
+    .get({ commentId }) as { issue_id: number } | undefined;
+  const comment = row && listComments(db, row.issue_id).find((c) => c.id === commentId);
+  if (!comment) {
+    throw new Error(`Task comment not found: ${commentId}`);
+  }
+  return comment;
+};
 
 // T019: Implement task label functions
 export const listTaskLabels = (db: Database.Database, taskId: number): string[] => {

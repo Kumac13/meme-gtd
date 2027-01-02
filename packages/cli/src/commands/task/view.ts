@@ -1,6 +1,8 @@
 import { Args, Command, Flags } from '@oclif/core';
 import { loadConfig } from 'meme-gtd-config';
 import { TaskService } from 'meme-gtd-core';
+import { isAiActor, resolveActor } from '../../lib/actor.js';
+import { buildCommentIndex, formatCommentIndex } from '../../lib/comment-index.js';
 
 export default class TaskView extends Command {
   static summary = 'Show task details';
@@ -21,7 +23,7 @@ export default class TaskView extends Command {
     json: Flags.boolean({
       char: 'j',
       summary: 'Return JSON output',
-      description: 'Return the task, labels, and (optional) comments as JSON.',
+      description: 'Return the task, labels, comment index, and (optional) comments as JSON.',
       default: false
     }),
     comments: Flags.boolean({
@@ -35,13 +37,15 @@ export default class TaskView extends Command {
   async run(): Promise<void> {
     const { args, flags } = await this.parse(TaskView);
     const { config } = await loadConfig({ createIfMissing: true });
-    const service = new TaskService({ config });
+    const service = new TaskService({ config, actor: resolveActor() });
 
     const task = service.show(args.id);
-    const comments = flags.comments ? service.listComments(args.id) : [];
+    const allComments = service.listComments(args.id);
+    const comments = flags.comments ? allComments : [];
+    const commentIndex = buildCommentIndex(allComments);
 
     if (flags.json) {
-      this.log(JSON.stringify({ task, comments }, null, 2));
+      this.log(JSON.stringify({ task, comments, commentIndex }, null, 2));
       return;
     }
 
@@ -68,6 +72,11 @@ export default class TaskView extends Command {
     this.log(`Labels: ${task.labels && task.labels.length > 0 ? task.labels.join(', ') : '(none)'}`);
     this.log('---');
     this.log(task.bodyMd || '(no body)');
+
+    if (isAiActor() && !flags.comments) {
+      this.log('');
+      formatCommentIndex(commentIndex).forEach((line) => this.log(line));
+    }
 
     if (comments.length) {
       this.log('\nComments:');

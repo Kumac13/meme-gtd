@@ -1,13 +1,16 @@
 # fish completion for mgtd
 # 保存先例: ~/.config/fish/completions/mgtd.fish
 
-set -l mgtd_root_commands init memo completion
+set -l mgtd_root_commands init memo task article link completion
 
 complete -c mgtd -f
 
 # Root commands
 complete -c mgtd -n '__fish_use_subcommand' -a 'init' -d 'Bootstrap local mgtd storage'
 complete -c mgtd -n '__fish_use_subcommand' -a 'memo' -d 'Captured memo workspace'
+complete -c mgtd -n '__fish_use_subcommand' -a 'task' -d 'Actionable tasks'
+complete -c mgtd -n '__fish_use_subcommand' -a 'article' -d 'Saved articles'
+complete -c mgtd -n '__fish_use_subcommand' -a 'link' -d 'Links between issues and URLs'
 complete -c mgtd -n '__fish_use_subcommand' -a 'completion' -d 'Generate shell completion scripts'
 
 # completion command
@@ -37,6 +40,7 @@ complete -c mgtd -n '__fish_seen_subcommand_from memo; and not __fish_use_subcom
 complete -c mgtd -n '__fish_seen_subcommand_from memo; and __fish_seen_subcommand_from list' -l label -d 'Filter by label name'
 complete -c mgtd -n '__fish_seen_subcommand_from memo; and __fish_seen_subcommand_from list' -l search -d 'Full text search query'
 complete -c mgtd -n '__fish_seen_subcommand_from memo; and __fish_seen_subcommand_from list' -l limit -d 'Limit number of results'
+complete -c mgtd -n '__fish_seen_subcommand_from memo; and __fish_seen_subcommand_from list' -l offset -d 'Number of rows to skip'
 complete -c mgtd -n '__fish_seen_subcommand_from memo; and __fish_seen_subcommand_from list' -l order -d 'Sort direction (asc|desc)'
 complete -c mgtd -n '__fish_seen_subcommand_from memo; and __fish_seen_subcommand_from list' -l json -d 'Return JSON output'
 complete -c mgtd -n '__fish_seen_subcommand_from memo; and __fish_seen_subcommand_from list' -s h -l help -d 'Show help'
@@ -111,3 +115,73 @@ complete -c mgtd -n '__fish_seen_subcommand_from memo; and __fish_seen_subcomman
 
 # default memo help
 complete -c mgtd -n '__fish_seen_subcommand_from memo; and not __fish_use_subcommand' -s h -l help -d 'Show help'
+
+# task subcommands
+complete -c mgtd -n '__fish_seen_subcommand_from task; and not __fish_seen_subcommand_from list view create edit close cancel reopen comment delete bookmark unbookmark demote' -a 'list' -d 'List tasks'
+complete -c mgtd -n '__fish_seen_subcommand_from task; and not __fish_seen_subcommand_from list view create edit close cancel reopen comment delete bookmark unbookmark demote' -a 'view' -d 'Show task details'
+complete -c mgtd -n '__fish_seen_subcommand_from task; and not __fish_seen_subcommand_from list view create edit close cancel reopen comment delete bookmark unbookmark demote' -a 'create' -d 'Create a new task'
+complete -c mgtd -n '__fish_seen_subcommand_from task; and not __fish_seen_subcommand_from list view create edit close cancel reopen comment delete bookmark unbookmark demote' -a 'edit' -d 'Update task content or metadata'
+complete -c mgtd -n '__fish_seen_subcommand_from task; and not __fish_seen_subcommand_from list view create edit close cancel reopen comment delete bookmark unbookmark demote' -a 'close' -d 'Mark task as done'
+complete -c mgtd -n '__fish_seen_subcommand_from task; and not __fish_seen_subcommand_from list view create edit close cancel reopen comment delete bookmark unbookmark demote' -a 'cancel' -d 'Mark task as canceled'
+complete -c mgtd -n '__fish_seen_subcommand_from task; and not __fish_seen_subcommand_from list view create edit close cancel reopen comment delete bookmark unbookmark demote' -a 'reopen' -d 'Reopen a closed or canceled task'
+complete -c mgtd -n '__fish_seen_subcommand_from task; and not __fish_seen_subcommand_from list view create edit close cancel reopen comment delete bookmark unbookmark demote' -a 'comment' -d 'Inspect task comments'
+complete -c mgtd -n '__fish_seen_subcommand_from task; and not __fish_seen_subcommand_from list view create edit close cancel reopen comment delete bookmark unbookmark demote' -a 'delete' -d 'Soft-delete a task'
+complete -c mgtd -n '__fish_seen_subcommand_from task; and not __fish_seen_subcommand_from list view create edit close cancel reopen comment delete bookmark unbookmark demote' -a 'bookmark' -d 'Bookmark a task'
+complete -c mgtd -n '__fish_seen_subcommand_from task; and not __fish_seen_subcommand_from list view create edit close cancel reopen comment delete bookmark unbookmark demote' -a 'unbookmark' -d 'Remove a task bookmark'
+complete -c mgtd -n '__fish_seen_subcommand_from task; and not __fish_seen_subcommand_from list view create edit close cancel reopen comment delete bookmark unbookmark demote' -a 'demote' -d 'Copy a task to a memo'
+complete -c mgtd -n '__fish_seen_subcommand_from task; and __fish_seen_subcommand_from list' -l status
+complete -c mgtd -n '__fish_seen_subcommand_from task; and __fish_seen_subcommand_from list' -l label
+complete -c mgtd -n '__fish_seen_subcommand_from task; and __fish_seen_subcommand_from list' -l search
+complete -c mgtd -n '__fish_seen_subcommand_from task; and __fish_seen_subcommand_from list' -l search-title
+complete -c mgtd -n '__fish_seen_subcommand_from task; and __fish_seen_subcommand_from list' -l search-body
+complete -c mgtd -n '__fish_seen_subcommand_from task; and __fish_seen_subcommand_from list' -l project
+complete -c mgtd -n '__fish_seen_subcommand_from task; and __fish_seen_subcommand_from list' -l limit
+complete -c mgtd -n '__fish_seen_subcommand_from task; and __fish_seen_subcommand_from list' -l offset
+complete -c mgtd -n '__fish_seen_subcommand_from task; and __fish_seen_subcommand_from list' -l order
+complete -c mgtd -n '__fish_seen_subcommand_from task; and __fish_seen_subcommand_from list' -l bookmarked
+complete -c mgtd -n '__fish_seen_subcommand_from task; and __fish_seen_subcommand_from list' -l json
+complete -c mgtd -n '__fish_seen_subcommand_from task; and __fish_seen_subcommand_from view' -l comments
+complete -c mgtd -n '__fish_seen_subcommand_from task; and __fish_seen_subcommand_from view' -l json
+
+# article subcommands
+complete -c mgtd -n '__fish_seen_subcommand_from article; and not __fish_seen_subcommand_from list view' -a 'list' -d 'List articles'
+complete -c mgtd -n '__fish_seen_subcommand_from article; and not __fish_seen_subcommand_from list view' -a 'view' -d 'Show article details'
+complete -c mgtd -n '__fish_seen_subcommand_from article; and __fish_seen_subcommand_from list' -l search
+complete -c mgtd -n '__fish_seen_subcommand_from article; and __fish_seen_subcommand_from list' -l label
+complete -c mgtd -n '__fish_seen_subcommand_from article; and __fish_seen_subcommand_from list' -l project
+complete -c mgtd -n '__fish_seen_subcommand_from article; and __fish_seen_subcommand_from list' -l limit
+complete -c mgtd -n '__fish_seen_subcommand_from article; and __fish_seen_subcommand_from list' -l offset
+complete -c mgtd -n '__fish_seen_subcommand_from article; and __fish_seen_subcommand_from list' -l json
+complete -c mgtd -n '__fish_seen_subcommand_from article; and __fish_seen_subcommand_from view' -l json
+
+# link subcommands
+complete -c mgtd -n '__fish_seen_subcommand_from link; and not __fish_seen_subcommand_from add list remove' -a 'add' -d 'Link an issue to another issue or to a URL'
+complete -c mgtd -n '__fish_seen_subcommand_from link; and not __fish_seen_subcommand_from add list remove' -a 'list' -d 'List links or attached URLs'
+complete -c mgtd -n '__fish_seen_subcommand_from link; and not __fish_seen_subcommand_from add list remove' -a 'remove' -d 'Delete a link'
+complete -c mgtd -n '__fish_seen_subcommand_from link; and __fish_seen_subcommand_from add' -l type
+complete -c mgtd -n '__fish_seen_subcommand_from link; and __fish_seen_subcommand_from add' -l source
+complete -c mgtd -n '__fish_seen_subcommand_from link; and __fish_seen_subcommand_from add' -l target
+complete -c mgtd -n '__fish_seen_subcommand_from link; and __fish_seen_subcommand_from add' -l url
+complete -c mgtd -n '__fish_seen_subcommand_from link; and __fish_seen_subcommand_from add' -l title
+complete -c mgtd -n '__fish_seen_subcommand_from link; and __fish_seen_subcommand_from add' -l json
+complete -c mgtd -n '__fish_seen_subcommand_from link; and __fish_seen_subcommand_from list' -l type
+complete -c mgtd -n '__fish_seen_subcommand_from link; and __fish_seen_subcommand_from list' -l urls
+complete -c mgtd -n '__fish_seen_subcommand_from link; and __fish_seen_subcommand_from list' -l json
+
+# task comment subcommands
+complete -c mgtd -n '__fish_seen_subcommand_from task; and __fish_seen_subcommand_from comment; and not __fish_seen_subcommand_from add edit delete view set' -a 'add' -d 'Add a new task comment'
+complete -c mgtd -n '__fish_seen_subcommand_from task; and __fish_seen_subcommand_from comment; and not __fish_seen_subcommand_from add edit delete view set' -a 'edit' -d 'Edit an existing task comment'
+complete -c mgtd -n '__fish_seen_subcommand_from task; and __fish_seen_subcommand_from comment; and not __fish_seen_subcommand_from add edit delete view set' -a 'delete' -d 'Delete a task comment'
+complete -c mgtd -n '__fish_seen_subcommand_from task; and __fish_seen_subcommand_from comment; and not __fish_seen_subcommand_from add edit delete view set' -a 'view' -d 'Show one task comment'
+complete -c mgtd -n '__fish_seen_subcommand_from task; and __fish_seen_subcommand_from comment; and not __fish_seen_subcommand_from add edit delete view set' -a 'set' -d 'Create or overwrite the comment with a title'
+complete -c mgtd -n '__fish_seen_subcommand_from task; and __fish_seen_subcommand_from comment; and __fish_seen_subcommand_from add' -l body
+complete -c mgtd -n '__fish_seen_subcommand_from task; and __fish_seen_subcommand_from comment; and __fish_seen_subcommand_from add' -l body-file
+complete -c mgtd -n '__fish_seen_subcommand_from task; and __fish_seen_subcommand_from comment; and __fish_seen_subcommand_from add' -l json
+complete -c mgtd -n '__fish_seen_subcommand_from task; and __fish_seen_subcommand_from comment; and __fish_seen_subcommand_from edit' -l body
+complete -c mgtd -n '__fish_seen_subcommand_from task; and __fish_seen_subcommand_from comment; and __fish_seen_subcommand_from edit' -l body-file
+complete -c mgtd -n '__fish_seen_subcommand_from task; and __fish_seen_subcommand_from comment; and __fish_seen_subcommand_from edit' -l json
+complete -c mgtd -n '__fish_seen_subcommand_from task; and __fish_seen_subcommand_from comment; and __fish_seen_subcommand_from delete' -l yes
+complete -c mgtd -n '__fish_seen_subcommand_from task; and __fish_seen_subcommand_from comment; and __fish_seen_subcommand_from view' -l json
+complete -c mgtd -n '__fish_seen_subcommand_from task; and __fish_seen_subcommand_from comment; and __fish_seen_subcommand_from set' -l title
+complete -c mgtd -n '__fish_seen_subcommand_from task; and __fish_seen_subcommand_from comment; and __fish_seen_subcommand_from set' -l body-file
+complete -c mgtd -n '__fish_seen_subcommand_from task; and __fish_seen_subcommand_from comment; and __fish_seen_subcommand_from set' -l json

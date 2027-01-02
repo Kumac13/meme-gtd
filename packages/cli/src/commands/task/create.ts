@@ -6,6 +6,7 @@ import type { TaskStatus, TaskKind } from 'meme-gtd-shared';
 import { loadBodyFromFile } from '../../lib/io.js';
 import { maybePromptEditor } from '../../lib/editor.js';
 import { detectLegacyFlags, formatLegacyFlagError } from '../../lib/legacy-flags.js';
+import { isAiActor, resolveActor } from '../../lib/actor.js';
 
 export default class TaskCreate extends Command {
   static summary = 'Create a new task';
@@ -142,6 +143,10 @@ export default class TaskCreate extends Command {
       body = await loadBodyFromFile(flags['body-file']);
     }
 
+    if (isAiActor() && !flags.editor && !body.trim()) {
+      this.error('Task body is required when MGTD_ACTOR=ai. Use --body or --body-file.', { exit: 2 });
+    }
+
     // エディタ起動の制御
     const editorResult = await maybePromptEditor({
       editor: flags.editor,
@@ -153,7 +158,7 @@ export default class TaskCreate extends Command {
       body = editorResult;
     }
 
-    const service = new TaskService({ config });
+    const service = new TaskService({ config, actor: resolveActor() });
     const task = service.create({
       title: flags.title,
       bodyMd: body,

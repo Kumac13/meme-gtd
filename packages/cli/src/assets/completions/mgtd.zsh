@@ -5,6 +5,9 @@ _mgtd_commands() {
   subcommands=(
     'init:Bootstrap local mgtd storage'
     'memo:Captured memo workspace'
+    'task:Actionable tasks'
+    'article:Saved articles'
+    'link:Links between issues and URLs'
     'completion:Generate shell completion scripts'
   )
   _describe 'mgtd command' subcommands "$@"
@@ -82,6 +85,7 @@ _mgtd_memo() {
         '--label[Filter by label name]:label:' \
         '--search[Full text search query]' \
         '--limit[Limit number of results]:count:' \
+        '--offset[Number of rows to skip]:count:' \
         '--order[Sort direction]: :(asc desc)' \
         '--json[Return JSON output]' \
         '(-h --help)'{-h,--help}'[Show help]'
@@ -168,6 +172,120 @@ _mgtd_memo_label() {
   esac
 }
 
+_mgtd_task() {
+  local -a task_sub
+  task_sub=(
+    'list:List tasks'
+    'view:Show task details'
+    'create:Create a new task'
+    'edit:Update task content or metadata'
+    'close:Mark task as done'
+    'cancel:Mark task as canceled'
+    'reopen:Reopen a closed or canceled task'
+    'comment:Inspect task comments'
+    'delete:Soft-delete a task'
+    'bookmark:Bookmark a task'
+    'unbookmark:Remove a task bookmark'
+    'demote:Copy a task to a memo'
+  )
+
+  if (( CURRENT == 2 )); then
+    _describe 'task subcommand' task_sub
+    return
+  fi
+
+  case "${words[2]}" in
+    list)
+      _arguments '--status' '--label' '--search' '--search-title' '--search-body' '--project' '--limit' '--offset' '--order' '--bookmarked' '--json' '(-h --help)'{-h,--help}
+      ;;
+    view)
+      _arguments '--comments' '--json' '(-h --help)'{-h,--help}
+      ;;
+    comment)
+      _mgtd_task_comment
+      ;;
+  esac
+}
+
+_mgtd_article() {
+  local -a article_sub
+  article_sub=(
+    'list:List articles'
+    'view:Show article details'
+  )
+
+  if (( CURRENT == 2 )); then
+    _describe 'article subcommand' article_sub
+    return
+  fi
+
+  case "${words[2]}" in
+    list)
+      _arguments '--search' '--label' '--project' '--limit' '--offset' '--json' '(-h --help)'{-h,--help}
+      ;;
+    view)
+      _arguments '--json' '(-h --help)'{-h,--help}
+      ;;
+  esac
+}
+
+_mgtd_link() {
+  local -a link_sub
+  link_sub=(
+    'add:Link an issue to another issue or to a URL'
+    'list:List links or attached URLs'
+    'remove:Delete a link'
+  )
+
+  if (( CURRENT == 2 )); then
+    _describe 'link subcommand' link_sub
+    return
+  fi
+
+  case "${words[2]}" in
+    add)
+      _arguments '--type' '--source' '--target' '--url' '--title' '--json' '(-h --help)'{-h,--help}
+      ;;
+    list)
+      _arguments '--type' '--urls' '--json' '(-h --help)'{-h,--help}
+      ;;
+  esac
+}
+
+_mgtd_task_comment() {
+  local -a comment_sub
+  comment_sub=(
+    'add:Add a new task comment'
+    'edit:Edit an existing task comment'
+    'delete:Delete a task comment'
+    'view:Show one task comment'
+    'set:Create or overwrite the comment with a title'
+  )
+
+  if (( CURRENT == 3 )); then
+    _describe 'task comment subcommand' comment_sub
+    return
+  fi
+
+  case "${words[3]}" in
+    add)
+      _arguments '--body' '--body-file' '--json' '(-h --help)'{-h,--help}
+      ;;
+    edit)
+      _arguments '--body' '--body-file' '--json' '(-h --help)'{-h,--help}
+      ;;
+    delete)
+      _arguments '--yes' '(-h --help)'{-h,--help}
+      ;;
+    view)
+      _arguments '--json' '(-h --help)'{-h,--help}
+      ;;
+    set)
+      _arguments '--title' '--body-file' '--json' '(-h --help)'{-h,--help}
+      ;;
+  esac
+}
+
 _mgtd() {
   if (( CURRENT == 1 )); then
     _mgtd_commands
@@ -180,6 +298,15 @@ _mgtd() {
       ;;
     memo)
       _mgtd_memo
+      ;;
+    task)
+      _mgtd_task
+      ;;
+    article)
+      _mgtd_article
+      ;;
+    link)
+      _mgtd_link
       ;;
     completion)
       _mgtd_completion

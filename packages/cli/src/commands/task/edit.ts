@@ -5,6 +5,7 @@ import { TaskStatus, TaskKind } from 'meme-gtd-shared';
 import { loadBodyFromFile } from '../../lib/io.js';
 import { maybePromptEditor } from '../../lib/editor.js';
 import { detectLegacyFlags, formatLegacyFlagError } from '../../lib/legacy-flags.js';
+import { isAiActor, resolveActor } from '../../lib/actor.js';
 
 export default class TaskEdit extends Command {
   static summary = 'Update task content or metadata';
@@ -156,8 +157,16 @@ export default class TaskEdit extends Command {
     }
 
     const { args, flags } = await this.parse(TaskEdit);
+
+    const hasChange = Object.entries(flags).some(
+      ([name, value]) => value !== undefined && !['json', 'editor', 'no-editor'].includes(name)
+    );
+    if (isAiActor() && !flags.editor && !hasChange) {
+      this.error('Nothing to update. Pass at least one change, e.g. --status next or --body-file <path>.', { exit: 2 });
+    }
+
     const { config } = await loadConfig({ createIfMissing: true });
-    const service = new TaskService({ config });
+    const service = new TaskService({ config, actor: resolveActor() });
 
     let body: string | undefined = flags.body;
 
@@ -166,7 +175,8 @@ export default class TaskEdit extends Command {
     }
 
     // エディタ起動の判定
-    const shouldLaunchEditor = flags.title === undefined &&
+    const shouldLaunchEditor = !isAiActor() &&
+      flags.title === undefined &&
       flags.body === undefined &&
       flags['body-file'] === undefined &&
       flags.status === undefined &&

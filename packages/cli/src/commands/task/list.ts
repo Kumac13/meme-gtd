@@ -1,13 +1,15 @@
 import { Command, Flags } from '@oclif/core';
 import { loadConfig } from 'meme-gtd-config';
 import { TaskService } from 'meme-gtd-core';
+import { AI_DEFAULT_LIST_LIMIT, isAiActor, resolveActor } from '../../lib/actor.js';
+import { formatNextPage } from '../../lib/pagination.js';
 
 export default class TaskList extends Command {
   static summary = 'List tasks';
   static description =
     'Show task items, optionally filtered by status, label, full-text search, or bookmark state.';
   static usage = [
-    '<%= command.id %> [--status <state>] [--label <name>] [--search <query>] [--bookmarked] [--order <asc|desc>] [--limit <n>] [--json]'
+    '<%= command.id %> [--status <state>] [--label <name>] [--search <query>] [--project <id>] [--bookmarked] [--order <asc|desc>] [--limit <n>] [--offset <n>] [--json]'
   ];
   static examples = [
     '$ mgtd task list',
@@ -16,6 +18,7 @@ export default class TaskList extends Command {
     '$ mgtd task list --label bug,enhancement',
     '$ mgtd task list --label bug --status open',
     '$ mgtd task list --search "bug" --limit 10',
+    '$ mgtd task list --project 3 --limit 20 --offset 20',
     '$ mgtd task list --bookmarked --json'
   ];
 
@@ -43,10 +46,20 @@ export default class TaskList extends Command {
       summary: 'Search tasks by body only',
       description: 'Search tasks by body field only using free-text partial matching (SQLite FTS5).'
     }),
+    project: Flags.integer({
+      char: 'p',
+      summary: 'Filter by project ID',
+      description: 'Return only tasks that belong to the project.'
+    }),
     limit: Flags.integer({
       char: 'n',
       summary: 'Maximum number of rows',
-      description: 'Restrict the number of results to the provided value.'
+      description: 'Restrict the number of results to the provided value. Defaults to 20 when MGTD_ACTOR=ai.'
+    }),
+    offset: Flags.integer({
+      summary: 'Number of rows to skip',
+      description: 'Skip this many results, to read the next page.',
+      min: 0
     }),
     order: Flags.string({
       char: 'o',
@@ -71,12 +84,15 @@ export default class TaskList extends Command {
   async run(): Promise<void> {
     const { flags } = await this.parse(TaskList);
     const { config } = await loadConfig({ createIfMissing: true });
-    const service = new TaskService({ config });
+    const service = new TaskService({ config, actor: resolveActor() });
 
     // Parse comma-separated labels
     const labels = flags.label
       ? flags.label.split(',').map(l => l.trim()).filter(Boolean)
       : undefined;
+
+    // OFFSET には LIMIT が要る。-1 は上限なし
+    const defaultLimit = isAiActor() ? AI_DEFAULT_LIST_LIMIT : flags.offset === undefined ? undefined : -1;
 
     const result = service.list({
       status: flags.status as any,
@@ -84,13 +100,16 @@ export default class TaskList extends Command {
       search: flags.search,
       searchTitle: flags['search-title'],
       searchBody: flags['search-body'],
-      limit: flags.limit,
+      projectIds: flags.project === undefined ? undefined : [flags.project],
+      limit: flags.limit || defaultLimit,
+      offset: flags.offset,
       order: flags.order as 'asc' | 'desc' | undefined,
       isBookmarked: flags.bookmarked ? true : undefined
     });
 
     if (flags.json) {
-      this.log(JSON.stringify({ data: result.data, total: result.total }, null, 2));
+      const data = isAiActor() ? result.data.map(({ bodyMd: _bodyMd, ...task }) => task) : result.data;
+      this.log(JSON.stringify({ data, total: result.total }, null, 2));
       return;
     }
 
@@ -104,6 +123,10 @@ export default class TaskList extends Command {
       const statusBadge = `[${task.status}]`;
       const labelsStr = task.labels && task.labels.length > 0 ? `[${task.labels.join(', ')}]` : '';
       this.log(`${indicator} #${task.id}\t${labelsStr}\t${task.title}\t${statusBadge}\t${task.updatedAt}`);
+    }
+    const nextPage = formatNextPage(result.data.length, result.total, flags.offset);
+    if (nextPage) {
+      this.log(nextPage);
     }
   }
 }

@@ -18,6 +18,12 @@ export interface UrlLinkServiceOptions {
   sourceType?: SourceType;
 }
 
+/** 同じ URL かを比べる形にする。GitHub の PR は番号より後ろと大文字小文字の違いを無視する。 */
+const urlIdentity = (url: string): string => {
+  const pullRequest = /^https?:\/\/(?:www\.)?github\.com\/[^/?#]+\/[^/?#]+\/pull\/\d+(?=$|[/?#])/i.exec(url);
+  return pullRequest ? pullRequest[0].toLowerCase() : url;
+};
+
 export class UrlLinkService {
   private readonly db: Database.Database;
 
@@ -56,6 +62,19 @@ export class UrlLinkService {
       };
 
       return dbCreateUrlLink(this.db, input);
+    })();
+  }
+
+  /**
+   * Create a URL link unless the issue already has the same URL
+   * @returns The new or existing URL link, and whether it was created
+   */
+  createIfAbsent(issueId: number, url: string, title?: string | null): { urlLink: UrlLink; created: boolean } {
+    return this.db.transaction(() => {
+      const existing = this.list(issueId).find((link) => urlIdentity(link.url) === urlIdentity(url));
+      return existing
+        ? { urlLink: existing, created: false }
+        : { urlLink: this.create(issueId, url, title), created: true };
     })();
   }
 

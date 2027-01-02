@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.83.0 - 2027-01-02
+
+### New Features
+
+- 環境変数 `MGTD_ACTOR=ai` を付けて `mgtd` を動かすと、書き込みを AI の操作として記録し、使えるコマンドを限るようにした。未設定なら、これまでどおり人間の操作として扱う。
+  - 人間が作った Task の本文とコメントは AI から変えられない。Memo は閲覧だけができ、エディタは起動しない。本文の無い Task は作れない。
+- `mgtd task comment set` を追加した。題ごとに1件のコメントを上書きして使える。
+- `mgtd task comment view` を追加し、`mgtd task view` にコメントの目録を足した。目録は `--json` では常に、文章では AI のときに出る。
+- `mgtd article list` と `mgtd article view` を追加した。
+- `mgtd link add --url` で外部の URL を付けられるようにした。同じ URL は重複して付けない。一覧は `mgtd link list` の `--urls` で見られる。
+- `mgtd task list` に `--project` と `--offset`、`mgtd memo list` に `--offset` を追加し、続きがあるときは次の `--offset` を表示するようにした。
+
+### Bug Fixes
+
+- `mgtd link add` のようなスペース区切りのリンク操作が、ヘルプを表示するだけで動かなかったのを直した。
+- Task の一覧で、検索と Project の絞り込みを併用すると Project の条件が効かなかったのを直した。REST API の `GET /api/tasks` にも効く。
+- Task の一覧で、タイトルか本文を指定した検索の総件数が、検索前の件数になっていたのを直した。
+
+### Tests
+
+- AI として動かしたときの記録、コマンドの制限、Memo が閲覧だけになることと、追加したコマンドのテストを CLI と core に追加した。
+
 ## 0.82.0 - 2026-12-31
 
 ### New Features

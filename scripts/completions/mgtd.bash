@@ -6,7 +6,7 @@ _mgtd_complete_full() {
   local cur prev words cword
   _init_completion -n '=' || return
 
-  local root_subcommands="init memo"
+  local root_subcommands="init memo task article link"
 
   if [[ ${cword} -eq 1 ]]; then
     COMPREPLY=( $(compgen -W "${root_subcommands}" -- "${cur}") )
@@ -80,7 +80,7 @@ _mgtd_complete_full() {
           esac
           ;;
         list)
-          local list_flags="--label --search --limit --order --json --help -h"
+          local list_flags="--label --search --limit --offset --order --json --help -h"
           COMPREPLY=( $(compgen -W "${list_flags}" -- "${cur}") )
           ;;
         promote)
@@ -93,6 +93,49 @@ _mgtd_complete_full() {
           ;;
       esac
       ;;
+    task)
+      if [[ ${cword} -eq 2 ]]; then
+        COMPREPLY=( $(compgen -W "list view create edit close cancel reopen comment delete bookmark unbookmark demote" -- "${cur}") )
+        return
+      fi
+      case "${second}" in
+        list) COMPREPLY=( $(compgen -W "--status --label --search --search-title --search-body --project --limit --offset --order --bookmarked --json --help -h" -- "${cur}") ) ;;
+        view) COMPREPLY=( $(compgen -W "--comments --json --help -h" -- "${cur}") ) ;;
+        comment)
+          if [[ ${cword} -eq 3 ]]; then
+            COMPREPLY=( $(compgen -W "add edit delete view set" -- "${cur}") )
+            return
+          fi
+          case "${words[3]}" in
+            add) COMPREPLY=( $(compgen -W "--body --body-file --json --help -h" -- "${cur}") ) ;;
+            edit) COMPREPLY=( $(compgen -W "--body --body-file --json --help -h" -- "${cur}") ) ;;
+            delete) COMPREPLY=( $(compgen -W "--yes --help -h" -- "${cur}") ) ;;
+            view) COMPREPLY=( $(compgen -W "--json --help -h" -- "${cur}") ) ;;
+            set) COMPREPLY=( $(compgen -W "--title --body-file --json --help -h" -- "${cur}") ) ;;
+          esac
+          ;;
+      esac
+      ;;
+    article)
+      if [[ ${cword} -eq 2 ]]; then
+        COMPREPLY=( $(compgen -W "list view" -- "${cur}") )
+        return
+      fi
+      case "${second}" in
+        list) COMPREPLY=( $(compgen -W "--search --label --project --limit --offset --json --help -h" -- "${cur}") ) ;;
+        view) COMPREPLY=( $(compgen -W "--json --help -h" -- "${cur}") ) ;;
+      esac
+      ;;
+    link)
+      if [[ ${cword} -eq 2 ]]; then
+        COMPREPLY=( $(compgen -W "add list remove" -- "${cur}") )
+        return
+      fi
+      case "${second}" in
+        add) COMPREPLY=( $(compgen -W "--type --source --target --url --title --json --help -h" -- "${cur}") ) ;;
+        list) COMPREPLY=( $(compgen -W "--type --urls --json --help -h" -- "${cur}") ) ;;
+      esac
+      ;;
   esac
 }
 
@@ -101,7 +144,7 @@ _mgtd_complete_basic() {
   COMPREPLY=()
   cur="${COMP_WORDS[COMP_CWORD]}"
   if [[ ${COMP_CWORD} -eq 1 ]]; then
-    COMPREPLY=( $(compgen -W "init memo" -- "${cur}") )
+    COMPREPLY=( $(compgen -W "init memo task article link" -- "${cur}") )
     return
   fi
   if [[ "${COMP_WORDS[1]}" == "memo" && ${COMP_CWORD} -eq 2 ]]; then

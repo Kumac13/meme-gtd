@@ -9,8 +9,8 @@ export default class LinkRoot extends Command {
     '  - relates: General association between items\n' +
     '  - derived_from: Tasks derived from memos\n\n' +
     'Available subcommands:\n' +
-    '  - add: Create a new link between two issues\n' +
-    '  - list: Show all links for a specific issue\n' +
+    '  - add: Create a new link between two issues, or attach a URL\n' +
+    '  - list: Show all links or attached URLs for a specific issue\n' +
     '  - remove: Delete a link by its ID';
 
   static examples = [

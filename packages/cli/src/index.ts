@@ -4,6 +4,7 @@ import fsExtra from 'fs-extra';
 import { join, dirname } from 'node:path';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
+import { findAiCommandViolation, isAiActor, resolveActor } from './lib/actor.js';
 
 // Load .env from ~/.config/mgtd/.env (Node.js 22 native)
 // Shell environment variables take precedence over .env values
@@ -14,6 +15,13 @@ try {
 }
 
 const { readJsonSync } = fsExtra;
+
+try {
+  resolveActor();
+} catch (error) {
+  console.error(`Error: ${(error as Error).message}`);
+  process.exit(2);
+}
 
 const MULTIWORD_COMMANDS = [
   ['memo', 'comment', 'add'],
@@ -32,6 +40,8 @@ const MULTIWORD_COMMANDS = [
   ['task', 'comment', 'add'],
   ['task', 'comment', 'edit'],
   ['task', 'comment', 'delete'],
+  ['task', 'comment', 'view'],
+  ['task', 'comment', 'set'],
   ['task', 'comment'],
   ['task', 'bookmark'],
   ['task', 'unbookmark'],
@@ -45,6 +55,13 @@ const MULTIWORD_COMMANDS = [
   ['task', 'reopen'],
   ['task', 'demote'],
   ['task'],
+  ['article', 'list'],
+  ['article', 'view'],
+  ['article'],
+  ['link', 'add'],
+  ['link', 'list'],
+  ['link', 'remove'],
+  ['link'],
   ['label', 'create'],
   ['label', 'set'],
   ['label', 'delete'],
@@ -119,11 +136,21 @@ if (process.argv.includes('--version') || process.argv.includes('-v')) {
   }
 }
 
+const violation = findAiCommandViolation(collapsedArgv);
+if (violation) {
+  console.error(`Error: ${violation}`);
+  process.exit(1);
+}
+
 run(collapsedArgv, import.meta.url)
   .then(async () => {
     await flush();
   })
   .catch(async (error: unknown) => {
     await flush();
-    await Errors.handle(error instanceof Error ? error : new Error(String(error)));
+    const failure = error instanceof Error ? error : new Error(String(error));
+    if (isAiActor() && /^(Task|Article) not found: \d+$/.test(failure.message)) {
+      failure.message += '. Search: mgtd search keyword "..."';
+    }
+    await Errors.handle(failure);
   });

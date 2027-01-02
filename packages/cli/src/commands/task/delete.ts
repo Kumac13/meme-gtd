@@ -2,6 +2,7 @@ import { Args, Command, Flags } from '@oclif/core';
 import { loadConfig } from 'meme-gtd-config';
 import { TaskService } from 'meme-gtd-core';
 import * as readline from 'readline';
+import { resolveActor } from '../../lib/actor.js';
 
 export default class TaskDelete extends Command {
   static summary = 'Soft-delete a task';
@@ -26,7 +27,7 @@ export default class TaskDelete extends Command {
   async run(): Promise<void> {
     const { args, flags } = await this.parse(TaskDelete);
     const { config } = await loadConfig({ createIfMissing: true });
-    const service = new TaskService({ config });
+    const service = new TaskService({ config, actor: resolveActor() });
 
     // Get task for preview (also validates it exists)
     let task;
