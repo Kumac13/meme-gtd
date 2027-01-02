@@ -76,6 +76,7 @@ _mgtd_memo() {
         '--label[Filter by label name]:label:' \
         '--search[Full text search query]' \
         '--limit[Limit number of results]:count:' \
+        '--offset[Number of rows to skip]:count:' \
         '--order[Sort direction]: :(asc desc)' \
         '--json[Return JSON output]' \
         '(-h --help)'{-h,--help}'[Show help]'

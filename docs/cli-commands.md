@@ -209,7 +209,7 @@ mgtd task list [--status <state>] [--label <name>] [--search <query>] [--search-
 ### Memo List
 
 ```bash
-mgtd memo list [--label <name>] [--search <query>] [--search-body <query>] [--bookmarked] [--order <asc|desc>] [--limit <n>] [--json]
+mgtd memo list [--label <name>] [--search <query>] [--search-body <query>] [--bookmarked] [--order <asc|desc>] [--limit <n>] [--offset <n>] [--json]
 ```
 
 **オプション:**
@@ -218,7 +218,8 @@ mgtd memo list [--label <name>] [--search <query>] [--search-body <query>] [--bo
 - `--search-body <query>` - メモの本文をFTS5で検索（メモでは --search と同じ）
 - `--bookmarked` - ブックマーク済みメモのみ表示
 - `--order <asc|desc>` - ソート順（デフォルト: desc）
-- `--limit <n>` - 最大件数
+- `--limit <n>` - 最大件数（`MGTD_ACTOR=ai` のときの既定は20）
+- `--offset <n>` - 先頭から飛ばす件数
 - `--json` - JSON形式で出力（検索時のプレビュースニペットを含む）
 
 ## 使用例
@@ -372,6 +373,7 @@ MGTD_ACTOR=ai mgtd task view 12
 ```
 
 **使えるコマンド:**
+- `memo list` / `memo view`
 - `task view` / `task list` / `task create` / `task edit` / `task close` / `task cancel` / `task reopen`
 - `task comment` / `task comment add` / `task comment edit` / `task comment view` / `task comment set`
 - `article list` / `article view`
@@ -380,10 +382,10 @@ MGTD_ACTOR=ai mgtd task view 12
 
 **AI のときの違い:**
 - 人間が作った Task の本文とコメントは変えられない（権限の仕様は `docs/requirement.md` の「4.2 タスク」を参照）
-- Memo は扱えない。`search keyword` は Task と Article だけを探し、`project view` は Memo を除き、Memo を指定した `link add`・`task comment` は断る。Memo に付いた URL は `link list --urls` で見られる
+- Memo は閲覧だけができる。作成・編集・削除・コメントと、Memo を指定した `link add` は断る
 - エディタを起動しない。`--editor` と、変更内容の無い `task edit` はエラーになる。本文の無い `task create` もエラーになる
 - `task view` は、本文の後にコメントの目録を出す
-- `task list` は既定で20件までを出し、`--json` に本文を含めない
+- `task list` と `memo list` は既定で20件までを出す。`task list` の `--json` には本文を含めない
 
 環境変数を外すことまでは防がない。取り違えを防ぐための仕組みである。
 

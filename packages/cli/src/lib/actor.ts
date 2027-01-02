@@ -18,10 +18,15 @@ export const resolveActor = (): Actor | undefined => {
   throw new Errors.CLIError(`Invalid MGTD_ACTOR: "${value}". Use "ai" or "human", or unset it.`, { exit: 2 });
 };
 
+/** AI のとき、一覧で --limit を省いた場合の件数（会話に入る量を抑えるため） */
+export const AI_DEFAULT_LIST_LIMIT = 20;
+
 export const isAiActor = (): boolean => resolveActor() === 'ai';
 
 /** AI に許すコマンド。ここに無いものは実行前に断る。 */
 const AI_ALLOWED_COMMANDS: readonly string[] = [
+  'memo:list',
+  'memo:view',
   'task:view',
   'task:list',
   'task:create',

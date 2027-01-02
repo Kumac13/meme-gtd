@@ -33,6 +33,7 @@ complete -c mgtd -n '__fish_seen_subcommand_from memo; and not __fish_use_subcom
 complete -c mgtd -n '__fish_seen_subcommand_from memo; and __fish_seen_subcommand_from list' -l label -d 'Filter by label name'
 complete -c mgtd -n '__fish_seen_subcommand_from memo; and __fish_seen_subcommand_from list' -l search -d 'Full text search query'
 complete -c mgtd -n '__fish_seen_subcommand_from memo; and __fish_seen_subcommand_from list' -l limit -d 'Limit number of results'
+complete -c mgtd -n '__fish_seen_subcommand_from memo; and __fish_seen_subcommand_from list' -l offset -d 'Number of rows to skip'
 complete -c mgtd -n '__fish_seen_subcommand_from memo; and __fish_seen_subcommand_from list' -l order -d 'Sort direction (asc|desc)'
 complete -c mgtd -n '__fish_seen_subcommand_from memo; and __fish_seen_subcommand_from list' -l json -d 'Return JSON output'
 complete -c mgtd -n '__fish_seen_subcommand_from memo; and __fish_seen_subcommand_from list' -s h -l help -d 'Show help'

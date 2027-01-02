@@ -1,10 +1,8 @@
 import { Command, Flags } from '@oclif/core';
 import { loadConfig } from 'meme-gtd-config';
 import { TaskService } from 'meme-gtd-core';
-import { isAiActor, resolveActor } from '../../lib/actor.js';
+import { AI_DEFAULT_LIST_LIMIT, isAiActor, resolveActor } from '../../lib/actor.js';
 import { formatNextPage } from '../../lib/pagination.js';
-
-const AI_DEFAULT_LIMIT = 20;
 
 export default class TaskList extends Command {
   static summary = 'List tasks';
@@ -94,7 +92,7 @@ export default class TaskList extends Command {
       : undefined;
 
     // OFFSET には LIMIT が要る。-1 は上限なし
-    const defaultLimit = isAiActor() ? AI_DEFAULT_LIMIT : flags.offset === undefined ? undefined : -1;
+    const defaultLimit = isAiActor() ? AI_DEFAULT_LIST_LIMIT : flags.offset === undefined ? undefined : -1;
 
     const result = service.list({
       status: flags.status as any,

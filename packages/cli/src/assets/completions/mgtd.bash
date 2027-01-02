@@ -84,7 +84,7 @@ _mgtd_complete_full() {
           esac
           ;;
         list)
-          local list_flags="--label --search --limit --order --json --help -h"
+          local list_flags="--label --search --limit --offset --order --json --help -h"
           COMPREPLY=( $(compgen -W "${list_flags}" -- "${cur}") )
           ;;
         promote)

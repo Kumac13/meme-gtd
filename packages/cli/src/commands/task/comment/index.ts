@@ -51,7 +51,7 @@ export default class TaskCommentIndex extends Command {
     const { config } = await loadConfig({ createIfMissing: true });
     const service = new TaskService({ config, actor: resolveActor() });
     if (isAiActor()) {
-      service.show(args.id); // Task 以外の ID はここで断る（Memo の Comment を読ませないため）
+      service.show(args.id); // Task 以外の ID はここで断る
     }
     const comments = service.listComments(args.id);
 

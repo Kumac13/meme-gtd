@@ -1,7 +1,7 @@
 import { Command, Flags } from '@oclif/core';
 import { loadConfig } from 'meme-gtd-config';
 import { LinkService, UrlLinkService } from 'meme-gtd-core';
-import { refuseMemoForAi } from '../../lib/memo-guard.js';
+import { refuseMemoLinkForAi } from '../../lib/memo-guard.js';
 
 const isWebUrl = (value: string): boolean =>
   URL.canParse(value) && ['http:', 'https:'].includes(new URL(value).protocol);
@@ -69,7 +69,7 @@ export default class LinkAdd extends Command {
     }
     const { config } = await loadConfig({ createIfMissing: true });
     const { source, target, url } = flags;
-    refuseMemoForAi(config, target === undefined ? [source] : [source, target]);
+    refuseMemoLinkForAi(config, target === undefined ? [source] : [source, target]);
 
     if (url !== undefined) {
       this.addUrl(new UrlLinkService({ config }), source, url, flags.title, flags.json);

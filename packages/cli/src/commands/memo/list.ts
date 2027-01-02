@@ -1,13 +1,15 @@
 import { Command, Flags } from '@oclif/core';
 import { loadConfig } from 'meme-gtd-config';
 import { MemoService } from 'meme-gtd-core';
+import { AI_DEFAULT_LIST_LIMIT, isAiActor } from '../../lib/actor.js';
+import { formatNextPage } from '../../lib/pagination.js';
 
 export default class MemoList extends Command {
   static summary = 'List captured memos';
   static description =
     'Show captured memo items, optionally filtered by label, full-text search, or update order.';
   static usage = [
-    '<%= command.id %> [--label <name>] [--search <query>] [--order <asc|desc>] [--limit <n>] [--json]'
+    '<%= command.id %> [--label <name>] [--search <query>] [--order <asc|desc>] [--limit <n>] [--offset <n>] [--json]'
   ];
   static examples = [
     '$ mgtd memo list',
@@ -35,7 +37,12 @@ export default class MemoList extends Command {
     limit: Flags.integer({
       char: 'n',
       summary: 'Maximum number of rows',
-      description: 'Restrict the number of results to the provided value.'
+      description: 'Restrict the number of results to the provided value. Defaults to 20 when MGTD_ACTOR=ai.'
+    }),
+    offset: Flags.integer({
+      summary: 'Number of rows to skip',
+      description: 'Skip this many results, to read the next page.',
+      min: 0
     }),
     order: Flags.string({
       char: 'o',
@@ -67,11 +74,15 @@ export default class MemoList extends Command {
       ? flags.label.split(',').map(l => l.trim()).filter(Boolean)
       : undefined;
 
+    // OFFSET には LIMIT が要る。-1 は上限なし
+    const defaultLimit = isAiActor() ? AI_DEFAULT_LIST_LIMIT : flags.offset === undefined ? undefined : -1;
+
     const result = service.list({
       labels,
       search: flags.search,
       searchBody: flags['search-body'],
-      limit: flags.limit,
+      limit: flags.limit || defaultLimit,
+      offset: flags.offset,
       order: flags.order as 'asc' | 'desc' | undefined,
       isBookmarked: flags.bookmarked ? true : undefined
     });
@@ -91,6 +102,10 @@ export default class MemoList extends Command {
       const labelsStr = memo.labels && memo.labels.length > 0 ? `[${memo.labels.join(', ')}]` : '';
       const bodyPreview = memo.bodyMd.split('\n')[0].slice(0, 80);
       this.log(`${indicator} #${memo.id}\t${labelsStr}\t${bodyPreview}\t${memo.updatedAt}`);
+    }
+    const nextPage = formatNextPage(result.data.length, result.total, flags.offset);
+    if (nextPage) {
+      this.log(nextPage);
     }
   }
 }
