@@ -1,6 +1,9 @@
 import { Args, Command, Flags } from '@oclif/core';
 import { loadConfig } from 'meme-gtd-config';
 import { ensureDatabase, searchByKeyword } from 'meme-gtd-db';
+import { isAiActor } from '../../lib/actor.js';
+
+const AI_SEARCH_TYPES = ['task', 'article'];
 
 export default class SearchKeyword extends Command {
   static summary = 'Search by keyword across all issue types';
@@ -38,14 +41,21 @@ export default class SearchKeyword extends Command {
 
   async run(): Promise<void> {
     const { args, flags } = await this.parse(SearchKeyword);
+
+    let types = flags.types
+      ? flags.types.split(',').map((t) => t.trim()).filter(Boolean)
+      : undefined;
+    if (isAiActor()) {
+      if (types?.some((type) => !AI_SEARCH_TYPES.includes(type))) {
+        this.error('Only task and article can be searched when MGTD_ACTOR=ai. Use --types task,article.', { exit: 2 });
+      }
+      types = types?.length ? types : AI_SEARCH_TYPES;
+    }
+
     const { config } = await loadConfig({ createIfMissing: true });
     const db = ensureDatabase(config);
 
     try {
-      const types = flags.types
-        ? flags.types.split(',').map((t) => t.trim()).filter(Boolean)
-        : undefined;
-
       const results = searchByKeyword(db, args.query, {
         types,
         limit: flags.limit,

@@ -1,6 +1,7 @@
 import { Args, Command, Flags } from '@oclif/core';
 import { loadConfig } from 'meme-gtd-config';
 import { TaskService } from 'meme-gtd-core';
+import { isAiActor, resolveActor } from '../../../lib/actor.js';
 
 export default class TaskCommentIndex extends Command {
   static summary = 'Inspect task comments';
@@ -44,7 +45,10 @@ export default class TaskCommentIndex extends Command {
   async run(): Promise<void> {
     const { args, flags } = await this.parse(TaskCommentIndex);
     const { config } = await loadConfig({ createIfMissing: true });
-    const service = new TaskService({ config });
+    const service = new TaskService({ config, actor: resolveActor() });
+    if (isAiActor()) {
+      service.show(args.id); // Task 以外の ID はここで断る（Memo の Comment を読ませないため）
+    }
     const comments = service.listComments(args.id);
 
     if (flags.json) {

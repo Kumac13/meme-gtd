@@ -1,6 +1,7 @@
 import { Args, Command, Flags } from '@oclif/core';
 import { loadConfig } from 'meme-gtd-config';
 import { TaskService } from 'meme-gtd-core';
+import { resolveActor } from '../../../lib/actor.js';
 
 export default class TaskCommentDelete extends Command {
   static summary = 'Delete an existing task comment';
@@ -31,7 +32,7 @@ export default class TaskCommentDelete extends Command {
       return;
     }
     const { config } = await loadConfig({ createIfMissing: true });
-    const service = new TaskService({ config });
+    const service = new TaskService({ config, actor: resolveActor() });
     service.deleteComment(args.commentId);
     this.log(`Deleted comment #${args.commentId}`);
   }

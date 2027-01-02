@@ -1,6 +1,7 @@
 import { Command, Flags } from '@oclif/core';
 import { loadConfig } from 'meme-gtd-config';
 import { LinkService } from 'meme-gtd-core';
+import { refuseMemoForAi } from '../../lib/memo-guard.js';
 
 export default class LinkAdd extends Command {
   static summary = 'Create a link between two tasks or memos';
@@ -45,6 +46,7 @@ export default class LinkAdd extends Command {
   async run(): Promise<void> {
     const { flags } = await this.parse(LinkAdd);
     const { config } = await loadConfig({ createIfMissing: true });
+    refuseMemoForAi(config, [flags.source, flags.target]);
     const service = new LinkService({ config });
 
     try {

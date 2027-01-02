@@ -4,6 +4,7 @@ import { TaskService } from 'meme-gtd-core';
 import { loadBodyFromFile } from '../../../lib/io.js';
 import { promptEditor } from '../../../lib/editor.js';
 import { detectLegacyFlags, formatLegacyFlagError } from '../../../lib/legacy-flags.js';
+import { isAiActor, resolveActor } from '../../../lib/actor.js';
 
 export default class TaskCommentEdit extends Command {
   static summary = 'Edit an existing task comment';
@@ -53,7 +54,14 @@ export default class TaskCommentEdit extends Command {
 
     const { args, flags } = await this.parse(TaskCommentEdit);
     const { config } = await loadConfig({ createIfMissing: true });
-    const service = new TaskService({ config });
+    const service = new TaskService({ config, actor: resolveActor() });
+
+    if (isAiActor()) {
+      service.show(args.taskId); // Task 以外の ID はここで断る（Memo の Comment に触れさせないため）
+      if (!service.listComments(args.taskId).some((c) => c.id === args.commentId)) {
+        this.error(`Comment #${args.commentId} not found for task #${args.taskId}`, { exit: 1 });
+      }
+    }
 
     let body = flags.body ?? '';
     if (!body && flags['body-file']) {

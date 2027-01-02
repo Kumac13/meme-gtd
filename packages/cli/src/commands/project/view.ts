@@ -1,6 +1,7 @@
 import { Command, Flags, Args } from '@oclif/core';
 import { loadConfig } from 'meme-gtd-config';
 import { ProjectService } from 'meme-gtd-core';
+import { isAiActor } from '../../lib/actor.js';
 
 export default class ProjectView extends Command {
   static summary = 'View project details with items';
@@ -35,6 +36,9 @@ export default class ProjectView extends Command {
 
     try {
       const project = service.getById(projectId);
+      if (isAiActor()) {
+        project.items = project.items.filter((item) => item.issue.type !== 'memo');
+      }
 
       if (flags.json) {
         this.log(JSON.stringify(project, null, 2));

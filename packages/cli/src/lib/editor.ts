@@ -2,6 +2,8 @@ import { mkdtemp, writeFile, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import { Errors } from '@oclif/core';
+import { isAiActor } from './actor.js';
 
 const DEFAULT_EDITOR = process.env.EDITOR ?? 'vi';
 
@@ -12,6 +14,9 @@ export interface EditorOptions {
 }
 
 export const promptEditor = async (initialContent = ''): Promise<string> => {
+  if (isAiActor()) {
+    throw new Errors.CLIError('The editor is not available when MGTD_ACTOR=ai. Use --body or --body-file.', { exit: 2 });
+  }
   const tempDir = await mkdtemp(path.join(tmpdir(), 'mgtd-'));
   const filePath = path.join(tempDir, 'memo.md');
   await writeFile(filePath, initialContent, 'utf-8');
@@ -56,8 +61,8 @@ export async function maybePromptEditor(options: EditorOptions): Promise<string 
     return await promptEditor(options.initialContent);
   }
 
-  // デフォルト: 初期コンテンツがなければ起動
-  if (!options.initialContent) {
+  // デフォルト: 初期コンテンツがなければ起動（AI のときは起動しない）
+  if (!options.initialContent && !isAiActor()) {
     return await promptEditor();
   }
 

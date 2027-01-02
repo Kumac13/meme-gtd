@@ -6,6 +6,7 @@ import type { TaskStatus, TaskKind } from 'meme-gtd-shared';
 import { loadBodyFromFile } from '../../lib/io.js';
 import { maybePromptEditor } from '../../lib/editor.js';
 import { detectLegacyFlags, formatLegacyFlagError } from '../../lib/legacy-flags.js';
+import { resolveActor } from '../../lib/actor.js';
 
 export default class TaskCreate extends Command {
   static summary = 'Create a new task';
@@ -153,7 +154,7 @@ export default class TaskCreate extends Command {
       body = editorResult;
     }
 
-    const service = new TaskService({ config });
+    const service = new TaskService({ config, actor: resolveActor() });
     const task = service.create({
       title: flags.title,
       bodyMd: body,

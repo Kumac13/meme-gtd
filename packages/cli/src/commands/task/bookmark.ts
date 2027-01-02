@@ -1,6 +1,7 @@
 import { Args, Command, Flags } from '@oclif/core';
 import { loadConfig } from 'meme-gtd-config';
 import { TaskService } from 'meme-gtd-core';
+import { resolveActor } from '../../lib/actor.js';
 
 export default class TaskBookmark extends Command {
   static summary = 'Mark a task as bookmarked for quick access';
@@ -32,7 +33,7 @@ export default class TaskBookmark extends Command {
   async run(): Promise<void> {
     const { args, flags } = await this.parse(TaskBookmark);
     const { config } = await loadConfig({ createIfMissing: true });
-    const service = new TaskService({ config });
+    const service = new TaskService({ config, actor: resolveActor() });
 
     try {
       service.setBookmark(args.id, true);

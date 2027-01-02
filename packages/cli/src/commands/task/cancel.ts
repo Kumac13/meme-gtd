@@ -1,6 +1,7 @@
 import { Args, Command, Flags } from '@oclif/core';
 import { loadConfig } from 'meme-gtd-config';
 import { TaskService } from 'meme-gtd-core';
+import { resolveActor } from '../../lib/actor.js';
 
 export default class TaskCancel extends Command {
   static summary = 'Mark task as canceled';
@@ -36,7 +37,7 @@ export default class TaskCancel extends Command {
   async run(): Promise<void> {
     const { args, flags } = await this.parse(TaskCancel);
     const { config } = await loadConfig({ createIfMissing: true });
-    const service = new TaskService({ config });
+    const service = new TaskService({ config, actor: resolveActor() });
 
     const task = service.cancel(args.id, flags.comment);
 

@@ -4,6 +4,7 @@ import { TaskService } from 'meme-gtd-core';
 import { loadBodyFromFile } from '../../../lib/io.js';
 import { maybePromptEditor } from '../../../lib/editor.js';
 import { detectLegacyFlags, formatLegacyFlagError } from '../../../lib/legacy-flags.js';
+import { resolveActor } from '../../../lib/actor.js';
 
 export default class TaskCommentAdd extends Command {
   static summary = 'Add a new task comment';
@@ -62,7 +63,7 @@ export default class TaskCommentAdd extends Command {
 
     const { args, flags } = await this.parse(TaskCommentAdd);
     const { config } = await loadConfig({ createIfMissing: true });
-    const service = new TaskService({ config });
+    const service = new TaskService({ config, actor: resolveActor() });
 
     let body = flags.body ?? '';
     if (!body && flags['body-file']) {

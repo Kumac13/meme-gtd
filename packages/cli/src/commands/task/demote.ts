@@ -4,6 +4,7 @@ import { TaskService } from 'meme-gtd-core';
 import { loadBodyFromFile } from '../../lib/io.js';
 import { promptEditor } from '../../lib/editor.js';
 import { detectLegacyFlags, formatLegacyFlagError } from '../../lib/legacy-flags.js';
+import { resolveActor } from '../../lib/actor.js';
 
 export default class TaskDemote extends Command {
   static summary = 'Demote a task to a memo';
@@ -66,7 +67,7 @@ export default class TaskDemote extends Command {
 
     const { args, flags } = await this.parse(TaskDemote);
     const { config } = await loadConfig({ createIfMissing: true });
-    const service = new TaskService({ config });
+    const service = new TaskService({ config, actor: resolveActor() });
 
     // タスクとコメントを取得して、デフォルトのbodyを組み立てる
     const task = service.show(args.id);

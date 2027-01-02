@@ -1,6 +1,7 @@
 import { Command, Flags } from '@oclif/core';
 import { loadConfig } from 'meme-gtd-config';
 import { TaskService } from 'meme-gtd-core';
+import { resolveActor } from '../../lib/actor.js';
 
 export default class TaskList extends Command {
   static summary = 'List tasks';
@@ -71,7 +72,7 @@ export default class TaskList extends Command {
   async run(): Promise<void> {
     const { flags } = await this.parse(TaskList);
     const { config } = await loadConfig({ createIfMissing: true });
-    const service = new TaskService({ config });
+    const service = new TaskService({ config, actor: resolveActor() });
 
     // Parse comma-separated labels
     const labels = flags.label
