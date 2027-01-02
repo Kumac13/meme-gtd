@@ -380,8 +380,8 @@ MGTD_ACTOR=ai mgtd task view 12
 
 **AI のときの違い:**
 - 人間が作った Task の本文とコメントは変えられない（権限の仕様は `docs/requirement.md` の「4.2 タスク」を参照）
-- Memo は扱えない。`search keyword` は Task と Article だけを探し、`project view` は Memo を除き、Memo を指定した `link add`・`link list --urls`・`task comment` は断る
-- エディタを起動しない。`--editor` と、変更内容の無い `task edit` はエラーになる。本文の無い `task create` は空の本文で作る
+- Memo は扱えない。`search keyword` は Task と Article だけを探し、`project view` は Memo を除き、Memo を指定した `link add`・`task comment` は断る。Memo に付いた URL は `link list --urls` で見られる
+- エディタを起動しない。`--editor` と、変更内容の無い `task edit` はエラーになる。本文の無い `task create` もエラーになる
 - `task view` は、本文の後にコメントの目録を出す
 - `task list` は既定で20件までを出し、`--json` に本文を含めない
 

@@ -2,7 +2,6 @@ import { Command, Flags, Args } from '@oclif/core';
 import { loadConfig } from 'meme-gtd-config';
 import { LinkService, UrlLinkService } from 'meme-gtd-core';
 import type { Link } from 'meme-gtd-shared';
-import { refuseMemoForAi } from '../../lib/memo-guard.js';
 
 interface LinkWithDirection extends Link {
   direction: 'outgoing' | 'incoming';
@@ -55,7 +54,6 @@ export default class LinkList extends Command {
     const { config } = await loadConfig({ createIfMissing: true });
 
     if (flags.urls) {
-      refuseMemoForAi(config, [issueId]);
       this.showUrls(new UrlLinkService({ config }), issueId, flags.json);
       return;
     }

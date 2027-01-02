@@ -5,7 +5,7 @@
 ### New Features
 
 - 環境変数 `MGTD_ACTOR=ai` を付けて `mgtd` を動かすと、書き込みを AI の操作として記録し、使えるコマンドを限るようにした。未設定なら、これまでどおり人間の操作として扱う。
-  - 人間が作った Task の本文とコメントは AI から変えられない。Memo は読み書きできず、エディタも起動しない。
+  - 人間が作った Task の本文とコメントは AI から変えられない。Memo の本文とコメントは読み書きできず、エディタも起動しない。本文の無い Task は作れない。
 - `mgtd task comment set` を追加した。題ごとに1件のコメントを上書きして使える。
 - `mgtd task comment view` を追加し、`mgtd task view` にコメントの目録を足した。目録は `--json` では常に、文章では AI のときに出る。
 - `mgtd article list` と `mgtd article view` を追加した。

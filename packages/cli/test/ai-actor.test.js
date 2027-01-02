@@ -112,12 +112,14 @@ test('memos do not leak to AI through the allowed commands', (t) => {
 
 test('the editor never opens for AI', (t) => {
   const { ai, aiJson } = createSandbox(t);
-  // 本文は任意なので、エディタを開かずに空の本文で作る
-  const { task } = aiJson(['task', 'create', '-t', 'No body']);
-  assert.equal(task.bodyMd, '');
+  const { task } = aiJson(['task', 'create', '-t', 'T', '-b', 'body']);
   const { comment } = aiJson(['task', 'comment', 'add', `${task.id}`, '-b', 'c']);
   const id = `${task.id}`;
   const refused = [
+    [['task', 'create', '-t', 'x'], /Task body is required/],
+    [['task', 'create', '-t', 'x', '--no-editor'], /Task body is required/],
+    [['task', 'create', '-t', 'x', '-b', ' '], /Task body is required/],
+    [['task', 'create', '-t', 'x', '--body-file', '-'], /Task body is required/],
     [['task', 'create', '-t', 'x', '--editor'], /editor is not available/],
     [['task', 'edit', id, '--editor'], /editor is not available/],
     [['task', 'comment', 'add', id, '--editor'], /editor is not available/],
@@ -127,9 +129,10 @@ test('the editor never opens for AI', (t) => {
     [['task', 'edit', id, '--no-editor'], /Nothing to update/]
   ];
   for (const [argv, message] of refused) {
-    const result = ai(argv);
+    const result = ai(argv, '\n');
     assert.equal(result.status, 2, argv.join(' '));
     assert.match(result.stderr, message);
   }
+  assert.equal(aiJson(['task', 'list']).total, 1);
   assert.equal(ai(['task', 'edit', id, '--duration', '30']).status, 0);
 });

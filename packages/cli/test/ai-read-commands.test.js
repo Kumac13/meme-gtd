@@ -121,7 +121,7 @@ test('link add attaches a URL once and link list --urls shows it', (t) => {
   }
   assert.equal(ai(['link', 'add', '--source', memo, '--url', pr]).status, 1);
   assert.equal(human(['link', 'add', '--source', memo, '--url', pr]).status, 0);
-  assert.equal(ai(['link', 'list', memo, '--urls']).status, 1);
+  assert.equal(aiJson(['link', 'list', memo, '--urls']).length, 1);
   assert.match(human(['link', 'add', '-t', 'relates', '-s', source, '-T', target]).stdout, /^Link created/);
 });
 
