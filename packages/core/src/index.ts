@@ -31,6 +31,7 @@ import {
   deleteTask,
   demoteTask,
   getTask,
+  getTaskComment,
   listTaskComments,
   listTaskLabels,
   listTasks,
@@ -546,6 +547,39 @@ export class TaskService {
         this.logger.logCommentDeleted(commentId, row.issue_id);
       }
       return deleteTaskComment(this.db, commentId);
+    })();
+  }
+
+  public getComment(commentId: number) {
+    return getTaskComment(this.db, commentId);
+  }
+
+  /**
+   * 見出し `# title` で始まる、同じ操作者の Comment を1件だけ保つ。
+   * あれば本文を置き換え、無ければ作る。複数あれば更新が最も新しいものだけを置き換える。
+   */
+  public setComment(taskId: number, title: string, bodyMd: string) {
+    return this.db.transaction(() => {
+      getTask(this.db, taskId);
+      const heading = `# ${title}`;
+      const [firstLine, ...rest] = bodyMd.split('\n');
+      const content = firstLine.trimEnd() === heading ? rest.join('\n').replace(/^(?:[ \t]*\r?\n)+/, '') : bodyMd;
+      const fullBody = `${heading}\n\n${content}`;
+
+      // 保存時に番号がリンクへ書き換わるため、書き換え後の形で比べる
+      const storedHeading = rewriteIssueMentions(this.db, heading, taskId).rewritten;
+      const author = this.options.actor ?? 'human';
+      const [existing] = listTaskComments(this.db, taskId)
+        .filter((c) => c.createdBy === author && c.bodyMd.split('\n', 1)[0].trimEnd() === storedHeading)
+        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || b.id - a.id);
+
+      if (!existing) {
+        return { comment: this.addComment(taskId, fullBody), result: 'created' as const };
+      }
+      if (rewriteIssueMentions(this.db, fullBody, taskId).rewritten === existing.bodyMd) {
+        return { comment: existing, result: 'unchanged' as const };
+      }
+      return { comment: this.updateComment(existing.id, fullBody), result: 'updated' as const };
     })();
   }
 

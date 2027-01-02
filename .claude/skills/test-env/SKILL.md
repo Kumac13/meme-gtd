@@ -47,6 +47,8 @@ pnpm mgtd:test project list --json
 
 **❌ `mgtd` の直接実行は絶対禁止**（読み取りだけでも禁止 — 本番DBに触れるため）。
 
+`MGTD_ACTOR=ai` が渡されたセッションでは `init` や `memo` が断られる。テスト環境の準備や人としての確認は `MGTD_ACTOR= pnpm mgtd:test memo list` のように空にして動かし、AI としての動きは `MGTD_ACTOR=ai pnpm mgtd:test task list` で確かめる。
+
 ## APIサーバー / Web UI検証
 
 ```bash

@@ -188,7 +188,7 @@ mgtd memo list --label idea --limit 5 --json
 ### Task List
 
 ```bash
-mgtd task list [--status <state>] [--label <name>] [--search <query>] [--search-title <query>] [--search-body <query>] [--bookmarked] [--order <asc|desc>] [--limit <n>] [--json]
+mgtd task list [--status <state>] [--label <name>] [--search <query>] [--search-title <query>] [--search-body <query>] [--bookmarked] [--order <asc|desc>] [--project <id>] [--limit <n>] [--offset <n>] [--json]
 ```
 
 **オプション:**
@@ -199,8 +199,12 @@ mgtd task list [--status <state>] [--label <name>] [--search <query>] [--search-
 - `--search-body <query>` - タスクの本文のみをFTS5で検索
 - `--bookmarked` - ブックマーク済みタスクのみ表示
 - `--order <asc|desc>` - ソート順（デフォルト: desc）
-- `--limit <n>` - 最大件数
+- `--project <id>` - プロジェクトでフィルタ
+- `--limit <n>` - 最大件数（`MGTD_ACTOR=ai` のときの既定は20）
+- `--offset <n>` - 先頭から飛ばす件数
 - `--json` - JSON形式で出力（検索時のプレビュースニペット、projectIds、linkIdsを含む）
+
+続きがあるときは、最後の行に `20 of 134 shown. Next: --offset 20` の形で出す。`MGTD_ACTOR=ai` のときの `--json` には `bodyMd` を含めない。
 
 ### Memo List
 
@@ -357,6 +361,161 @@ mgtd task create --title "Meeting" --scheduled-on 2025-12-10 --start 14:00 --end
 
 # Preferred: Use --scheduled-start and --scheduled-end
 mgtd task create --title "Meeting" --scheduled-start 2025-12-10T14:00:00 --scheduled-end 2025-12-10T15:00:00
+```
+
+## AI からの利用（MGTD_ACTOR）
+
+環境変数 `MGTD_ACTOR=ai` を付けて動かすと、書き込みを AI の操作として記録し、使えるコマンドを次に限る。未設定・空・`human` なら人間の操作として扱い、制限しない。それ以外の値は終了コード2のエラーになる。
+
+```bash
+MGTD_ACTOR=ai mgtd task view 12
+```
+
+**使えるコマンド:**
+- `task view` / `task list` / `task create` / `task edit` / `task close` / `task cancel` / `task reopen`
+- `task comment` / `task comment add` / `task comment edit` / `task comment view` / `task comment set`
+- `article list` / `article view`
+- `link add` / `link list`
+- `search keyword` / `label list` / `project list` / `project view` / `version` / `--help`
+
+**AI のときの違い:**
+- 人間が作った Task の本文とコメントは変えられない（権限の仕様は `docs/requirement.md` の「4.2 タスク」を参照）
+- Memo は扱えない。`search keyword` は Task と Article だけを探し、`project view` は Memo を除き、Memo を指定した `link add`・`link list --urls`・`task comment` は断る
+- エディタを起動しない。`--editor` と、変更内容の無い `task edit` はエラーになる。本文の無い `task create` は空の本文で作る
+- `task view` は、本文の後にコメントの目録を出す
+- `task list` は既定で20件までを出し、`--json` に本文を含めない
+
+環境変数を外すことまでは防がない。取り違えを防ぐための仕組みである。
+
+## Task の閲覧とコメント
+
+### Task View
+
+```bash
+mgtd task view 12
+mgtd task view 12 --comments
+mgtd task view 12 --json
+```
+
+**オプション:**
+- `--comments, -c` - コメントの全文を出す
+- `--json, -j` - JSON形式で出力。`commentIndex`（コメントの目録）を常に含む
+
+`MGTD_ACTOR=ai` のときは、`--comments` を付けなければ本文の後に目録を出す。1行目は、最初の空でない行から先頭の `#` と空白を除き、80文字で切ったもの。
+
+```text
+Comments: 2 (mgtd task comment view <id>)
+#812  human  2026-12-30    64 chars  通知は要らない
+#840  ai     2027-01-01   410 chars  現在地
+```
+
+```json
+{
+  "commentIndex": [
+    {
+      "id": 840,
+      "createdBy": "ai",
+      "createdAt": "2027-01-01T03:00:00.000Z",
+      "updatedAt": "2027-01-02T01:00:00.000Z",
+      "chars": 410,
+      "firstLine": "現在地"
+    }
+  ]
+}
+```
+
+### Task Comment View
+
+コメント1件の本文を出す。Task に付いたコメント以外の ID はエラーになる。
+
+```bash
+mgtd task comment view 840
+mgtd task comment view 840 --json
+```
+
+### Task Comment Set
+
+題ごとに1件のコメントを保つ。最初の行が `# 題` で、同じ操作者（人間 / AI）が作ったコメントがあれば本文を置き換え、無ければ作る。複数あれば、更新が最も新しいものだけを置き換える。中身が同じなら何も書かない。
+
+```bash
+mgtd task comment set 12 --title "現在地" --body-file status.md
+echo "次はテストを書く" | mgtd task comment set 12 --title "現在地" --body-file -
+```
+
+**オプション:**
+- `--title, -t` - 題（必須、1行）
+- `--body-file, -f` - 本文のファイル。標準入力は `-`（必須）
+- `--json, -j` - JSON形式で出力（`comment` と、`created` / `updated` / `unchanged` のどれかが入る `result`）
+
+## Article コマンド
+
+閲覧だけを提供する。作成・編集・削除は Web、iOS、API で行う。
+
+### Article List
+
+```bash
+mgtd article list
+mgtd article list --search "architecture" --label design
+mgtd article list --project 3 --limit 50 --offset 50 --json
+```
+
+**オプション:**
+- `--search <query>` - タイトルと本文の部分一致
+- `--label, -l <name>` - ラベルでフィルタ。カンマ区切りでORロジックをサポート
+- `--project, -p <id>` - プロジェクトでフィルタ
+- `--limit, -n <n>` - 最大件数（デフォルト: 20）
+- `--offset <n>` - 先頭から飛ばす件数（デフォルト: 0）
+- `--json, -j` - JSON形式で出力
+
+1件1行で、ID、出所（`web` / `manual`）、更新日、タイトルを出す。`--json` でも本文は含めない。
+
+### Article View
+
+タイトル、元の URL、更新日時、本文を出す。
+
+```bash
+mgtd article view 2377
+mgtd article view 2377 --json
+```
+
+## リンクコマンド
+
+### Link Add
+
+Issue 同士の関係を作るか、Issue に外部の URL を付ける。`--target` と `--url` はどちらか1つだけを指定する。
+
+```bash
+mgtd link add --type parent --source 5 --target 10
+mgtd link add --source 5 --url https://github.com/owner/repo/pull/40 --title "PR 40"
+```
+
+**オプション:**
+- `--source, -s <id>` - リンク元の Issue（必須）
+- `--target, -T <id>` - リンク先の Issue
+- `--type, -t <type>` - `parent`, `child`, `relates`, `derived_from`（`--target` のとき必須）
+- `--url <url>` - 付ける URL（`http` と `https` のみ）
+- `--title <text>` - URL の表示名（`--url` のときのみ）
+- `--json, -j` - JSON形式で出力
+
+同じ URL がすでにあれば作らず、`Already linked` と出して終了コード0で終わる。GitHub の PR は、`/pull/番号` より後ろ（`/files` など）と大文字小文字の違いを除いて比べる。
+
+### Link List
+
+```bash
+mgtd link list 5
+mgtd link list 5 --type parent
+mgtd link list 5 --urls
+```
+
+**オプション:**
+- `--type, -t <type>` - 関係の種類でフィルタ
+- `--urls` - Issue 同士の関係の代わりに、付いている URL を出す
+- `--json, -j` - JSON形式で出力
+
+### Link Remove
+
+```bash
+mgtd link remove 3
 ```
 
 ## プロジェクトコマンド

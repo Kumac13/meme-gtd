@@ -4,7 +4,7 @@ import fsExtra from 'fs-extra';
 import { join, dirname } from 'node:path';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { findAiCommandViolation, resolveActor } from './lib/actor.js';
+import { findAiCommandViolation, isAiActor, resolveActor } from './lib/actor.js';
 
 // Load .env from ~/.config/mgtd/.env (Node.js 22 native)
 // Shell environment variables take precedence over .env values
@@ -40,6 +40,8 @@ const MULTIWORD_COMMANDS = [
   ['task', 'comment', 'add'],
   ['task', 'comment', 'edit'],
   ['task', 'comment', 'delete'],
+  ['task', 'comment', 'view'],
+  ['task', 'comment', 'set'],
   ['task', 'comment'],
   ['task', 'bookmark'],
   ['task', 'unbookmark'],
@@ -53,6 +55,9 @@ const MULTIWORD_COMMANDS = [
   ['task', 'reopen'],
   ['task', 'demote'],
   ['task'],
+  ['article', 'list'],
+  ['article', 'view'],
+  ['article'],
   ['link', 'add'],
   ['link', 'list'],
   ['link', 'remove'],
@@ -143,5 +148,9 @@ run(collapsedArgv, import.meta.url)
   })
   .catch(async (error: unknown) => {
     await flush();
-    await Errors.handle(error instanceof Error ? error : new Error(String(error)));
+    const failure = error instanceof Error ? error : new Error(String(error));
+    if (isAiActor() && /^(Task|Article) not found: \d+$/.test(failure.message)) {
+      failure.message += '. Search: mgtd search keyword "..."';
+    }
+    await Errors.handle(failure);
   });

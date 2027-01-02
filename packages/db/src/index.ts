@@ -79,6 +79,7 @@ export {
   setTaskStatus,
   listTaskLabels,
   setTaskLabels,
+  getTaskComment,
   demoteTask,
   type CreateTaskInput,
   type UpdateTaskInput,

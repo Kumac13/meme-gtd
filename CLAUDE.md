@@ -31,11 +31,12 @@ pnpmモノレポ（CLI / REST API / Web UI / Chrome拡張 / MCPサーバー）+ 
 
 ## <critical-safety>本番データの保護</critical-safety>
 
-**IMPORTANT: 検証・テストは必ずテスト環境で行うこと。`mgtd` の直接実行は禁止。**
+**IMPORTANT: 検証・テストは必ずテスト環境で行うこと。開発・検証での `mgtd` の直接実行は禁止。**
 
 過去に検証中の `mgtd` 直接実行で本番DBが全消去された（Issue #48、172KB → 0KB）。
 `mgtd` はデフォルトで本番DB（`~/.local/share/mgtd/issues.db`）に接続するため、一度のミスが全データ喪失につながる。
 
+- 例外: meme-flow が `MGTD_ACTOR=ai` を渡して起動した AI は、自分の作業の Task と Article を扱うときに限り `mgtd` を直接使ってよい。開発・検証では、この場合も下のテスト環境を使う
 - CLI検証は `pnpm mgtd:test`、APIは `curl http://localhost:3001/...`、Web UIは http://localhost:3001 を使う（手順・環境対応表: test-env スキル）
 - 本番DBへのマイグレーションはユーザーの明示的な指示があるときのみ（手順: db-migration スキル）
 - 誤って本番を変更した場合: 即座に停止し、変更内容を報告してユーザーの指示を仰ぐ
