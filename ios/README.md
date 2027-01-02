@@ -56,7 +56,7 @@ ios/MemeGTD/
 
 - **開発用**　Run / Test は Debug。実機は Xcode でペアリングしてデベロッパモードを有効にする。新規インストールは Standalone で始まり、Server への切替で端末内データを送信する。接続先は `localhost:3001` と、ビルド時に `MEMEGTD_TEST_SERVER_URL` で明示したサーバーに限る。実機の `localhost` は iPhone 自身を指す。
 - **日常用**　Archive は Release。App Store Connect のアプリ登録は日常版の本体用。Profile も Release で動くため、計測は専用の端末またはシミュレータで行う。日常利用中の iPhone で Profile を実行するとインストール済みのアプリを置き換えるおそれがある。
-- **自動配信**　`ios/` を変更した PR が main に入るか、前回の送信から7日たつと、Mac の LaunchAgent が Release を archive して TestFlight に送る。処理は `ios/scripts/testflight-deliver.sh`、登録は `ios/scripts/install-testflight-agent.sh`。
+- **自動配信**　GitHub の `main` が更新されると、Xcode Cloud が Release を archive し、既存の TestFlight 内部グループへ配信する。初回の切り替えでは、移行 PR のマージ前に旧 Mac の LaunchAgent を解除する。
 - **初回移行**　従来の開発ビルドを日常利用している場合、そのデータは Release 側の App Group にある。移行前に既存版を削除しない。署名と退避を確認してから Xcode で初回の内部配信を行う。
 
 [開発版のビルドとインストール](../.claude/skills/ios-deploy/SKILL.md) · [データ退避・初回の内部配信](../.claude/skills/ios-deploy/SKILL.md#初回の内部配信) · [TestFlight への自動配信](../.claude/skills/ios-deploy/SKILL.md#testflight-への自動配信)
